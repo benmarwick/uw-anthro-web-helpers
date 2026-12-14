@@ -5,8 +5,8 @@
  * uses no Apps Script service and no page document, and changes none of its arguments.
  *
  * A card is a section of the focus sheet's plan-year tab. Its moves stay in the browser; nothing is written to a sheet
- * in step 4. History is a list of steps, each { label, changes: [{ id, before, after }] } or { label, added: card }, so
- * Undo and Redo apply a step backwards or forwards.
+ * in step 4. History is a list of steps, each { label, changes: [{ id, before, after }] }, { label, added: card } or
+ * { label, removed: card, index }, so Undo and Redo apply a step backwards or forwards.
  */
 function planView_(E) {
   const QUARTERS = ['AU', 'WI', 'SP'];
@@ -15,8 +15,11 @@ function planView_(E) {
   /* The shapes offered for a course with no length or days (PLAN.md): 50 minutes three times a week, 80 twice, 110
      twice and 170 once. */
   const SHAPES = [{ length: 50, meetings: 3 }, { length: 80, meetings: 2 }, { length: 110, meetings: 2 }, { length: 170, meetings: 1 }];
-  /* Short names for the markers on a lit slot (question 5): the clash a move there would make. */
+  /* Short names for the markers on a lit slot (question 5): the clash a move there would make. O2 names its options
+     (markerText). */
   const MARKER_NAMES = { O1: 'another 200-level course', O4: 'room in use', O5: 'instructor busy', L2: 'linked course apart' };
+  /* Ref_Options flags, strongest first: a course that is Core and Reqd in one option counts as Core there. */
+  const ROLES = ['Core', 'Reqd', 'Aprvd'];
 
   function compareText(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
   function copy(o) {
@@ -208,15 +211,20 @@ function planView_(E) {
     });
   }
 
-  /* The markers on a placement as short names, each rule once: "room in use, instructor busy". */
+  /* The markers on a placement as short names, each rule once: "room in use, instructor busy". O2 names the options
+     (its result's value): "another required course in ASCI". */
   function markerText(p) {
-    const seen = {}, out = [];
+    const seen = {}, order = [], options = [];
     (p.markers || []).forEach(function(r) {
+      if (r.rule === 'O2') String(r.value || '').split(',').forEach(function(o) { o = o.trim(); if (o && options.indexOf(o) === -1) options.push(o); });
       if (seen[r.rule]) return;
       seen[r.rule] = true;
-      out.push(MARKER_NAMES[r.rule] || r.rule);
+      order.push(r.rule);
     });
-    return out.join(', ');
+    return order.map(function(rule) {
+      if (rule === 'O2') return 'another required course in ' + (options.length ? options.join(', ') : 'an option');
+      return MARKER_NAMES[rule] || rule;
+    }).join(', ');
   }
 
   /* "M/W/F 10:30 AM to 11:20 AM". */
@@ -250,13 +258,47 @@ function planView_(E) {
     return { label: label, changes: [{ id: c.id, before: pick(c, ['length', 'meetings']), after: { length: shape.length, meetings: shape.meetings } }] };
   }
 
-  /* A step that adds a card. */
+  /* A step that adds a card (a new course, or a removed card put back). */
   function addStep(card, label) { return { label: label, added: copy(card) }; }
+
+  /* A step that removes a card from the plan (Ben, 13 December 2026: removing must be obvious). Undo puts it back in
+     the same place in the list. Its partners stay; L1 then says what they name is not planned. */
+  function removeStep(sections, id, label) {
+    let index = -1;
+    sections.forEach(function(c, i) { if (c.id === id) index = i; });
+    return index === -1 ? null : { label: label, removed: copy(sections[index]), index: index };
+  }
+
+  /* A step that sends a placed card back to the tray: no days or times, keeping its length and number of meetings so
+     it can be placed again. */
+  function trayStep(c, label) {
+    const shape = E.shapeOf(c);
+    return { label: label, changes: [{ id: c.id, before: pick(c, ['days', 'start', 'end', 'length', 'meetings']),
+      after: { days: ['', '', '', '', ''], start: null, end: null, length: shape ? shape.length : null, meetings: shape ? shape.meetings : null } }] };
+  }
+
+  /* The cards removed in this session and not put back, from the history: each card as it was when last removed, in
+     the order first removed. */
+  function removedCards(history, sections) {
+    const here = byId(sections), last = {}, order = [];
+    history.past.forEach(function(s) {
+      if (!s.removed) return;
+      if (!(s.removed.id in last)) order.push(s.removed.id);
+      last[s.removed.id] = s.removed;
+    });
+    return order.filter(function(id) { return !here[id]; }).map(function(id) { return copy(last[id]); });
+  }
 
   /* The sections with a step applied (side 'after') or taken back ('before'). */
   function applyStep(sections, step, side) {
     if (step.added) {
       return side === 'after' ? sections.concat([copy(step.added)]) : sections.filter(function(c) { return c.id !== step.added.id; });
+    }
+    if (step.removed) {
+      if (side === 'after') return sections.filter(function(c) { return c.id !== step.removed.id; });
+      const out = sections.slice();
+      out.splice(Math.min(step.index, out.length), 0, copy(step.removed));
+      return out;
     }
     const patch = {};
     step.changes.forEach(function(ch) { patch[ch.id] = ch[side]; });
@@ -339,6 +381,121 @@ function planView_(E) {
     return { text: term.label + ': ' + parts.join(', ') + '.', good: false };
   }
 
+  // ---------- Major options (Ben, 13 December 2026: feedback on the undergraduate options) ----------
+
+  function truthy(v) { return v === true || String(v == null ? '' : v).trim().toUpperCase() === 'TRUE'; }
+  let optionMemo = { rows: null, index: {}, order: [] };
+
+  /* Ref_Options rows ([Course ID, Option, Core, Reqd, Aprvd]) as { index: { course key: [{ option, role }] }, order:
+     [option] }: one role for each course and option, the strongest of its flags (ROLES), and the options in the order
+     the tab first names them. Kept for the rows last read; callers copy what they return. */
+  function optionRoles(plan) {
+    const rows = (plan && plan.settings && plan.settings.options) || [];
+    if (optionMemo.rows === rows) return optionMemo;
+    const index = {}, order = [];
+    rows.forEach(function(r) {
+      const option = String(r[1] == null ? '' : r[1]).trim();
+      if (!r[0] || !option) return;
+      if (order.indexOf(option) === -1) order.push(option);
+      const role = truthy(r[2]) ? 'Core' : truthy(r[3]) ? 'Reqd' : truthy(r[4]) ? 'Aprvd' : '';
+      if (!role) return;
+      const list = index[E.courseKey(r[0])] = index[E.courseKey(r[0])] || [];
+      const had = list.filter(function(x) { return x.option === option; })[0];
+      if (!had) list.push({ option: option, role: role });
+      else if (ROLES.indexOf(role) < ROLES.indexOf(had.role)) had.role = role;
+    });
+    optionMemo = { rows: rows, index: index, order: order };
+    return optionMemo;
+  }
+
+  /* The course keys a card counts as: its own, and those its Joint/Withered cell names. */
+  function cardKeys(c) {
+    const own = E.courseKey(c.fullName);
+    return [own].concat(Object.keys(E.jointCourseKeys(c.joint)).filter(function(k) { return k !== own; }));
+  }
+
+  /* A card's roles in the major options, through its own course or a joint one: [{ option, role }], the strongest
+     role for each option, in the options' order. */
+  function cardOptions(plan, c) {
+    const roles = optionRoles(plan), best = {};
+    cardKeys(c).forEach(function(k) {
+      (roles.index[k] || []).forEach(function(x) {
+        if (!best[x.option] || ROLES.indexOf(x.role) < ROLES.indexOf(best[x.option])) best[x.option] = x.role;
+      });
+    });
+    return roles.order.filter(function(o) { return best[o]; }).map(function(o) { return { option: o, role: best[o] }; });
+  }
+
+  /* The short tag on a card for the options where it is Core or Reqd: "Reqd ASCI, IA", "Core ASCI · Reqd IA";
+     '' when it is neither in any option (Aprvd shows only in the details). */
+  function optionTag(plan, c) {
+    const by = { Core: [], Reqd: [] };
+    cardOptions(plan, c).forEach(function(x) { if (by[x.role]) by[x.role].push(x.option); });
+    return ['Core', 'Reqd'].filter(function(r) { return by[r].length; }).map(function(r) { return r + ' ' + by[r].join(', '); }).join(' · ');
+  }
+
+  /* A course key as the planning sheets write it: "BIOA 201" -> "BIO A 201" when BIO A is one of the prefixes. */
+  function keyName(plan, key) {
+    const parts = key.split(' ');
+    const pre = ((plan.settings && plan.settings.prefixes) || []).map(function(p) { return String(p.prefix || p); })
+      .filter(function(p) { return p.replace(/\s+/g, '').toUpperCase() === parts[0]; })[0];
+    return (pre || parts[0]) + (parts[1] ? ' ' + parts[1] : '');
+  }
+
+  /**
+   * For each major option, what the term offers on every sheet: required (the Core and Reqd courses planned in the
+   * term, with or without a time, each once, in name order) and approved (how many Aprvd courses). A joint course
+   * counts through either of its numbers. [] when the Ref_Options tab names no option.
+   */
+  function optionSummary(plan, sections, term) {
+    const roles = optionRoles(plan);
+    const found = {};
+    roles.order.forEach(function(o) { found[o] = { required: {}, approved: {} }; });
+    sections.forEach(function(c) {
+      if (c.quarter !== term.quarter || String(c.year) !== term.year) return;
+      cardKeys(c).forEach(function(k) {
+        (roles.index[k] || []).forEach(function(x) { found[x.option][x.role === 'Aprvd' ? 'approved' : 'required'][k] = true; });
+      });
+    });
+    return roles.order.map(function(o) {
+      return { option: o, required: Object.keys(found[o].required).map(function(k) { return keyName(plan, k); }).sort(), approved: Object.keys(found[o].approved).length };
+    });
+  }
+
+  /* C1 for the plan year (every Core course of an option planned at least once), on every sheet's plan-year rows as
+     the planner now has them: the results' messages, or one saying it was not checked. The engine names a course by
+     its key ("BIOA 201"); the message here names it as the sheets do. */
+  function coreCoverage(plan, sections) {
+    return E.coverageChecks(sections.filter(function(c) { return c.tab === plan.year; }), plan.settings || {})
+      .filter(function(r) { return r.rule === 'C1'; })
+      .map(function(r) { return r.value && r.message.indexOf(r.value + ',') === 0 ? keyName(plan, r.value) + r.message.slice(r.value.length) : r.message; });
+  }
+
+  // ---------- Card details on hover (Ben, 13 December 2026) ----------
+
+  /**
+   * What the details box shows for card c: { name, title, now (where the planner has it), sheet (where the planning
+   * sheet has it, when the planner has moved it; else ''), options (cardOptions), source, rows (the sheet row's filled
+   * cells, [[heading, text]]), history (enrollment history: null until step 3's history store exists) }. original:
+   * the card as the server sent it, or null for a card added in the planner.
+   */
+  function details(plan, c, original) {
+    const where = function(x) {
+      if (isPlaced(x)) return slotLabel(x.days, x.start, x.end);
+      const why = trayReason(x).replace(/\.$/, '');
+      return why.charAt(0).toLowerCase() + why.slice(1);
+    };
+    const same = function(a, b) { return daysKey(E.meetingDays(a.days)) === daysKey(E.meetingDays(b.days)) && a.start === b.start && a.end === b.end; };
+    return {
+      name: c.fullName + (c.section ? ' ' + c.section : ''), title: c.title || 'No title',
+      now: where(c), sheet: original && !same(original, c) ? where(original) : '',
+      options: cardOptions(plan, c),
+      source: original ? 'Row ' + c.row + ' of the ' + c.tab + ' tab, ' + c.sheet + ' planning sheet' : 'Added in the planner; not on the planning sheet',
+      rows: ((original && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
+      history: null
+    };
+  }
+
   // ---------- New course ----------
 
   /**
@@ -398,7 +555,10 @@ function planView_(E) {
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards,
     range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel,
-    moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, applyStep: applyStep, record: record, undo: undo, redo: redo,
-    offSheet: offSheet, results: results, badges: badges, counts: counts, status: status, catalog: catalog, newCard: newCard
+    moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
+    applyStep: applyStep, record: record, undo: undo, redo: redo,
+    offSheet: offSheet, results: results, badges: badges, counts: counts, status: status,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, details: details,
+    catalog: catalog, newCard: newCard
   };
 }

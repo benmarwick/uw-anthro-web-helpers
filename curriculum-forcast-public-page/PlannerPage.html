@@ -63,6 +63,21 @@
     .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font-size: 14px; font-weight: 700; color: #fff; }
     .badge.must { background: var(--must); }
     .badge.think { background: var(--think); }
+    /* A card's roles in the major options (Core or Reqd), outlined so it never reads as a problem badge. */
+    .opt { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--dark); border-radius: 3px;
+      font-size: 14px; font-weight: 600; color: var(--dark); background: #fff; }
+
+    /* Card details on hover or keyboard focus: one box for the page, outside the grid so no card clips it. */
+    .tip { position: fixed; left: 8px; top: 8px; z-index: 10; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+      overflow: auto; background: #fff; color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--primary);
+      border-radius: 6px; box-shadow: 0 4px 16px rgba(31,41,51,.25); padding: 10px 12px; }
+    .tip h3 { margin: 0 0 4px; font-size: 16px; color: var(--dark); }
+    .tip p { margin: 4px 0; }
+    .tip dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 0; }
+    .tip dt { color: var(--muted); }
+    .tip dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+    .think-text { color: var(--think); }
 
     /* The week grid: 2 px a minute, a line every half hour. */
     .grid-wrap { overflow-x: auto; }
@@ -130,6 +145,7 @@
         <ul id="noMeetList" class="plain"></ul>
       </details>
       <div id="otherBox"></div>
+      <div id="removedBox"></div>
     </aside>
     <section class="grid-wrap" aria-label="Week grid">
       <div id="grid" class="grid"></div>
@@ -140,6 +156,7 @@
       <div id="panelBody"></div>
     </aside>
   </div>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
 
   <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
   <script id="pl-view" type="application/json"><?!= viewJson ?></script>
@@ -171,7 +188,7 @@
       } catch (e) { loadError = (e && e.message) || String(e); E = null; V = null; }
 
       var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
-        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0 };
+        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {} };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -204,6 +221,78 @@
       function seatsText(c) { return c.seats != null ? c.seats + ' seats' : c.enrollment ? 'Seats: ' + c.enrollment : 'Seats not set'; }
       function lower(label) { return label.charAt(0).toLowerCase() + label.slice(1); }
 
+      // ---------- Card details on hover or keyboard focus (Ben, 13 December 2026) ----------
+
+      // The details open when the pointer rests on a card, or when a key moved the focus to it; a focus the page
+      // sets after a tap opens nothing. They close when the pointer leaves the card and the box, on Escape, on
+      // scrolling, and on every redraw, such as picking the card up.
+      // keys: the last input was a key; quiet: the page is setting the focus itself (render); pending: a hover waiting
+      // to open the box, so a pointer passing over cards opens nothing.
+      var tip = { id: null, el: null, timer: null, pending: null, keys: false, quiet: false };
+      function cancelShow() {
+        if (tip.pending && typeof clearTimeout === 'function') clearTimeout(tip.pending);
+        tip.pending = null;
+      }
+      function showTipSoon(id, el) {
+        cancelShow();
+        if (typeof setTimeout !== 'function') { showTip(id, el); return; }
+        tip.pending = setTimeout(function() { tip.pending = null; showTip(id, el); }, 300);
+      }
+      function hideTip() {
+        cancelShow();
+        if (tip.timer && typeof clearTimeout === 'function') clearTimeout(tip.timer);
+        tip.timer = null;
+        if (tip.el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
+        tip.id = null;
+        tip.el = null;
+        byId('tip').hidden = true;
+      }
+      function hideTipSoon() {
+        if (typeof setTimeout !== 'function') { hideTip(); return; }
+        if (tip.timer) clearTimeout(tip.timer);
+        tip.timer = setTimeout(hideTip, 250);
+      }
+      function keepTip() {
+        if (tip.timer && typeof clearTimeout === 'function') clearTimeout(tip.timer);
+        tip.timer = null;
+      }
+      function showTip(id, el) {
+        var c = find(id);
+        if (!c || S.held) return;
+        keepTip();
+        var d = V.details(S.plan, c, S.originals[id] || null);
+        var box = byId('tip');
+        box.textContent = '';
+        box.appendChild(make('h3', null, d.name + ' · ' + d.title));
+        box.appendChild(make('p', null, 'In the planner: ' + d.now + '.'));
+        if (d.sheet) box.appendChild(make('p', null, 'The planning sheet still has ' + d.sheet + '.'));
+        box.appendChild(make('p', null, 'Major options: ' + (d.options.length
+          ? d.options.map(function(x) { return x.role + ' in ' + x.option; }).join(', ') : 'none') + '.'));
+        box.appendChild(make('p', 'muted', 'Enrollment history: not read yet.'));
+        box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
+        if (d.rows.length) {
+          var dl = make('dl');
+          d.rows.forEach(function(r) { dl.appendChild(make('dt', null, r[0])); dl.appendChild(make('dd', null, r[1])); });
+          box.appendChild(dl);
+        }
+        if (canEdit(c)) box.appendChild(make('p', 'muted', 'Tap the card to move it, send it back to the tray or remove it from the plan.'));
+        box.hidden = false;
+        if (tip.el && tip.el !== el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
+        tip.id = id;
+        tip.el = el;
+        el.setAttribute('aria-describedby', 'tip');
+        placeTip(box, el);
+      }
+      // Beside the card: to its right when the box fits there, else to its left; kept inside the window.
+      function placeTip(box, el) {
+        if (!el.getBoundingClientRect) return;
+        var r = el.getBoundingClientRect(), w = box.offsetWidth || 380, h = box.offsetHeight || 0;
+        var vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+        var left = r.right + 8 + w <= vw - 8 ? r.right + 8 : Math.max(8, r.left - 8 - w);
+        box.style.left = left + 'px';
+        box.style.top = Math.max(8, Math.min(r.top, vh - h - 8)) + 'px';
+      }
+
       // ---------- Actions ----------
 
       function pickUp(id) {
@@ -220,8 +309,8 @@
         var shape = E.shapeOf(c);
         S.chosen = shape ? V.defaultPattern(shape, c) : null;
         S.note = shape
-          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel. Tap the card again or press Escape to put it down.'
-          : name(c) + ' has no length or days yet. Choose how it meets in the panel.';
+          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel; the panel can also remove it from the plan. Tap the card again or press Escape to put it down.'
+          : name(c) + ' has no length or days yet. Choose how it meets in the panel, or remove it from the plan there.';
         render();
       }
       function putDown() {
@@ -293,6 +382,41 @@
         S.chosen = shape ? V.defaultPattern(shape, card) : null;
         render();
       }
+      // Remove the held card from the plan: no "Are you sure?" (principle 4); Undo and Put back return it.
+      function removeHeld() {
+        var c = find(S.held);
+        if (!c || !canEdit(c)) return;
+        // A joint or withered partner stays: say so, since a partner on another sheet is not on this grid.
+        var left = E.partners(c, S.sections).map(function(o) { return name(o) + (o.sheet !== c.sheet ? ' (' + o.sheet + ' sheet)' : ''); });
+        S.held = null;
+        S.chosen = null;
+        apply(V.removeStep(S.sections, c.id, 'remove ' + name(c) + ' from the plan'),
+          'Removed ' + name(c) + ' from the plan. Undo or Put back returns it. The planning sheet is unchanged: this trial saves nothing.' +
+          (left.length ? ' Its partner' + (left.length > 1 ? 's ' : ' ') + left.join(' and ') + (left.length > 1 ? ' stay' : ' stays') + ' in the plan.' : ''));
+        S.focusKey = 'undo';
+        render();
+      }
+      // Send the held card back to the tray, keeping its length and number of meetings.
+      function backToTray() {
+        var c = find(S.held);
+        var shape = c && E.shapeOf(c);
+        if (!shape || !canEdit(c)) return;
+        S.held = null;
+        S.chosen = null;
+        S.focusKey = c.id;
+        apply(V.trayStep(c, 'send ' + name(c) + ' back to the tray'),
+          'Sent ' + name(c) + ' back to the tray. It keeps its length: ' + shape.length + ' minutes, ' + times(shape.meetings) + '.');
+        render();
+      }
+      function putBack(c) {
+        if (!canEdit(c) || find(c.id)) return;
+        if (c.tab === S.plan.year && ['AU', 'WI', 'SP'].indexOf(c.quarter) !== -1) S.quarter = c.quarter;
+        S.held = null;
+        S.chosen = null;
+        S.focusKey = c.id;
+        apply(V.addStep(c, 'put back ' + name(c)), 'Put back ' + name(c) + '.');
+        render();
+      }
       function step(which) {
         var r = which === 'undo' ? V.undo(S.history, S.sections) : V.redo(S.history, S.sections);
         if (!r) return;
@@ -301,9 +425,9 @@
         S.version++;
         S.held = null;
         S.chosen = null;
-        var first = r.step.added ? r.step.added : find(r.step.changes[0].id);
+        var first = r.step.added || r.step.removed || find(r.step.changes[0].id);
         if (first && first.sheet === S.plan.focus && first.tab === S.plan.year && ['AU', 'WI', 'SP'].indexOf(first.quarter) !== -1) S.quarter = first.quarter;
-        S.focusKey = first && find(first.id) ? first.id : null;
+        S.focusKey = first && find(first.id) ? first.id : 'undo';
         S.note = (which === 'undo' ? 'Undid: ' : 'Redid: ') + r.step.label + '.';
         render();
       }
@@ -325,6 +449,8 @@
         var top = make('span', 'line course', name(c));
         var n = badge ? badge.must + badge.think : 0;
         if (n) top.appendChild(make('span', 'badge ' + (badge.must ? 'must' : 'think'), String(n)));
+        var tag = V.optionTag(S.plan, c);
+        if (tag) top.appendChild(make('span', 'opt', tag));
         el.appendChild(top);
         el.appendChild(make('span', 'line', c.title || 'No title'));
         el.appendChild(make('span', 'line', c.instructor || 'No instructor'));
@@ -332,6 +458,8 @@
       }
       function cardLabel(c, badge) {
         var parts = [name(c), c.title || 'no title', c.instructor || 'no instructor', seatsText(c)];
+        var tag = V.optionTag(S.plan, c);
+        if (tag) parts.push(tag);
         if (V.isPlaced(c)) parts.push(V.slotLabel(c.days, c.start, c.end));
         if (badge && badge.must) parts.push(badge.must + ' must-fix');
         if (badge && badge.think) parts.push(badge.think + ' to think about');
@@ -343,6 +471,10 @@
         el.setAttribute('aria-pressed', S.held === c.id ? 'true' : 'false');
         el.setAttribute('aria-label', cardLabel(c, badge));
         fillCard(el, c, badge);
+        el.addEventListener('mouseenter', function() { showTipSoon(c.id, el); });
+        el.addEventListener('mouseleave', function() { cancelShow(); if (tip.el === el) hideTipSoon(); });
+        el.addEventListener('focus', function() { if (tip.keys && !tip.quiet) showTip(c.id, el); });
+        el.addEventListener('blur', function() { if (tip.el === el) hideTip(); });
         return remember(c.id, el);
       }
 
@@ -357,6 +489,7 @@
         });
         byId('undo').disabled = !S.history.past.length;
         byId('redo').disabled = !S.history.future.length;
+        if (S.history.past.length) remember('undo', byId('undo'));
         byId('undo').setAttribute('aria-label', S.history.past.length ? 'Undo: ' + S.history.past[S.history.past.length - 1].label : 'Undo');
         byId('redo').setAttribute('aria-label', S.history.future.length ? 'Redo: ' + S.history.future[0].label : 'Redo');
       }
@@ -392,6 +525,23 @@
           var ul = make('ul', 'plain');
           other.forEach(function(o) { ul.appendChild(make('li', null, name(o.card) + ', row ' + o.card.row + ' of the ' + o.card.tab + ' tab. ' + o.reason)); });
           box.appendChild(ul);
+        }
+
+        // Cards removed in this session, in every quarter, each with a Put back button.
+        var gone = byId('removedBox');
+        gone.textContent = '';
+        var removed = V.removedCards(S.history, S.sections).filter(function(c) { return c.sheet === S.plan.focus && c.tab === S.plan.year; });
+        if (removed.length) {
+          gone.appendChild(make('h3', null, 'Removed from the plan (' + removed.length + ')'));
+          var rl = make('ul', 'plain');
+          removed.forEach(function(c) {
+            var li = make('li', null, name(c) + ', ' + c.quarter + ' ' + c.year + ' ');
+            var b = button('secondary', 'Put back', function() { putBack(c); });
+            b.setAttribute('aria-label', 'Put back ' + name(c) + ', ' + c.quarter + ' ' + c.year);
+            li.appendChild(remember('back:' + c.id, b));
+            rl.appendChild(li);
+          });
+          gone.appendChild(rl);
         }
       }
 
@@ -485,12 +635,31 @@
           ol.appendChild(li);
         });
         body.appendChild(ol);
+        drawOptions(body, here);
+      }
+
+      // The major options in this quarter, on every sheet, and the year's Core courses not planned (C1).
+      function drawOptions(body, here) {
+        var list = V.optionSummary(S.plan, S.sections, here.t);
+        if (!list.length) return;
+        body.appendChild(make('h3', null, 'Major options, ' + here.t.label));
+        list.forEach(function(o) {
+          body.appendChild(make('p', null, o.option + ': ' + (o.required.length
+            ? o.required.length + ' Core or Reqd (' + o.required.join(', ') + ')' : 'no Core or Reqd course') + '; ' + o.approved + ' Aprvd.'));
+        });
+        var missing = V.coreCoverage(S.plan, S.sections);
+        missing.forEach(function(m) { body.appendChild(make('p', 'think-text', m)); });
+        if (!missing.length) body.appendChild(make('p', 'muted', 'Every Core course of every option is planned in ' + S.plan.year + '.'));
       }
 
       function drawHeld(body, c, places) {
         byId('panelHead').textContent = name(c);
         body.appendChild(make('p', null, c.title));
-        body.appendChild(button('secondary', 'Put down', putDown));
+        var acts = make('div', 'actions');
+        acts.appendChild(button('secondary', 'Put down', putDown));
+        if (V.isPlaced(c)) acts.appendChild(button('secondary', 'Back to the tray', backToTray));
+        acts.appendChild(button('secondary', 'Remove from the plan', removeHeld));
+        body.appendChild(acts);
         var shape = E.shapeOf(c);
         if (!shape) {
           body.appendChild(make('h3', null, 'How it meets'));
@@ -524,6 +693,7 @@
 
       function render() {
         if (!S.plan) return;
+        hideTip();
         focusEls = {};
         var all = V.terms(S.plan).map(function(t) {
           var res = V.results(S.plan, S.sections, t), sorted = V.sortCards(S.plan, S.sections, t.quarter);
@@ -548,7 +718,9 @@
         drawPanel(here, held, places);
         var key = S.focusKey;
         S.focusKey = null;
-        if (key && focusEls[key]) focusEls[key].focus();
+        // A focus the page sets opens no details, even after a key (Escape, Enter on a slot, Undo).
+        tip.quiet = true;
+        try { if (key && focusEls[key]) focusEls[key].focus(); } finally { tip.quiet = false; }
       }
 
       // ---------- Start ----------
@@ -562,8 +734,20 @@
       });
       byId('newQuery').addEventListener('input', function() { S.query = byId('newQuery').value; drawCatalog(); });
       document.addEventListener('keydown', function(e) {
-        if ((e.key === 'Escape' || e.key === 'Esc') && S.held) { putDown(); if (e.preventDefault) e.preventDefault(); }
+        tip.keys = true;
+        if (e.key !== 'Escape' && e.key !== 'Esc') return;
+        var open = !byId('tip').hidden;
+        hideTip();
+        if (S.held) putDown();
+        else if (!open) return;
+        if (e.preventDefault) e.preventDefault();
       });
+      // A pointer or a touch means the next focus comes from a tap, which opens no details.
+      document.addEventListener('mousedown', function() { tip.keys = false; cancelShow(); });
+      byId('tip').addEventListener('mouseenter', keepTip);
+      byId('tip').addEventListener('mouseleave', hideTipSoon);
+      // Scrolling the page, the grid or the panel closes the details; scrolling inside a long details box does not.
+      if (window.addEventListener) window.addEventListener('scroll', function(e) { if (!e || e.target !== byId('tip')) hideTip(); }, true);
 
       function show(d) {
         var p = d && d.plan;
@@ -572,6 +756,7 @@
         S.plan = p;
         S.access = d.access || {};
         S.sections = p.sections.slice();
+        p.sections.forEach(function(c) { S.originals[c.id] = c; });
         var notes = (p.notes || []).join(' ');
         S.note = notes;
         render();

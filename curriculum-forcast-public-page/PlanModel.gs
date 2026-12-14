@@ -9,7 +9,8 @@
  *   id ("ARCHY|2027-28!5": sheet, tab and row; rows move when rows are added, see Rules.gs), sheet, tab, row, quarter,
  *   year, y0, prefix, number (text), section, fullName, label, title, instructor, credits, tas, readers, enrollment
  *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
- *   joint, room, rooms, roomRequested, exempt.
+ *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (every filled
+ *   cell of the row with its heading, planSheetRow_).
  * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
  * those two differ, the planner does this:
  *   - quarter in capitals and prefix with single spaces, as the Conflict Report has them (Data Check only trims, and
@@ -29,8 +30,22 @@
    (Ben, 13 December 2026). When no planning sheet has this label, the first sheet the visitor may change, else the first. */
 const PLANNER_DEFAULT_SHEET_ = 'ARCHY';
 
-/* Sections from one planning tab: values (getValues) and shown (getDisplayValues) of the same cells, headings first. */
-function planTabSections_(label, tab, values, shown, exemptRooms) {
+/* Every filled cell of a row as the sheet shows it, with its column's heading (or "Column X" under a blank heading):
+   [[heading, text]] in column order, for the card details the planner shows on hover (Ben, 13 December 2026). */
+function planSheetRow_(headings, shown) {
+  const out = [];
+  (shown || []).forEach(function(x, k) {
+    const text = String(x == null ? '' : x).trim();
+    if (!text) return;
+    const head = String(headings[k] == null ? '' : headings[k]).replace(/\s+/g, ' ').trim();
+    out.push([head || 'Column ' + colLetter_(k + 1), text]);
+  });
+  return out;
+}
+
+/* Sections from one planning tab: values (getValues) and shown (getDisplayValues) of the same cells, headings first.
+   withRow: give each section sheetRow (planSheetRow_), which only the focus sheet's plan-year cards need. */
+function planTabSections_(label, tab, values, shown, exemptRooms, withRow) {
   const C = PLAN_COLS_;
   const y0 = Number(String(tab).slice(0, 4));
   const cols = roomColumns_(shown[0] || []);
@@ -65,6 +80,7 @@ function planTabSections_(label, tab, values, shown, exemptRooms) {
       room: found.room, rooms: parseRooms_(found.room).map(function(r) { return r.building + ' ' + r.room; }),
       roomRequested: found.requested, exempt: isExemptRoom_(found.room, exemptRooms)
     });
+    if (withRow) out[out.length - 1].sheetRow = planSheetRow_(shown[0] || [], d);
   }
   return out;
 }
@@ -113,7 +129,8 @@ function buildPlan_(ss, request, access, src) {
       const range = tab.getRange(1, 1, last, Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn()));
       const shown = range.getDisplayValues();
       if (!hasReadersColumn_(shown[0])) { notes.push(noReadersColumnMessage_(sh.label, name) + ' The tab was not read.'); return; }
-      planTabSections_(sh.label, name, range.getValues(), shown, s.exemptRooms || []).forEach(function(c) { sections.push(c); });
+      planTabSections_(sh.label, name, range.getValues(), shown, s.exemptRooms || [], sh.label === focus && name === year)
+        .forEach(function(c) { sections.push(c); });
       (planYears[sh.label] = planYears[sh.label] || []).push(Number(name.slice(0, 4)));
     });
   });

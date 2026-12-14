@@ -981,7 +981,8 @@ function planRules_() {
    * Every day pattern and start time section c could take in its term, keeping its meeting length and number of
    * meetings: every set of that many weekdays for one to three meetings, and its own days for four or five. Starts are
    * every 30 minutes from 8:00 while the class ends by 10:00 PM. P1 and P2 alone dim a placement; a lit placement
-   * that would break O1, O4, O5 or L2 gets a marker for each (settings.markers === false leaves markers out).
+   * that would break O1, O2, O4, O5 or L2 gets a marker for each (settings.markers === false leaves markers out; O2
+   * needs settings.options, the Ref_Options rows).
    * c's partners that the person may change (settings.movable) move with it. plan: { sections } or the sections.
    * Returns [{ days, label, start, end, lit, reason, blocked: [result], markers: [result], moves: [{ id, days, start,
    * end }] }] (moves: the card and the partners that move with it, as suggestFixes gives them), or [] when c's length
@@ -994,7 +995,9 @@ function planRules_() {
     const patterns = shape.meetings <= 3 ? daySets(shape.meetings)
       : [shape.days.length === shape.meetings ? shape.days : [0, 1, 2, 3, 4].slice(0, shape.meetings)];
     const m = moveContext(c, sections, settings);
-    const keep = { O1: true, O4: true, O5: true, L2: true };
+    const keep = { O1: true, O2: true, O4: true, O5: true, L2: true };
+    const marking = !(settings && settings.markers === false);
+    const options = marking ? optionIndex(settings && settings.options) : null;
     const out = [];
     patterns.forEach(function(list) {
       const days = dayCells(list);
@@ -1008,8 +1011,8 @@ function planRules_() {
           if (p2) blocked.push(p2);
         });
         const lit = blocked.length === 0;
-        const markers = lit && !(settings && settings.markers === false)
-          ? groupResults(m, moved, settings, null).filter(function(r) { return keep[r.rule]; }) : [];
+        const markers = lit && marking
+          ? groupResults(m, moved, settings, options).filter(function(r) { return keep[r.rule]; }) : [];
         out.push({ days: days, label: dayName(list), start: start, end: end, lit: lit,
           reason: blocked.map(function(r) { return r.message; }).join(' '), blocked: blocked, markers: markers,
           moves: m.group.map(function(g) { const x = moved[g.id]; return { id: g.id, days: x.days, start: x.start, end: x.end }; }) });
