@@ -26,7 +26,7 @@ The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 repo
 
 | \# | Rule | Definition as implemented | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
-| O1 | 200-level courses across sub-disciplines | Two 200-level courses with different prefixes meet on a shared day at overlapping times. Sections of one course and joint or withered partners are not compared. | CR "200-Level Conflict" | Think-about-it | Think-about-it |
+| O1 | 200-level courses across sub-disciplines | Two 200-level courses with different prefixes meet on a shared day at overlapping times. Sections of one course and joint or withered partners are not compared, and neither are two courses that a "No wither/Joint b/w" note in column J names. O2 to O5 skip the same pairs. Ben, 14 December 2026, of such a note: "those courses can start at the same time". | CR "200-Level Conflict" | Think-about-it | Think-about-it |
 | O2 | Upper-division courses at the same time | CR: any two 300- or 400-level courses overlap. TSV: a course overlaps at least two others. The thresholds differ (see question 2). | CR "Upper-Level Overlap" (same-option definition, from step 2); TSV (old definition) | Think-about-it | Think-about-it, for any two 300- or 400-level courses that overlap and are both Core or Reqd courses of the same major option (questions 2 and 10) |
 | O3 | Large courses at the same time | Two courses whose size (larger of enrolled and limit) reaches a set size meet at overlapping times. | RE only; TSV (from the Time Schedule, not the plan) | Think-about-it | Think-about-it, at 100 seats or more (question 11) |
 | O4 | Room double-booked | Two sections in the same room at overlapping times. | RE only (the assigned room, else the requested room). The handoff lists it as must-fix. | Must-fix | Must-fix when both rooms are assigned; think-about-it when either section has only requested the room (question 15) |
@@ -48,7 +48,7 @@ The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 repo
 | \# | Rule | Definition as implemented | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
 | L1 | Linked course planned | A joint or withered course named in column J is not planned in the same quarter. | DC "Linked course not planned in this quarter" | Think-about-it | Think-about-it |
-| L2 | Linked course at the same time | The linked course starts at a different time. | DC "Linked course starts at a different time" | Must-fix (joint and withered courses meet together by definition) | Must-fix |
+| L2 | Linked course at the same time | The linked course starts at a different time. A cell with "No wither/Joint b/w", such as "No wither/Joint b/w ARCHY 481 & 469", gives no L2, because Ben said on 14 December 2026 that "those courses can start at the same time"; L1 still reads it. | DC "Linked course starts at a different time" | Must-fix (joint and withered courses meet together by definition) | Must-fix |
 
 ## Curriculum Coverage
 
