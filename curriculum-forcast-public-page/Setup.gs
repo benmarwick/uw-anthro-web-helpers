@@ -260,8 +260,9 @@ function getSetupState() {
            adminTabs: ss.getSheets().map(function(x) { return x.getName(); }).filter(function(n) { return /^forAdmin/.test(n); }) };
 }
 
-/* The form's values as a settings object. form.prefixes rows: { prefix, mode: 'use'|'make', sheet, catalogUrl }. */
-function settingsFromForm_(form) {
+/* The form's values as a settings object. form.prefixes rows: { prefix, mode: 'use'|'make', sheet, catalogUrl }.
+   The form does not show the planner editors list, so it comes from current, the settings already on the tab. */
+function settingsFromForm_(form, current) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_));
   const lines = function(t) { return String(t || '').split(/\r?\n/).map(function(x) { return x.trim(); }).filter(String); };
   return {
@@ -278,7 +279,8 @@ function settingsFromForm_(form) {
                reqd: lines(form.reqd).length ? lines(form.reqd) : base.phrases.reqd,
                aprvd: lines(form.aprvd).length ? lines(form.aprvd) : base.phrases.aprvd },
     planningTemplateId: sheetIdFromUrl_(form.planningTemplateId) || base.planningTemplateId,
-    webAppUrl: String(form.webAppUrl || '').trim()
+    webAppUrl: String(form.webAppUrl || '').trim(),
+    plannerEditors: JSON.parse(JSON.stringify((current && current.plannerEditors) || []))
   };
 }
 
@@ -391,7 +393,8 @@ function runSetup(form) {
   // Set up runs the same checks as Check, and refuses if any fails, so skipping Check cannot leave a half-built forecast.
   const errors = checkSetup(form).items.filter(function(i) { return i.level === 'error'; });
   if (errors.length) throw new Error('Set up stopped before changing anything. Fix these first (Check lists them too): ' + errors.map(function(i) { return i.text; }).join(' | '));
-  const s = settingsFromForm_(form);
+  settingsCache_ = null;
+  const s = settingsFromForm_(form, settings_());
   const years = dashboardYears_(ss);
   const log = [], created = [];
   // Catalog pages the form did not fill in.

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --primary: #4B2E83; --dark: #331F5C; --accent: #85754D; --gold-soft: #B7A57A;
+      --tint: #F5F2F9; --bg: #F8F8FA; --border: #DCD8E6; --text: #1F2933; --muted: #5F6368;
+      --must: #991B1B; --must-bg: #FEF2F2; --think: #7C5200; --think-bg: #FFF8EB; --think-border: #E6D3A3;
+      --ok: #1B5E38; --ok-bg: #EDF6F0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px; line-height: 1.5; color: var(--text); background: var(--bg); }
+    .uw-page-hdr { background: var(--primary); color: #fff; padding: 8px 20px; border-bottom: 3px solid var(--accent); }
+    .uw-page-hdr-inner { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 32px; }
+    .uw-page-hdr h1 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+    .uw-page-hdr-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 3px;
+      font-size: 12px; font-weight: 600; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); white-space: nowrap; }
+    @media (max-width: 720px) { .uw-page-hdr { padding: 8px 12px; } }
+    main { max-width: 880px; margin: 20px auto 40px; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 19px; color: var(--dark); }
+    .card p { margin: 6px 0; }
+    .verdict { padding: 8px 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--tint); }
+    .verdict.ok { color: var(--ok); background: var(--ok-bg); border-color: #C2DFCE; }
+    .verdict.bad { color: var(--must); background: var(--must-bg); border-color: #E5B4B4; }
+    ol.results { padding-left: 24px; margin: 10px 0 0; }
+    ol.results li { margin: 6px 0; padding: 6px 10px; border-left: 4px solid var(--border); background: #fff; }
+    ol.results li.must { border-left-color: var(--must); }
+    ol.results li.think { border-left-color: var(--think); background: var(--think-bg); }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner">
+      <h1>Course Planner</h1>
+      <span class="uw-page-hdr-pill">Step 4: page check</span>
+    </div>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="engHead">
+      <h2 id="engHead">Rule engine in the page</h2>
+      <p class="muted">The page runs the rule engine on five made-up sections and compares its results with the server&rsquo;s.</p>
+      <p id="engInline" class="verdict" role="status">Checking the engine written into the page&hellip;</p>
+      <p id="engJson" class="verdict" role="status">Checking the engine sent as text&hellip;</p>
+      <p id="engServed" class="muted"></p>
+      <p id="engKeep" class="verdict" role="status"></p>
+      <ol id="engResults" class="results"></ol>
+    </section>
+    <section class="card" aria-labelledby="whoHead">
+      <h2 id="whoHead">Who the script sees</h2>
+      <p id="whoEmail" class="verdict" role="status">Asking the server&hellip;</p>
+      <p id="whoSheets"></p>
+      <p id="whoTime" class="muted"></p>
+    </section>
+  </main>
+
+  <script id="pl-sample" type="application/json"><?!= sampleJson ?></script>
+  <script id="pl-expected" type="application/json"><?!= expectedJson ?></script>
+  <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
+  <script>
+    var plInlineEngine = null;
+  </script>
+  <script id="pl-inline">plInlineEngine = <?!= engineSource ?>;</script>
+  <script>
+    (function() {
+      function byId(id) { return document.getElementById(id); }
+      function say(id, text, good) {
+        var el = byId(id);
+        el.textContent = text;
+        if (good === true) el.className = 'verdict ok';
+        if (good === false) el.className = 'verdict bad';
+      }
+      function readJson(id) {
+        try { return JSON.parse(byId(id).textContent || 'null'); } catch (e) { return null; }
+      }
+      var sample = readJson('pl-sample') || { sections: [], settings: {} };
+      var expected = JSON.stringify(readJson('pl-expected'));
+      function run(engine) {
+        return engine.scheduleChecks(JSON.parse(JSON.stringify(sample.sections)), JSON.parse(JSON.stringify(sample.settings)));
+      }
+      function describe(results) {
+        var same = JSON.stringify(results) === expected;
+        return [results.length + ' results (' + results.map(function(r) { return r.rule; }).join(', ') + '), ' +
+          (same ? 'the same as the server’s.' : 'different from the server’s.'), same];
+      }
+
+      var shown = null, inlineOk = false, jsonOk = false;
+      if (plInlineEngine) {
+        try {
+          var a = run(plInlineEngine()), da = describe(a);
+          say('engInline', 'Engine written into the page: ' + da[0], da[1]);
+          inlineOk = da[1];
+          shown = a;
+        } catch (e) { say('engInline', 'Engine written into the page loaded but failed: ' + ((e && e.message) || e), false); }
+      } else {
+        say('engInline', 'Engine written into the page did not load: its script did not run as served.', false);
+      }
+
+      var jsonSrc = readJson('pl-engine');
+      try {
+        var engine = (new Function('return (' + jsonSrc + ')();'))();
+        var b = run(engine), db = describe(b);
+        say('engJson', 'Engine sent as text: ' + db[0], db[1]);
+        jsonOk = db[1];
+        if (!shown) shown = b;
+      } catch (e) { say('engJson', 'Engine sent as text did not run: ' + ((e && e.message) || e), false); }
+
+      function lines(s) { return String(s).replace(/\r\n?/g, '\n'); }
+      var served = lines(byId('pl-inline') ? byId('pl-inline').textContent : '');
+      var written = typeof jsonSrc === 'string' ? lines('plInlineEngine = (' + jsonSrc + ');') : null;
+      var unchanged = written !== null && served === written, gap = written === null ? 0 : written.length - served.length;
+      byId('engServed').textContent = written === null
+        ? 'Engine as served: ' + served.length + ' characters. The text copy did not load, so there is nothing to compare it with.'
+        : 'Engine as served: ' + served.length + ' characters; as written: ' + written.length + '. ' +
+          (unchanged ? 'Google served it unchanged.' : 'Google changed it' +
+            (gap ? ' (' + Math.abs(gap) + ' characters ' + (gap > 0 ? 'fewer' : 'more') + ').' : '.'));
+      var keep;
+      if (inlineOk && jsonOk) keep = unchanged
+        ? ['Keep the engine written into the page: both ways work, and Google served it unchanged.', true]
+        : ['Keep the engine sent as text: both ways work, but Google changed the written one, so a later edit could break it.', true];
+      else if (inlineOk) keep = ['Keep the engine written into the page: the text copy did not work.', true];
+      else if (jsonOk) keep = ['Keep the engine sent as text: the written one did not work.', true];
+      else keep = ['Neither way worked: the rules must run on the server instead (see PLAN.md, step 4).', false];
+      say('engKeep', keep[0], keep[1]);
+
+      var list = byId('engResults');
+      (shown || []).forEach(function(r) {
+        var li = document.createElement('li');
+        li.className = r.level;
+        li.textContent = r.rule + ', ' + (r.level === 'must' ? 'must fix' : 'think about it') + ': ' + r.message;
+        list.appendChild(li);
+      });
+
+      function showAccess(d) {
+        var a = (d && d.access) || {};
+        if (a.email) say('whoEmail', 'The script sees you as ' + a.email + (a.isScriptUser ? ', the account it runs as.' : '; it runs as its owner.'), true);
+        else say('whoEmail', 'The script sees no email address for you.', false);
+        byId('whoSheets').textContent = a.editor
+          ? 'You can view the planner and change courses on the planning sheets for ' + a.sheets.join(', ') + '.'
+          : 'You can view the planner but not change it. To change courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
+        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check.';
+      }
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(showAccess)
+          .withFailureHandler(function(err) { say('whoEmail', 'The server refused or failed: ' + ((err && err.message) || err), false); })
+          .getPlannerData();
+      } else {
+        say('whoEmail', 'This page is not running inside Apps Script, so it cannot ask the server.', false);
+      }
+    })();
+  </script>
+</body>
+</html>
