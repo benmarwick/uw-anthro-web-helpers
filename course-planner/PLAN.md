@@ -2,6 +2,12 @@
 
 Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ), copied whole into [Research Review](#research-review) at the end of this file on 13 December 2026. Ben made the decisions in the brief on 12 and 13 December 2026; where the brief and the review differ, the brief records the later decision. Steps 1 and 2 are done and step 3 has one of its three pull requests merged. Ben answered step 4's questions on 13 December 2026, and step 4's page check and its second part (the plan) ran on the live project the same evening (step 4, "Results" and "Second part").
 
+**Links** (UW sign-in required):
+
+- Planner page, which runs the newest pushed code and opens only for people who can edit the script: <https://script.google.com/a/macros/uw.edu/s/AKfycbzJsAToVYwdXRDXThLgRHwBAdOKhmoe0WDd76H-Ne8/dev?page=planner&prefix=ARCHY>. Change `prefix=ARCHY` to `ANTH` or `BIO A`, or add `&year=2026-27`, for another sheet or year.
+- Live forecast Apps Script project: <https://script.google.com/d/17bpseHvSyMrxPUXpaum4eUBS2DK6Z24e2bc7DIS-vPEK2Q3NqcdQTHvb/edit>
+- Forecast spreadsheet: <https://docs.google.com/spreadsheets/d/1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0/edit>
+
 ## Design Brief
 
 ### Purpose
