@@ -2,7 +2,11 @@
  * The course planner page (course-planner/PLAN.md, step 4). This first part is the check on a deployed page:
  *   1. the rule engine reaches the page, sent two ways (written into a script, and as escaped text), and gives the
  *      same results there as on the server;
- *   2. the email of a visitor who is not the owner reaches the script, and the editor check works.
+ *   2. the email of a visitor who is not the owner reaches the script, and the planner editors list works.
+ * Who may do what (Ben, 13 December 2026): anyone the deployment lets in (UW accounts) may view the planner; only the
+ * account the script runs as, and the people on the Settings tab's [Planner editors] list, may change courses, each on
+ * the sheets listed for them. The planning sheets themselves are shared by a link open to all of UW, so their sharing
+ * list cannot say who should edit through the planner.
  * doGet in Code.gs serves the page at ?page=planner. Nothing here reads or writes a plan yet.
  */
 
@@ -57,31 +61,33 @@ function plannerSample_() {
 }
 
 /*
- * Who is asking: the email the script sees, and the planning sheets that email can edit or owns. A blank email (the
- * visitor's address hidden) can edit nothing. Editors come from getEditors(), whose reference does not say whether it
- * lists people who edit only through a Google group or a link shared with all of UW; the deployed check finds out.
+ * Who is asking: the email the script sees, and the planning sheets that email may change. The account the script runs
+ * as may change every planning sheet; anyone else, the sheets listed for their email under [Planner editors] on the
+ * Settings tab (All, or no prefix, means every sheet). A blank email (the visitor's address hidden) may change nothing.
+ * Prefixes on the list that name no planning sheet are ignored.
  */
 function plannerAccess_() {
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   const runsAs = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
   const out = { email: email, isScriptUser: !!email && email === runsAs, sheets: [], editor: false };
   if (!email) return out;
-  planningSources_(SpreadsheetApp.getActiveSpreadsheet()).sheets.forEach(function(s) {
-    let file;
-    try { file = SpreadsheetApp.openById(s.id); } catch (e) { return; }
-    const people = file.getEditors().map(function(u) { return String(u.getEmail() || '').toLowerCase(); });
-    const owner = file.getOwner();
-    if (owner) people.push(String(owner.getEmail() || '').toLowerCase());
-    if (people.indexOf(email) > -1) out.sheets.push(s.label);
+  const s = settings_();
+  const labels = planningSources_(SpreadsheetApp.getActiveSpreadsheet()).sheets.map(function(x) { return x.label; });
+  let wanted = [];
+  if (out.isScriptUser) wanted = labels;
+  (s.plannerEditors || []).forEach(function(row) {
+    if (row.email !== email) return;
+    wanted = wanted.concat(row.sheets.length ? row.sheets.map(function(p) { return canonicalPrefix_(p, s.prefixes); }) : labels);
   });
+  out.sheets = labels.filter(function(l) { return wanted.indexOf(l) > -1; });
   out.editor = out.sheets.length > 0;
   return out;
 }
 
 /*
- * Called by the planner page. Returns who the script sees and how long the check took. It never returns sheet IDs
- * or anyone else's address, and it returns no plan to someone who cannot edit a planning sheet. In this first part
- * it returns no plan to anyone.
+ * Called by the planner page. Returns who the script sees, the sheets they may change, and how long the check took.
+ * It never returns sheet IDs or anyone else's address. In this first part it returns no plan to anyone; from the next
+ * part it returns the plan to every visitor, and every function that changes a sheet refuses anyone not allowed to.
  */
 function getPlannerData() {
   const started = Date.now();

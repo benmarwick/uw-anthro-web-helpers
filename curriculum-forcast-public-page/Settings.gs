@@ -3,7 +3,7 @@
  *
  * The tab is laid out in blocks. A cell in column A such as [Prefixes] starts a block;
  * the rows below it, up to the next block, belong to it. Table blocks ([Prefixes],
- * [Major options]) have a row of column headings first. See writeSettingsTab_ for the layout.
+ * [Major options], [Planner editors]) have a row of column headings first. See writeSettingsTab_ for the layout.
  *
  * Without a Settings tab, settings_() returns the neutral values below (no department,
  * prefixes or options). Forecast setup > Set up or change settings writes the tab.
@@ -34,7 +34,10 @@ const DEFAULT_SETTINGS_ = {
             'credits from the department approved list']
   },
   planningTemplateId: '1Fx3asQB6QjXnjsz0nxGQvF_23SsN_EM66icjySsCxDA',
-  webAppUrl: ''
+  webAppUrl: '',
+  // Who may change courses in the course planner (course-planner/PLAN.md, step 4): { email, sheets }, where sheets lists
+  // prefixes and an empty list means every planning sheet. Anyone at UW may view the planner (Ben, 13 December 2026).
+  plannerEditors: []
 };
 
 let settingsCache_ = null;
@@ -51,7 +54,7 @@ function settings_() {
 function parseSettingsRows_(rows) {
   const d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_));
   const out = { department: '', subtitle: '', contactEmail: '', prefixes: [], options: [], genEd: d.genEd, exemptRooms: d.exemptRooms, phrases: d.phrases,
-                planningTemplateId: d.planningTemplateId, webAppUrl: '' };
+                planningTemplateId: d.planningTemplateId, webAppUrl: '', plannerEditors: [] };
   let section = '', headingSkipped = false;
   const lines = function(t) { return String(t || '').split(/\r?\n/).map(function(x) { return x.trim(); }).filter(String); };
   rows.forEach(function(r) {
@@ -59,10 +62,11 @@ function parseSettingsRows_(rows) {
     const m = a.match(/^\[(.+)\]$/);
     if (m) { section = m[1].trim().toLowerCase(); headingSkipped = false; return; }
     if (!a) return;
-    if (section === 'prefixes' || section === 'major options') {
+    if (section === 'prefixes' || section === 'major options' || section === 'planner editors') {
       if (!headingSkipped) { headingSkipped = true; return; }
       if (section === 'prefixes') out.prefixes.push({ prefix: a.replace(/\s+/g, ' '), sheetId: b, catalogUrl: c });
-      else out.options.push({ code: a, url: b });
+      else if (section === 'major options') out.options.push({ code: a, url: b });
+      else if (a.indexOf('@') > 0) out.plannerEditors.push(plannerEditorRow_(a, b));
       return;
     }
     const key = a.toLowerCase();
@@ -110,7 +114,16 @@ function settingsRows_(s) {
             ['Core', s.phrases.core.join('\n'), ''], ['Required', s.phrases.reqd.join('\n'), ''], ['Approved', s.phrases.aprvd.join('\n'), '']);
   rows.push(['', '', ''], ['[Planning template]', '', ''], ['File ID', s.planningTemplateId, '']);
   rows.push(['', '', ''], ['[Web app]', '', ''], ['Address', s.webAppUrl, '']);
+  rows.push(['', '', ''], ['[Planner editors]', '', ''], ['Email', 'Sheets they may change (prefixes, or All)', '']);
+  (s.plannerEditors || []).forEach(function(r) { rows.push([r.email, r.sheets.length ? r.sheets.join(', ') : 'All', '']); });
   return rows;
+}
+
+/* One [Planner editors] row: the email in lower case, and its prefixes in capitals with single spaces; blank or All means
+   every planning sheet, kept as an empty list. */
+function plannerEditorRow_(email, sheets) {
+  const list = String(sheets || '').split(',').map(function(x) { return x.trim().toUpperCase().replace(/\s+/g, ' '); }).filter(String);
+  return { email: String(email || '').trim().toLowerCase(), sheets: list.indexOf('ALL') > -1 ? [] : list };
 }
 
 /* Creates or replaces the Settings tab with the given settings (used by setup and by the live cutover). */

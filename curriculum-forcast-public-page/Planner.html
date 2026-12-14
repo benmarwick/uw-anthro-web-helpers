@@ -141,8 +141,8 @@
         if (a.email) say('whoEmail', 'The script sees you as ' + a.email + (a.isScriptUser ? ', the account it runs as.' : '; it runs as its owner.'), true);
         else say('whoEmail', 'The script sees no email address for you.', false);
         byId('whoSheets').textContent = a.editor
-          ? 'You can edit the planning sheets for ' + a.sheets.join(', ') + ', so the planner would open for you.'
-          : 'You cannot edit any planning sheet, so the planner would not open for you.';
+          ? 'You can view the planner and change courses on the planning sheets for ' + a.sheets.join(', ') + '.'
+          : 'You can view the planner but not change it. To change courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
         byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check.';
       }
       if (window.google && google.script && google.script.run) {

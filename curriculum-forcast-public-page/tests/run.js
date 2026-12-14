@@ -319,7 +319,14 @@ assert.deepStrictEqual(plain(S('settingsFromForm_')({ exemptRooms: 'brk, den  40
 assert.deepStrictEqual(plain(S('settingsFromForm_')({ exemptRooms: '' })).exemptRooms, [], 'an emptied rooms box means no exempt rooms');
 const customRooms = Object.assign(JSON.parse(JSON.stringify(defaults)), { exemptRooms: ['BRK', 'DEN 403'] });
 assert.deepStrictEqual(plain(S('parseSettingsRows_')(S('settingsRows_')(customRooms))).exemptRooms, ['BRK', 'DEN 403'], 'exempt rooms round trip');
-console.log('Setup form helpers: 11 checks pass');
+const keptList = [{ email: 'ed.archy@uw.edu', sheets: ['ARCHY'] }, { email: 'chair@uw.edu', sheets: [] }];
+assert.deepStrictEqual(plain(S('settingsFromForm_')({}, { plannerEditors: keptList })).plannerEditors, keptList, 'Set up keeps the planner editors list, which its form does not show');
+assert.deepStrictEqual(fs1.plannerEditors, [], 'without current settings, the list is empty');
+const withList = Object.assign(JSON.parse(JSON.stringify(defaults)), { plannerEditors: keptList });
+assert.deepStrictEqual(plain(S('parseSettingsRows_')(S('settingsRows_')(withList))).plannerEditors, keptList, 'planner editors round trip');
+assert(S('settingsRows_')(withList).some(r => r[0] === 'chair@uw.edu' && r[1] === 'All'), 'every sheet is written as All');
+assert(/settingsFromForm_\(form, settings_\(\)\)/.test(S('runSetup').toString()), 'Set up passes the current settings to settingsFromForm_');
+console.log('Setup form helpers: 16 checks pass');
 
 // Scraper (Scraper.gs): Gen Ed codes from catalog headers, which write A&H as A&amp;H. Lines copied from the live ANTH page, 19 Nov 2026.
 const catalogHtml = '<a name="anth203"><p><b>ANTH 203 Introduction to Anthropological Linguistics (5) SSc/A&amp;H</b><br/>Linguistic methods. Offered: jointly with LING 203.<br/><a href="x">View course details in MyPlan: ANTH 203</a></p></a>' +
@@ -1505,7 +1512,8 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     assert.strictEqual(p.el('engResults').children.length, server.length, 'every result is listed' + tag);
     assert.deepStrictEqual(p.calls, ['getPlannerData'], 'the page asks the server once' + tag);
     assert.strictEqual(p.el('whoEmail').textContent, 'The script sees you as student@uw.edu; it runs as its owner.');
-    assert(/would not open for you/.test(p.el('whoSheets').textContent), 'a visitor who edits no sheet is told the planner would not open');
+    assert(/^You can view the planner but not change it\. To change courses, your email must be on the Planner editors list/.test(p.el('whoSheets').textContent),
+      'a visitor not on the list is told they can view but not change');
   }
   // Which way to keep: the page says so for each outcome, using the length of the engine as served.
   const plain0 = runPage(false, r => r.ok(visitor));
@@ -1531,53 +1539,52 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   assert.deepStrictEqual(neither.calls, ['getPlannerData'], 'the email check still runs when the engine fails');
 
   const owner = runPage(false, r => r.ok({ access: { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, plan: null, ms: 900 }));
-  assert.strictEqual(owner.el('whoSheets').textContent, 'You can edit the planning sheets for ANTH, ARCHY, BIO A, so the planner would open for you.');
+  assert.strictEqual(owner.el('whoSheets').textContent, 'You can view the planner and change courses on the planning sheets for ANTH, ARCHY, BIO A.');
   const hidden = runPage(false, r => r.ok({ access: { email: '', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 3 }));
   assert.strictEqual(hidden.el('whoEmail').className, 'verdict bad', 'a hidden address is shown in red');
   const failed = runPage(false, r => r.fail(new Error('Authorization is required to perform that action.')));
   assert(/refused or failed: Authorization is required/.test(failed.el('whoEmail').textContent), 'a server error is shown');
 
-  // Who may use the planner: the email the script sees must be on a planning sheet's sharing list, or be its owner.
+  // Who may change courses (Ben, 13 December 2026): the account the script runs as, and the people on the Settings tab's
+  // [Planner editors] list, each on the sheets listed for them; anyone else at UW may only view.
   const ids = { ANTH: 'a'.repeat(40), ARCHY: 'b'.repeat(40), 'BIO A': 'c'.repeat(40) };
-  const sharing = {
-    [ids.ANTH]: { editors: ['owner@uw.edu', 'anth.faculty@uw.edu'], owner: 'owner@uw.edu' },
-    [ids.ARCHY]: { editors: ['Ed.Archy@uw.edu'], owner: 'owner@uw.edu' },
-    [ids['BIO A']]: { editors: [], owner: null }
-  };
-  const opened = [];
   ctx.__plSources = { sheets: Object.keys(ids).map(label => ({ label, id: ids[label] })), years: ['2027-28'] };
   const keptSources = S('planningSources_');
   vm.runInContext('planningSources_ = function() { return __plSources; }', ctx);
-  ctx.SpreadsheetApp = {
-    getActiveSpreadsheet: () => ({}),
-    openById: id => {
-      opened.push(id);
-      if (!sharing[id]) throw new Error('not found');
-      const s = sharing[id], user = e => ({ getEmail: () => e });
-      return { getEditors: () => s.editors.map(user), getOwner: () => s.owner ? user(s.owner) : null };
-    }
-  };
+  const opened = [];
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({}), openById: id => { opened.push(id); throw new Error('the access check opens no sheet'); } };
+  const listRows = [['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['ARCHY', ids.ARCHY], ['BIO A', ids['BIO A']],
+    ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'],
+    [' Ed.Archy@uw.edu ', 'archy'], ['bio.lead@uw.edu', 'BIOA, GEOG'], ['chair@uw.edu', 'All'], ['coord@uw.edu', ''], ['twice@uw.edu', 'ANTH'], ['twice@uw.edu', 'ANTH, ARCHY'],
+    ['not an email', 'ANTH']];
+  ctx.__plSettings = S('parseSettingsRows_')(listRows);
+  assert.deepStrictEqual(plain(ctx.__plSettings.plannerEditors.map(r => [r.email, r.sheets.join('|')])),
+    [['ed.archy@uw.edu', 'ARCHY'], ['bio.lead@uw.edu', 'BIOA|GEOG'], ['chair@uw.edu', ''], ['coord@uw.edu', ''], ['twice@uw.edu', 'ANTH'], ['twice@uw.edu', 'ANTH|ARCHY']],
+    'the list as read: emails in lower case, prefixes in capitals, All or blank kept as an empty list, a row without an email skipped');
+  vm.runInContext('settingsCache_ = __plSettings', ctx);
   const as = (active, runsAs) => {
     ctx.Session = { getActiveUser: () => ({ getEmail: () => active }), getEffectiveUser: () => ({ getEmail: () => runsAs }) };
     return plain(S('getPlannerData')());
   };
   let d = as('owner@uw.edu', 'owner@uw.edu');
-  assert.deepStrictEqual(d.access, { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY'], editor: true }, 'the owner of two sheets');
+  assert.deepStrictEqual(d.access, { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, 'the account the script runs as may change every sheet');
   assert.strictEqual(d.plan, null, 'no plan yet in this first part');
   assert(typeof d.ms === 'number', 'the time taken');
   d = as('ed.archy@uw.edu', 'owner@uw.edu');
-  assert.deepStrictEqual(d.access.sheets, ['ARCHY'], 'an editor listed with capitals is found');
-  assert.strictEqual(d.access.isScriptUser, false);
+  assert.deepStrictEqual(d.access, { email: 'ed.archy@uw.edu', isScriptUser: false, sheets: ['ARCHY'], editor: true }, 'an editor written with capitals and spaces, for one sheet');
+  assert.deepStrictEqual(as('Bio.Lead@uw.edu', 'owner@uw.edu').access.sheets, ['BIO A'], 'BIOA is BIO A; GEOG names no planning sheet and is ignored');
+  assert.deepStrictEqual(as('chair@uw.edu', 'owner@uw.edu').access.sheets, ['ANTH', 'ARCHY', 'BIO A'], 'All means every sheet');
+  assert.deepStrictEqual(as('coord@uw.edu', 'owner@uw.edu').access.sheets, ['ANTH', 'ARCHY', 'BIO A'], 'a blank means every sheet');
+  assert.deepStrictEqual(as('twice@uw.edu', 'owner@uw.edu').access.sheets, ['ANTH', 'ARCHY'], 'two rows for one email add up, each sheet once, in Settings order');
   d = as('Student@uw.edu', 'owner@uw.edu');
-  assert.deepStrictEqual(d.access, { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, 'a visitor who edits nothing');
+  assert.deepStrictEqual(d.access, { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, 'a visitor not on the list may only view');
   assert(!Object.values(ids).some(id => JSON.stringify(d).includes(id)), 'no sheet ID goes to the page');
-  assert(!/anth\.faculty|ed\.archy/.test(JSON.stringify(d)), 'no other person\'s address goes to the page');
-  opened.length = 0;
+  assert(!/ed\.archy|bio\.lead|chair@|coord@|twice@/.test(JSON.stringify(d)), 'no other person\'s address goes to the page');
+  assert(!/ed\.archy|bio\.lead/.test(JSON.stringify(plain(as('chair@uw.edu', 'owner@uw.edu')))), 'nor to an editor\'s page');
   d = as('', 'owner@uw.edu');
-  assert.deepStrictEqual(d.access, { email: '', isScriptUser: false, sheets: [], editor: false }, 'a hidden address edits nothing');
-  assert.strictEqual(opened.length, 0, 'and no sheet is opened for it');
-  ctx.__plSources.sheets.push({ label: 'GONE', id: 'z'.repeat(40) });
-  assert.deepStrictEqual(as('owner@uw.edu', 'owner@uw.edu').access.sheets, ['ANTH', 'ARCHY'], 'a sheet that cannot be opened is skipped');
+  assert.deepStrictEqual(d.access, { email: '', isScriptUser: false, sheets: [], editor: false }, 'a hidden address may change nothing');
+  assert.strictEqual(opened.length, 0, 'the check opens no planning sheet');
+  assert(!/plannerEditors/.test(JSON.stringify(plain(S('getPageSettings')()))), 'the public pages\' settings do not include the list');
   ctx.planningSources_ = keptSources;
   vm.runInContext('settingsCache_ = null', ctx);
 }
