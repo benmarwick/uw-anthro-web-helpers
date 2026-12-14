@@ -83,6 +83,10 @@
     .tip dt { color: var(--muted); }
     .tip dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+    /* # TAs and # Readers of a picked-up card, saved to the planning sheet. */
+    .field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+    .field-row label { display: flex; flex-direction: column; gap: 2px; font-weight: 600; color: var(--dark); }
+    .field-row input { font: inherit; font-size: 16px; width: 5em; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
     .think-text { color: var(--think); }
 
     /* The week grid: 2 px a minute, a line every half hour. */
@@ -197,7 +201,8 @@
       } catch (e) { loadError = (e && e.message) || String(e); E = null; V = null; }
 
       var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
-        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {} };
+        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {},
+        saving: null, draft: null };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -282,7 +287,7 @@
           d.rows.forEach(function(r) { dl.appendChild(make('dt', null, r[0])); dl.appendChild(make('dd', null, r[1])); });
           box.appendChild(dl);
         }
-        if (canEdit(c)) box.appendChild(make('p', 'muted', 'Tap the card to move it, send it back to the tray or remove it from the plan.'));
+        if (canEdit(c)) box.appendChild(make('p', 'muted', 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'));
         box.hidden = false;
         if (tip.el && tip.el !== el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
         tip.id = id;
@@ -316,7 +321,7 @@
         var shape = E.shapeOf(c);
         S.chosen = shape ? V.defaultPattern(shape, c) : null;
         S.note = shape
-          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel; the panel can also remove it from the plan. Tap the card again or press Escape to put it down.'
+          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel; the panel can also change its TAs and readers or remove it from the plan. Tap the card again or press Escape to put it down.'
           : name(c) + ' has no length or days yet. Choose how it meets in the panel, or remove it from the plan there.';
         render();
       }
@@ -398,7 +403,7 @@
         S.held = null;
         S.chosen = null;
         apply(V.removeStep(S.sections, c.id, 'remove ' + name(c) + ' from the plan'),
-          'Removed ' + name(c) + ' from the plan. Undo or Put back returns it. The planning sheet is unchanged: this trial saves nothing.' +
+          'Removed ' + name(c) + ' from the plan. Undo or Put back returns it. The planning sheet is unchanged: moves and removals are not saved yet.' +
           (left.length ? ' Its partner' + (left.length > 1 ? 's ' : ' ') + left.join(' and ') + (left.length > 1 ? ' stay' : ' stays') + ' in the plan.' : ''));
         S.focusKey = 'undo';
         render();
@@ -424,6 +429,93 @@
         apply(V.addStep(c, 'put back ' + name(c)), 'Put back ' + name(c) + '.');
         render();
       }
+      // ---------- # TAs and # Readers, saved to the planning sheet (step 6, first part; Ben, 14 December 2026) ----------
+
+      // Unlike moves, which stay in the page, a save writes the planning sheet at once, and Undo does not change it back.
+      // The server writes only when the row still names the course and still has the numbers the page read.
+      var FIELDS = [['tas', '# TAs'], ['readers', '# Readers']];
+      function cellText(x) { return String(x == null ? '' : x).trim(); }
+      function drawFields(body, c) {
+        var orig = S.originals[c.id];
+        body.appendChild(make('h3', null, 'TAs and readers'));
+        if (!orig) {
+          body.appendChild(make('p', 'muted', 'A course added in the planner is not on the planning sheet yet, so its TAs and readers cannot be saved.'));
+          return;
+        }
+        var row = make('div', 'field-row'), inputs = {};
+        var save = button('secondary', S.saving === c.id ? 'Saving\u2026' : 'Save to the planning sheet', function() { saveFields(c.id, inputs, save); });
+        FIELDS.forEach(function(f) {
+          var label = make('label', null, f[1]);
+          var input = make('input');
+          input.type = 'text';
+          input.id = 'field-' + f[0];
+          input.setAttribute('inputmode', 'numeric');
+          input.setAttribute('autocomplete', 'off');
+          input.value = S.draft && S.draft.id === c.id ? S.draft[f[0]] : cellText(c[f[0]]);
+          input.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !save.disabled) saveFields(c.id, inputs, save); });
+          // What is typed survives a redraw (choosing days, say) while the card stays held.
+          input.addEventListener('input', function() { S.draft = { id: c.id, tas: inputs.tas.value, readers: inputs.readers.value }; });
+          label.appendChild(input);
+          row.appendChild(label);
+          inputs[f[0]] = input;
+        });
+        save.disabled = !!S.saving;
+        row.appendChild(remember('save', save));
+        body.appendChild(row);
+        body.appendChild(make('p', 'muted', 'Saving writes row ' + orig.row + ' of the ' + orig.tab + ' tab of the ' + orig.sheet +
+          ' planning sheet at once, and Undo does not change it back. Moves and removals are not saved yet.'));
+      }
+      function say(text) { S.note = text; byId('note').textContent = text; }
+      function saveFields(id, inputs, btn) {
+        var c = find(id), orig = S.originals[id];
+        if (!c || !orig || !canEdit(c) || S.saving) return;
+        var values = {}, typed = { id: id }, problem = '';
+        FIELDS.forEach(function(f) {
+          var text = cellText(inputs[f[0]].value);
+          typed[f[0]] = text;
+          if (text !== '' && !/^\d{1,3}$/.test(text)) problem = problem || f[1] + ' must be blank or a whole number such as 2.';
+          else if (text !== cellText(orig[f[0]])) values[f[0]] = text;
+        });
+        if (problem) { say(problem + ' Nothing was saved.'); return; }
+        if (!Object.keys(values).length) { say('Nothing to save: the planning sheet already has these numbers for ' + name(c) + '.'); return; }
+        S.saving = id;
+        S.draft = typed;
+        btn.disabled = true;
+        btn.textContent = 'Saving\u2026';
+        say('Saving ' + name(c) + ' to the ' + orig.sheet + ' planning sheet\u2026');
+        google.script.run
+          .withSuccessHandler(function(r) { saved(id, r); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            S.note = 'The server refused or failed, so nothing was saved: ' + ((err && err.message) || err);
+            S.focusKey = 'save';
+            render();
+          })
+          .savePlannerFields({ sheet: orig.sheet, tab: orig.tab, row: orig.row, values: values,
+            expect: { quarter: orig.quarter, prefix: orig.prefix, number: orig.number, section: orig.section, tas: cellText(orig.tas), readers: cellText(orig.readers) } });
+      }
+      // The server's answer. After a save, or a conflict over the numbers only (sameCourse), the card, the details' sheet
+      // row, and any copy of the card kept for Undo or Put back take the row's numbers as the sheet has them now. A save
+      // clears what was typed; a conflict or refusal keeps it, so Save can try again.
+      function saved(id, r) {
+        S.saving = null;
+        var orig = S.originals[id];
+        if (r && r.row && (r.ok || (r.conflict && r.sameCourse)) && orig) {
+          var now = { tas: cellText(r.row.tas), readers: cellText(r.row.readers) };
+          Object.assign(orig, now);
+          orig.sheetRow = r.row.sheetRow || [];
+          S.sections = S.sections.map(function(x) { return x.id === id ? Object.assign({}, x, now) : x; });
+          S.history.past.concat(S.history.future).forEach(function(s) {
+            if (s.added && s.added.id === id) Object.assign(s.added, now);
+            if (s.removed && s.removed.id === id) Object.assign(s.removed, now);
+          });
+        }
+        if (r && r.ok) S.draft = null;
+        S.note = (r && r.message) || 'No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.';
+        S.focusKey = 'save';
+        render();
+      }
+
       function step(which) {
         var r = which === 'undo' ? V.undo(S.history, S.sections) : V.redo(S.history, S.sections);
         if (!r) return;
@@ -667,6 +759,7 @@
         if (V.isPlaced(c)) acts.appendChild(button('secondary', 'Back to the tray', backToTray));
         acts.appendChild(button('secondary', 'Remove from the plan', removeHeld));
         body.appendChild(acts);
+        drawFields(body, c);
         var shape = E.shapeOf(c);
         if (!shape) {
           body.appendChild(make('h3', null, 'How it meets'));
@@ -713,6 +806,8 @@
         all.forEach(function(a) { year.must += a.counts.must; year.think += a.counts.think; year.waiting += a.counts.waiting; });
         var held = S.held ? find(S.held) : null;
         if (S.held && !held) S.held = null;
+        // Numbers typed and not saved belong to the held card only.
+        if (S.draft && S.draft.id !== S.held) S.draft = null;
         var places = held && E.shapeOf(held) ? E.placements(held, S.sections, S.plan.settings) : null;
         var badge = V.badges(here.res);
         drawHeader(all);
