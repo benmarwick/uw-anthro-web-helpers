@@ -12,142 +12,178 @@
       --ok: #1B5E38; --ok-bg: #EDF6F0;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px; line-height: 1.5; color: var(--text); background: var(--bg); }
+      font-size: 16px; line-height: 1.4; color: var(--text); background: var(--bg); }
+    button { font: inherit; font-size: 16px; min-height: 40px; cursor: pointer; }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:disabled { cursor: default; opacity: .5; }
     .uw-page-hdr { background: var(--primary); color: #fff; padding: 8px 20px; border-bottom: 3px solid var(--accent); }
-    .uw-page-hdr-inner { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 32px; }
+    .uw-page-hdr-inner { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; }
     .uw-page-hdr h1 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
-    .uw-page-hdr-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 3px;
-      font-size: 12px; font-weight: 600; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); white-space: nowrap; }
-    @media (max-width: 720px) { .uw-page-hdr { padding: 8px 12px; } }
-    main { max-width: 880px; margin: 20px auto 40px; padding: 0 16px; }
-    .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; }
-    .card h2 { margin: 0 0 10px; font-size: 19px; color: var(--dark); }
-    .card p { margin: 6px 0; }
-    .verdict { padding: 8px 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--tint); }
-    .verdict.ok { color: var(--ok); background: var(--ok-bg); border-color: #C2DFCE; }
-    .verdict.bad { color: var(--must); background: var(--must-bg); border-color: #E5B4B4; }
-    ol.results { padding-left: 24px; margin: 10px 0 0; }
-    ol.results li { margin: 6px 0; padding: 6px 10px; border-left: 4px solid var(--border); background: #fff; }
-    ol.results li.must { border-left-color: var(--must); }
-    ol.results li.think { border-left-color: var(--think); background: var(--think-bg); }
+    .quarters, .hdr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hdr-actions { margin-left: auto; }
+    .hdr-btn { color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35); border-radius: 4px; padding: 4px 12px; }
+    .hdr-btn[aria-pressed="true"] { background: #fff; color: var(--primary); font-weight: 700; }
+    .statusbar { background: #fff; border-bottom: 1px solid var(--border); padding: 8px 20px; }
+    .status { margin: 0; font-weight: 600; }
+    .status.good { color: var(--ok); }
+    .note { margin: 2px 0 0; color: var(--muted); min-height: 1.4em; }
+    .layout { display: grid; grid-template-columns: 250px minmax(660px, 1fr) 330px; gap: 16px; padding: 16px 20px 40px; align-items: start; }
+    @media (max-width: 1280px) { .layout { grid-template-columns: 1fr; } }
+    .side { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+    .side h2 { margin: 0 0 8px; font-size: 18px; color: var(--dark); }
+    .side h3 { margin: 14px 0 6px; font-size: 16px; color: var(--dark); }
+    .panel { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; }
+    ul.plain { list-style: none; margin: 0; padding: 0; }
+    ul.plain li { margin: 0 0 8px; }
     .muted { color: var(--muted); }
-    ul.notes { margin: 8px 0 0; padding-left: 22px; color: var(--think); }
+    .secondary { background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; padding: 6px 12px; }
+    .choice { display: block; width: 100%; text-align: left; margin: 0 0 6px; background: #fff; color: var(--text);
+      border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; }
+    .choice[aria-pressed="true"] { border: 2px solid var(--primary); background: var(--tint); font-weight: 700; }
+    .pattern-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pattern-row .choice { display: inline-block; width: auto; margin: 0; }
+    input[type="search"] { font: inherit; font-size: 16px; width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
+    details summary { cursor: pointer; font-weight: 600; color: var(--dark); min-height: 32px; }
+
+    /* Course levels: left edge and light fill (PLAN.md, "Look and Feel"). */
+    .lv100 { --lc: #85754D; --lf: rgba(133,117,77,.12); }
+    .lv200 { --lc: #4B2E83; --lf: rgba(75,46,131,.10); }
+    .lv300 { --lc: #1B365D; --lf: rgba(27,54,93,.10); }
+    .lv400 { --lc: #14535B; --lf: rgba(20,83,91,.10); }
+    .lv500, .lv0 { --lc: #5F6368; --lf: rgba(95,99,104,.10); }
+    .card, .tray-card { text-align: left; color: var(--text); border: 1px solid var(--border); border-left: 6px solid var(--lc);
+      background: #fff linear-gradient(var(--lf), var(--lf)); border-radius: 4px; padding: 3px 6px 3px 8px; overflow: hidden; }
+    .card .line, .tray-card .line { display: block; font-size: 16px; line-height: 1.25; }
+    .card .course, .tray-card .course { font-weight: 700; }
+    .tray-card { display: block; width: 100%; }
+    .tray-card .reason { color: var(--muted); }
+    .card.held, .tray-card.held { outline: 3px solid var(--dark); outline-offset: 1px; box-shadow: 0 2px 8px rgba(51,31,92,.35); }
+    .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font-size: 14px; font-weight: 700; color: #fff; }
+    .badge.must { background: var(--must); }
+    .badge.think { background: var(--think); }
+
+    /* The week grid: 2 px a minute, a line every half hour. */
+    .grid-wrap { overflow-x: auto; }
+    .grid { display: grid; grid-template-columns: 72px repeat(5, minmax(118px, 1fr)); background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+    .day-head { padding: 6px 8px; font-weight: 700; color: var(--dark); border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .corner { border-bottom: 1px solid var(--border); }
+    .times { position: relative; }
+    .time { position: absolute; right: 6px; margin-top: 2px; font-size: 14px; color: var(--muted); }
+    .day-col { position: relative; border-left: 1px solid var(--border);
+      background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 59px, #ECE9F2 59px, #ECE9F2 60px); }
+    .card { position: absolute; min-height: 16px; z-index: 1; }
+    .holding .card { opacity: .35; pointer-events: none; }
+    .holding .card.held { opacity: 1; pointer-events: auto; z-index: 4; }
+    .cell { position: absolute; left: 2px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
+      text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
+    .cell.lit { background: rgba(255,255,255,.92); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
+    .cell.dim { background: rgba(236,236,240,.9); border: 1px dashed #A9A5B5; color: var(--muted); }
+    .cell.here { background: transparent; border: 2px dotted var(--primary); color: var(--primary); }
+    .cell .mark { display: block; font-size: 14px; font-weight: 600; }
+    .cell .mark.must { color: var(--must); }
+    .cell .mark.think { color: var(--think); }
+
+    /* Rules panel. */
+    ol.results { list-style: none; margin: 0; padding: 0; }
+    ol.results li { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 4px; }
+    ol.results li.must { border-left-color: var(--must); background: var(--must-bg); }
+    ol.results li.think { border-left-color: var(--think); background: var(--think-bg); border-color: var(--think-border); }
+    ol.results p { margin: 4px 0; }
+    .rule { font-size: 14px; font-weight: 700; }
+    li.must .rule { color: var(--must); }
+    li.think .rule { color: var(--think); }
+    .fix { display: block; margin: 6px 0 0; text-align: left; background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; padding: 6px 10px; }
+    .ok-text { color: var(--ok); font-weight: 600; }
   </style>
 </head>
 <body>
   <header class="uw-page-hdr">
     <div class="uw-page-hdr-inner">
-      <h1>Course Planner</h1>
-      <span class="uw-page-hdr-pill">Step 4: page check</span>
+      <h1 id="title">Course planner</h1>
+      <nav id="quarters" class="quarters" aria-label="Quarters"></nav>
+      <div class="hdr-actions">
+        <button id="undo" class="hdr-btn" type="button" disabled>Undo</button>
+        <button id="redo" class="hdr-btn" type="button" disabled>Redo</button>
+      </div>
     </div>
   </header>
-  <main>
-    <section class="card" aria-labelledby="engHead">
-      <h2 id="engHead">Rule engine in the page</h2>
-      <p class="muted">The page runs the rule engine on five made-up sections and compares its results with the server&rsquo;s.</p>
-      <p id="engInline" class="verdict" role="status">Checking the engine written into the page&hellip;</p>
-      <p id="engJson" class="verdict" role="status">Checking the engine sent as text&hellip;</p>
-      <p id="engServed" class="muted"></p>
-      <p id="engKeep" class="verdict" role="status"></p>
-      <ol id="engResults" class="results"></ol>
+  <div class="statusbar">
+    <p id="status" class="status" role="status">Loading the plan&hellip;</p>
+    <p id="note" class="note" aria-live="polite"></p>
+  </div>
+  <div class="layout">
+    <aside class="side" aria-labelledby="trayHead">
+      <h2 id="trayHead">Waiting for a time</h2>
+      <ul id="trayList" class="plain"></ul>
+      <button id="newCourse" class="secondary" type="button" aria-expanded="false" aria-controls="newBox">New course</button>
+      <div id="newBox" hidden>
+        <h3><label for="newQuery">Find a catalog course</label></h3>
+        <input id="newQuery" type="search" autocomplete="off" placeholder="Number or title">
+        <ul id="newList" class="plain"></ul>
+      </div>
+      <details id="noMeet">
+        <summary id="noMeetHead">No meeting time</summary>
+        <p class="muted">Independent study and practicum rows: (IS) or (PR) in the title, and no days or times.</p>
+        <ul id="noMeetList" class="plain"></ul>
+      </details>
+      <div id="otherBox"></div>
+    </aside>
+    <section class="grid-wrap" aria-label="Week grid">
+      <div id="grid" class="grid"></div>
+      <p id="gridNote" class="muted"></p>
     </section>
-    <section class="card" aria-labelledby="whoHead">
-      <h2 id="whoHead">Who the script sees</h2>
-      <p id="whoEmail" class="verdict" role="status">Asking the server&hellip;</p>
-      <p id="whoSheets"></p>
-      <p id="whoTime" class="muted"></p>
-    </section>
-    <section class="card" aria-labelledby="planHead">
-      <h2 id="planHead">The plan</h2>
-      <p id="planWhat" class="verdict" role="status">Asking the server&hellip;</p>
-      <p id="planCounts"></p>
-      <p id="planRules"></p>
-      <p id="planOther" class="muted"></p>
-      <ul id="planNotes" class="notes"></ul>
-    </section>
-  </main>
+    <aside class="side panel" aria-labelledby="panelHead">
+      <h2 id="panelHead">Rules</h2>
+      <div id="panelBody"></div>
+    </aside>
+  </div>
 
-  <script id="pl-sample" type="application/json"><?!= sampleJson ?></script>
-  <script id="pl-expected" type="application/json"><?!= expectedJson ?></script>
   <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
-  <script>
-    var plInlineEngine = null;
-  </script>
-  <script id="pl-inline">plInlineEngine = <?!= engineSource ?>;</script>
+  <script id="pl-view" type="application/json"><?!= viewJson ?></script>
   <script>
     (function() {
       function byId(id) { return document.getElementById(id); }
-      function say(id, text, good) {
-        var el = byId(id);
-        el.textContent = text;
-        if (good === true) el.className = 'verdict ok';
-        if (good === false) el.className = 'verdict bad';
+      function make(tag, cls, text) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text != null) el.textContent = text;
+        return el;
+      }
+      function button(cls, text, onClick) {
+        var el = make('button', cls, text);
+        el.type = 'button';
+        el.addEventListener('click', onClick);
+        return el;
       }
       function readJson(id) {
         try { return JSON.parse(byId(id).textContent || 'null'); } catch (e) { return null; }
       }
-      var sample = readJson('pl-sample') || { sections: [], settings: {} };
-      var expected = JSON.stringify(readJson('pl-expected'));
-      function run(engine) {
-        return engine.scheduleChecks(JSON.parse(JSON.stringify(sample.sections)), JSON.parse(JSON.stringify(sample.settings)));
-      }
-      function describe(results) {
-        var same = JSON.stringify(results) === expected;
-        return [results.length + ' results (' + results.map(function(r) { return r.rule; }).join(', ') + '), ' +
-          (same ? 'the same as the server’s.' : 'different from the server’s.'), same];
-      }
 
-      var shown = null, inlineOk = false, jsonOk = false;
-      if (plInlineEngine) {
-        try {
-          var a = run(plInlineEngine()), da = describe(a);
-          say('engInline', 'Engine written into the page: ' + da[0], da[1]);
-          inlineOk = da[1];
-          shown = a;
-        } catch (e) { say('engInline', 'Engine written into the page loaded but failed: ' + ((e && e.message) || e), false); }
-      } else {
-        say('engInline', 'Engine written into the page did not load: its script did not run as served.', false);
-      }
-
-      var jsonSrc = readJson('pl-engine');
+      // The engine and the view arrive as JSON text (the page check chose this way: Google strips comments from
+      // scripts as it serves them). Every piece of sheet text reaches the page through textContent only.
+      var E = null, V = null, loadError = '';
       try {
-        var engine = (new Function('return (' + jsonSrc + ')();'))();
-        var b = run(engine), db = describe(b);
-        say('engJson', 'Engine sent as text: ' + db[0], db[1]);
-        jsonOk = db[1];
-        if (!shown) shown = b;
-      } catch (e) { say('engJson', 'Engine sent as text did not run: ' + ((e && e.message) || e), false); }
+        E = (new Function('return (' + readJson('pl-engine') + ')();'))();
+        V = (new Function('return (' + readJson('pl-view') + ');'))()(E);
+      } catch (e) { loadError = (e && e.message) || String(e); E = null; V = null; }
 
-      function lines(s) { return String(s).replace(/\r\n?/g, '\n'); }
-      var served = lines(byId('pl-inline') ? byId('pl-inline').textContent : '');
-      var written = typeof jsonSrc === 'string' ? lines('plInlineEngine = (' + jsonSrc + ');') : null;
-      var unchanged = written !== null && served === written, gap = written === null ? 0 : written.length - served.length;
-      byId('engServed').textContent = written === null
-        ? 'Engine as served: ' + served.length + ' characters. The text copy did not load, so there is nothing to compare it with.'
-        : 'Engine as served: ' + served.length + ' characters; as written: ' + written.length + '. ' +
-          (unchanged ? 'Google served it unchanged.' : 'Google changed it' +
-            (gap ? ' (' + Math.abs(gap) + ' characters ' + (gap > 0 ? 'fewer' : 'more') + ').' : '.'));
-      var keep;
-      if (inlineOk && jsonOk) keep = unchanged
-        ? ['Keep the engine written into the page: both ways work, and Google served it unchanged.', true]
-        : ['Keep the engine sent as text: both ways work, but Google changed the written one, so a later edit could break it.', true];
-      else if (inlineOk) keep = ['Keep the engine written into the page: the text copy did not work.', true];
-      else if (jsonOk) keep = ['Keep the engine sent as text: the written one did not work.', true];
-      else keep = ['Neither way worked: the rules must run on the server instead (see PLAN.md, step 4).', false];
-      say('engKeep', keep[0], keep[1]);
-      var kept = inlineOk && (unchanged || !jsonOk) ? plInlineEngine() : jsonOk ? engine : null;
+      var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
+        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0 };
+      // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
+      // putting it down or changing quarter does not work them out again.
+      var fixCache = { version: -1, map: {} };
+      function fixesFor(r) {
+        if (fixCache.version !== S.version) fixCache = { version: S.version, map: {} };
+        if (!(r.key in fixCache.map)) fixCache.map[r.key] = E.suggestFixes(r, S.sections, S.plan.settings);
+        return fixCache.map[r.key];
+      }
+      // Buttons that can take the focus after a redraw, by key: a card's id, 'q:AU' for a quarter, 'days:0,2' for days.
+      var focusEls = {};
+      function remember(key, el) { if (!focusEls[key]) focusEls[key] = el; return el; }
 
-      var list = byId('engResults');
-      (shown || []).forEach(function(r) {
-        var li = document.createElement('li');
-        li.className = r.level;
-        li.textContent = r.rule + ', ' + (r.level === 'must' ? 'must fix' : 'think about it') + ': ' + r.message;
-        list.appendChild(li);
-      });
-
-      // google.script.run drops object fields whose value is null: in the live check of 13 December 2026, 105 sections
-      // arrived with no start. The rules treat a missing time differently from a null one, so put the nulls back.
+      // google.script.run drops object fields whose value is null (live check, 13 December 2026): put them back.
       function restoreNulls(p) {
         (p.sections || []).forEach(function(c) {
           ['start', 'end', 'seats'].forEach(function(k) { if (c[k] === undefined) c[k] = null; });
@@ -156,82 +192,395 @@
         if (p.settings && p.settings.planY0 === undefined) p.settings.planY0 = null;
       }
 
-      function showAccess(d) {
-        var a = (d && d.access) || {};
-        if (d && d.plan) restoreNulls(d.plan);
-        if (a.email) say('whoEmail', 'The script sees you as ' + a.email + (a.isScriptUser ? ', the account it runs as.' : '; it runs as its owner.'), true);
-        else say('whoEmail', 'The script sees no email address for you.', false);
-        byId('whoSheets').textContent = a.editor
-          ? 'You can view the planner and change courses on the planning sheets for ' + a.sheets.join(', ') + '.'
-          : 'You can view the planner but not change it. To change courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
-        var parts = d.plan && d.plan.ms;
-        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check who you are and read the plan' + (parts
-          ? ': ' + parts.sheets + ' ms for the planning sheets, ' + parts.refs + ' ms for Ref_Options and Ref_GenEd, ' + parts.summary + ' ms for the counts.'
-          : '.');
-        showPlan(d);
+      function find(id) {
+        for (var i = 0; i < S.sections.length; i++) if (S.sections[i].id === id) return S.sections[i];
+        return null;
+      }
+      function name(c) { return c.fullName + (c.section ? ' ' + c.section : ''); }
+      function canEdit(c) { return !!(S.access && S.access.sheets && S.access.sheets.indexOf(c.sheet) !== -1); }
+      function times(n) { return n === 1 ? 'once a week' : n === 2 ? 'twice a week' : n + ' times a week'; }
+      function seatsText(c) { return c.seats != null ? c.seats + ' seats' : c.enrollment ? 'Seats: ' + c.enrollment : 'Seats not set'; }
+      function lower(label) { return label.charAt(0).toLowerCase() + label.slice(1); }
+
+      // ---------- Actions ----------
+
+      function pickUp(id) {
+        var c = find(id);
+        if (!c) return;
+        if (S.held === id) { putDown(); return; }
+        if (!canEdit(c)) {
+          S.note = 'You can view this plan but not change it. To change ' + c.sheet + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
+          render();
+          return;
+        }
+        S.held = id;
+        S.focusKey = id;
+        var shape = E.shapeOf(c);
+        S.chosen = shape ? V.defaultPattern(shape) : null;
+        S.note = shape
+          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel. Tap the card again or press Escape to put it down.'
+          : name(c) + ' has no length or days yet. Choose how it meets in the panel.';
+        render();
+      }
+      function putDown() {
+        if (!S.held) return;
+        S.focusKey = S.held;
+        S.held = null;
+        S.chosen = null;
+        S.note = '';
+        render();
+      }
+      // Apply a step, record it for Undo, and say what happened, naming any card moved on a sheet the grid does not draw.
+      function apply(step, note) {
+        S.sections = V.applyStep(S.sections, step, 'after');
+        S.history = V.record(S.history, step);
+        S.version++;
+        var off = V.offSheet(S.plan, S.sections, step);
+        S.note = note + (off.length ? ' ' + off.join(' and ') + ' moved with it.' : '');
+      }
+      function moveHeld(p) {
+        var c = find(S.held);
+        var where = V.slotLabel(p.days, p.start, p.end);
+        var marks = V.markerText(p);
+        S.held = null;
+        S.chosen = null;
+        S.focusKey = c.id;
+        apply(V.moveStep(S.sections, p.moves, 'move ' + name(c) + ' to ' + V.slotLabel(p.days, p.start)),
+          'Moved ' + name(c) + ' to ' + where + '.' + (marks ? ' This makes a clash: ' + marks + '.' : ''));
+        render();
+      }
+      function tapCell(cell) {
+        var c = find(S.held);
+        if (cell.state === 'dim') {
+          S.note = V.slotLabel(cell.placement.days, cell.start) + ' is not allowed. ' + cell.placement.reason;
+          render();
+          return;
+        }
+        if (cell.state === 'here') { S.note = name(c) + ' is there now.'; render(); return; }
+        moveHeld(cell.placement);
+      }
+      function useFix(f) {
+        var c = find(f.section);
+        var text = f.message.replace(/\.$/, '');
+        S.held = null;
+        S.chosen = null;
+        S.focusKey = c ? c.id : null;
+        apply(V.moveStep(S.sections, f.moves, lower(text)), 'Moved' + text.slice(4) + '.');
+        render();
+      }
+      function chooseShape(shape) {
+        var c = find(S.held);
+        apply(V.shapeStep(c, shape, 'give ' + name(c) + ' ' + shape.length + ' minutes, ' + times(shape.meetings)),
+          name(c) + ' now meets for ' + shape.length + ' minutes, ' + times(shape.meetings) + '. Tap a lit slot to place it.');
+        S.chosen = V.defaultPattern(E.shapeOf(find(c.id)));
+        S.focusKey = c.id;
+        render();
+      }
+      function addCourse(course) {
+        var t = currentTerm();
+        var card = V.newCard(S.plan, S.sections, course, S.quarter, ++S.made);
+        apply(V.addStep(card, 'add ' + name(card) + ' to ' + t.label),
+          'Added ' + name(card) + ' to ' + t.label + (card.from ? ', with the length and days it had in ' + card.from + '.' : '. It has no length or days yet: choose how it meets.'));
+        S.newOpen = false;
+        S.query = '';
+        byId('newQuery').value = '';
+        S.held = card.id;
+        S.focusKey = card.id;
+        var shape = E.shapeOf(card);
+        S.chosen = shape ? V.defaultPattern(shape) : null;
+        render();
+      }
+      function step(which) {
+        var r = which === 'undo' ? V.undo(S.history, S.sections) : V.redo(S.history, S.sections);
+        if (!r) return;
+        S.history = r.history;
+        S.sections = r.sections;
+        S.version++;
+        S.held = null;
+        S.chosen = null;
+        var first = r.step.added ? r.step.added : find(r.step.changes[0].id);
+        if (first && first.sheet === S.plan.focus && first.tab === S.plan.year && ['AU', 'WI', 'SP'].indexOf(first.quarter) !== -1) S.quarter = first.quarter;
+        S.focusKey = first && find(first.id) ? first.id : null;
+        S.note = (which === 'undo' ? 'Undid: ' : 'Redid: ') + r.step.label + '.';
+        render();
+      }
+      function setQuarter(q) {
+        S.quarter = q;
+        S.focusKey = 'q:' + q;
+        S.held = null;
+        S.chosen = null;
+        S.note = '';
+        render();
+      }
+      function currentTerm() {
+        return V.terms(S.plan).filter(function(t) { return t.quarter === S.quarter; })[0];
       }
 
-      function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
-      function showPlan(d) {
-        var p = d && d.plan;
-        if (!p) { say('planWhat', (d && d.error) || 'No plan came back.', false); return; }
-        var s = p.summary;
-        say('planWhat', p.year + ' ' + p.focus + ': ' + count(s.sections, 'section', 'sections') + ', ' + s.placed + ' with days and times and ' +
-          s.unplaced + ' without.', s.sections > 0);
-        byId('planCounts').textContent = 'Start times outside the block schedule (P1): ' + s.P1 + '. Day patterns the policy does not allow (P2): ' +
-          s.P2 + '. Cards that light every slot: ' + s.everySlotLit + '. Cards with no length or days yet: ' + s.shapeUnknown + '.';
-        byId('planOther').textContent = 'Read from the tabs ' + p.tabs.join(', ') + ' of ' + p.sheets.join(', ') +
-          '. Another sheet or year: add &prefix=' + (p.sheets.filter(function(x) { return x !== p.focus; })[0] || p.focus) +
-          ' or &year=' + (p.years.filter(function(y) { return y !== p.year; })[0] || p.year) + ' to the address.';
-        p.notes.forEach(function(n) {
-          var li = document.createElement('li');
-          li.textContent = n;
-          byId('planNotes').appendChild(li);
+      // ---------- Drawing ----------
+
+      function fillCard(el, c, badge) {
+        var top = make('span', 'line course', name(c));
+        var n = badge ? badge.must + badge.think : 0;
+        if (n) top.appendChild(make('span', 'badge ' + (badge.must ? 'must' : 'think'), String(n)));
+        el.appendChild(top);
+        el.appendChild(make('span', 'line', c.title || 'No title'));
+        el.appendChild(make('span', 'line', c.instructor || 'No instructor'));
+        el.appendChild(make('span', 'line', seatsText(c)));
+      }
+      function cardLabel(c, badge) {
+        var parts = [name(c), c.title || 'no title', c.instructor || 'no instructor', seatsText(c)];
+        if (V.isPlaced(c)) parts.push(V.slotLabel(c.days, c.start, c.end));
+        if (badge && badge.must) parts.push(badge.must + ' must-fix');
+        if (badge && badge.think) parts.push(badge.think + ' to think about');
+        return parts.join(', ');
+      }
+      function cardButton(cls, c, badge) {
+        var el = button(cls + ' lv' + V.level(c) + (S.held === c.id ? ' held' : ''), null, function() { pickUp(c.id); });
+        el.setAttribute('data-id', c.id);
+        el.setAttribute('aria-pressed', S.held === c.id ? 'true' : 'false');
+        el.setAttribute('aria-label', cardLabel(c, badge));
+        fillCard(el, c, badge);
+        return remember(c.id, el);
+      }
+
+      function drawHeader(all) {
+        byId('title').textContent = 'Course planner · ' + S.plan.focus + ' · ' + S.plan.year;
+        var nav = byId('quarters');
+        nav.textContent = '';
+        all.forEach(function(a) {
+          var b = button('hdr-btn', a.t.label + (a.counts.must ? ' · ' + a.counts.must + ' to fix' : ''), function() { setQuarter(a.t.quarter); });
+          b.setAttribute('aria-pressed', a.t.quarter === S.quarter ? 'true' : 'false');
+          nav.appendChild(remember('q:' + a.t.quarter, b));
         });
-        if (!kept) { byId('planRules').textContent = 'The rules could not run in this page, so they did not check the plan.'; return; }
-        try {
-          var mine = {}, placed = [];
-          p.sections.forEach(function(c) {
-            if (c.sheet !== p.focus || c.tab !== p.year) return;
-            mine[c.id] = true;
-            if (c.start !== null && c.days.some(function(x) { return String(x).trim().toUpperCase() === 'X'; })) placed.push(c);
-          });
-          var now = window.performance && performance.now ? function() { return performance.now(); } : function() { return Date.now(); };
-          var t0 = now();
-          var found = kept.scheduleChecks(p.sections, p.settings).concat(kept.linkedCourses(p.sections, p.settings.prefixes))
-            .filter(function(r) { return r.sections.some(function(id) { return mine[id]; }); });
-          var t1 = now();
-          var must = found.filter(function(r) { return r.level === 'must'; });
-          var text = 'The rules in this page found ' + count(must.length, 'must-fix result', 'must-fix results') + ' and ' +
-            count(found.length - must.length, 'think-about-it result', 'think-about-it results') + ' for ' + p.focus + ' in ' + p.year +
-            ', in ' + Math.round(t1 - t0) + ' ms.';
-          // The time a move takes, as for someone who may change every sheet: the slots for every placed card, and the
-          // fixes for every must-fix result about one or two cards.
-          var all = Object.assign({}, p.settings, { movable: null });
-          var timed = function(list, f) {
-            var ms = list.map(function(x) { var a = now(); f(x); return now() - a; }).sort(function(a, b) { return a - b; });
-            return ms.length ? 'median ' + Math.round(ms[Math.floor((ms.length - 1) / 2)]) + ' ms, slowest ' + Math.round(ms[ms.length - 1]) + ' ms' : '';
-          };
-          var slots = timed(placed, function(c) { kept.placements(c, p.sections, all); });
-          var fixable = must.filter(function(r) { return r.sections.length <= 2; });
-          var fixes = timed(fixable, function(r) { kept.suggestFixes(r, p.sections, all); });
-          if (slots) text += ' The slots for one card took ' + slots + ' (' + count(placed.length, 'card', 'cards') + ').';
-          if (fixes) text += ' The fixes for one result took ' + fixes + ' (' + count(fixable.length, 'result', 'results') + ').';
-          byId('planRules').textContent = text;
-        } catch (e) { byId('planRules').textContent = 'The rules failed on the plan: ' + ((e && e.message) || e); }
+        byId('undo').disabled = !S.history.past.length;
+        byId('redo').disabled = !S.history.future.length;
+        byId('undo').setAttribute('aria-label', S.history.past.length ? 'Undo: ' + S.history.past[S.history.past.length - 1].label : 'Undo');
+        byId('redo').setAttribute('aria-label', S.history.future.length ? 'Redo: ' + S.history.future[0].label : 'Redo');
       }
 
-      function ask(request) {
-        google.script.run
-          .withSuccessHandler(showAccess)
-          .withFailureHandler(function(err) {
-            say('whoEmail', 'The server refused or failed: ' + ((err && err.message) || err), false);
-            say('planWhat', 'No plan: the server refused or failed.', false);
-          })
-          .getPlannerData(request);
+      function drawTray(here, other, badge) {
+        byId('trayHead').textContent = 'Waiting for a time (' + here.sorted.tray.length + ')';
+        var list = byId('trayList');
+        list.textContent = '';
+        here.sorted.tray.forEach(function(c) {
+          var li = make('li');
+          var el = cardButton('tray-card', c, badge[c.id]);
+          el.appendChild(make('span', 'line reason', V.trayReason(c) + (E.shapeOf(c) ? '' : ' No length or days.')));
+          li.appendChild(el);
+          list.appendChild(li);
+        });
+        if (!here.sorted.tray.length) list.appendChild(make('li', 'muted', 'Nothing is waiting in ' + here.t.label + '.'));
+
+        byId('newBox').hidden = !S.newOpen;
+        byId('newCourse').setAttribute('aria-expanded', S.newOpen ? 'true' : 'false');
+        drawCatalog();
+
+        byId('noMeetHead').textContent = 'No meeting time (' + here.sorted.noMeeting.length + ')';
+        var nm = byId('noMeetList');
+        nm.textContent = '';
+        here.sorted.noMeeting.forEach(function(c) { nm.appendChild(make('li', null, name(c) + ' ' + c.title)); });
+
+        var box = byId('otherBox');
+        box.textContent = '';
+        if (other.length) {
+          box.appendChild(make('h3', null, 'Rows the grid cannot show (' + other.length + ')'));
+          var ul = make('ul', 'plain');
+          other.forEach(function(o) { ul.appendChild(make('li', null, name(o.card) + ', row ' + o.card.row + ' of the ' + o.card.tab + ' tab. ' + o.reason)); });
+          box.appendChild(ul);
+        }
       }
-      if (window.google && google.script && google.script.run) {
-        // The sheet and year to show come from the address (&prefix=ARCHY&year=2027-28); the server checks both.
+
+      function drawCatalog() {
+        var out = byId('newList');
+        out.textContent = '';
+        if (!S.newOpen) return;
+        var found = V.catalog(S.plan, S.query, 12);
+        found.list.forEach(function(course) {
+          var li = make('li');
+          li.appendChild(button('choice', course.fullName + ' ' + course.title, function() { addCourse(course); }));
+          out.appendChild(li);
+        });
+        if (!found.total) out.appendChild(make('li', 'muted', 'No ' + S.plan.focus + ' course on the Ref_GenEd tab matches.'));
+        else if (found.total > found.list.length) out.appendChild(make('li', 'muted', (found.total - found.list.length) + ' more: type more of the number or title.'));
+      }
+
+      function drawGrid(here, held, places, badge) {
+        var grid = byId('grid');
+        grid.textContent = '';
+        grid.className = 'grid' + (held ? ' holding' : '');
+        var span = V.range(here.sorted.grid);
+        var height = (span.to - span.from) * 2 + 'px';
+        grid.appendChild(make('div', 'corner'));
+        V.DAY_NAMES.forEach(function(d) { grid.appendChild(make('div', 'day-head', d)); });
+        var timesCol = make('div', 'times');
+        timesCol.style.height = height;
+        for (var m = Math.ceil(span.from / 60) * 60; m < span.to; m += 60) {
+          var lab = make('div', 'time', V.timeLabel(m));
+          lab.style.top = (m - span.from) * 2 + 'px';
+          timesCol.appendChild(lab);
+        }
+        grid.appendChild(timesCol);
+        var cols = V.DAY_NAMES.map(function(d) {
+          var col = make('div', 'day-col');
+          col.style.height = height;
+          col.setAttribute('aria-label', d);
+          grid.appendChild(col);
+          return col;
+        });
+        V.boxes(here.sorted.grid).forEach(function(b) {
+          var c = find(b.id);
+          var el = cardButton('card', c, badge[c.id]);
+          el.style.top = (b.start - span.from) * 2 + 'px';
+          el.style.height = (b.end - b.start) * 2 + 'px';
+          el.style.left = (b.lane * 100 / b.lanes) + '%';
+          el.style.width = (100 / b.lanes) + '%';
+          cols[b.day].appendChild(el);
+        });
+        var late = false;
+        if (held && places) {
+          V.cells(held, places, S.chosen, span).forEach(function(cell) {
+            var p = cell.placement;
+            var el = button('cell ' + cell.state, null, function() { tapCell(cell); });
+            el.style.top = (cell.start - span.from) * 2 + 'px';
+            el.setAttribute('data-day', String(cell.day));
+            el.setAttribute('data-start', String(cell.start));
+            el.appendChild(make('span', null, V.timeLabel(cell.start)));
+            var marks = cell.state === 'lit' ? V.markerText(p) : '';
+            if (marks) {
+              var must = p.markers.some(function(r) { return r.level === 'must'; });
+              el.appendChild(make('span', 'mark ' + (must ? 'must' : 'think'), marks));
+            }
+            el.setAttribute('aria-label', cell.state === 'lit' ? 'Move ' + name(held) + ' to ' + V.slotLabel(p.days, p.start, p.end) + (marks ? '. Clash: ' + marks : '')
+              : cell.state === 'dim' ? V.slotLabel(p.days, p.start) + ' is not allowed. ' + p.reason : name(held) + ' is here now');
+            cols[cell.day].appendChild(el);
+          });
+          late = places.some(function(p) { return p.lit && p.start >= span.to; });
+        }
+        byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards only; the rules check every sheet.' +
+          (late ? ' Later starts are in the Move to list.' : '');
+      }
+
+      function drawPanel(here, held, places) {
+        var body = byId('panelBody');
+        body.textContent = '';
+        if (held) { drawHeld(body, held, places); return; }
+        byId('panelHead').textContent = 'Rules for ' + S.plan.focus + ', ' + here.t.label;
+        if (!(S.access && S.access.editor)) body.appendChild(make('p', 'muted', 'You can view this plan but not change it.'));
+        if (!here.res.length) body.appendChild(make('p', 'ok-text', 'No rule results for ' + S.plan.focus + ' in ' + here.t.label + '.'));
+        var ol = make('ol', 'results');
+        here.res.forEach(function(r) {
+          var li = make('li', r.level);
+          li.appendChild(make('span', 'rule', (r.level === 'must' ? 'Must fix' : 'Think about it') + ' · ' + r.rule));
+          li.appendChild(make('p', null, r.message));
+          if (r.level === 'must') {
+            fixesFor(r).forEach(function(f) {
+              li.appendChild(button('fix', f.message.replace(/\.$/, ''), function() { useFix(f); }));
+            });
+          }
+          ol.appendChild(li);
+        });
+        body.appendChild(ol);
+      }
+
+      function drawHeld(body, c, places) {
+        byId('panelHead').textContent = name(c);
+        body.appendChild(make('p', null, c.title));
+        body.appendChild(button('secondary', 'Put down', putDown));
+        var shape = E.shapeOf(c);
+        if (!shape) {
+          body.appendChild(make('h3', null, 'How it meets'));
+          V.SHAPES.forEach(function(s) {
+            body.appendChild(button('choice', s.length + ' minutes, ' + times(s.meetings), function() { chooseShape(s); }));
+          });
+          return;
+        }
+        body.appendChild(make('h3', null, 'Days'));
+        var pats = V.patterns(shape, places);
+        if (!pats.length) body.appendChild(make('p', 'muted', 'It meets ' + times(shape.meetings) + ', so it keeps its days (' + E.dayName(S.chosen) + ') and moves only in time.'));
+        var row = make('div', 'pattern-row');
+        pats.forEach(function(p) {
+          var b = button('choice', p.label + ' · ' + p.lit + (p.lit === 1 ? ' start' : ' starts'), function() {
+            S.chosen = p.days;
+            S.focusKey = 'days:' + p.days.join();
+            render();
+          });
+          b.setAttribute('aria-pressed', p.days.join() === S.chosen.join() ? 'true' : 'false');
+          row.appendChild(remember('days:' + p.days.join(), b));
+        });
+        body.appendChild(row);
+        body.appendChild(make('h3', null, 'Move to'));
+        var list = V.moveTo(c, places, S.chosen);
+        if (!list.length) body.appendChild(make('p', 'muted', 'No start on ' + E.dayName(S.chosen) + ' is allowed. Try other days.'));
+        list.forEach(function(p) {
+          var marks = V.markerText(p);
+          body.appendChild(button('choice', V.slotLabel(p.days, p.start, p.end) + (marks ? ' · ' + marks : ''), function() { moveHeld(p); }));
+        });
+      }
+
+      function render() {
+        if (!S.plan) return;
+        focusEls = {};
+        var all = V.terms(S.plan).map(function(t) {
+          var res = V.results(S.plan, S.sections, t), sorted = V.sortCards(S.plan, S.sections, t.quarter);
+          return { t: t, res: res, sorted: sorted, counts: V.counts(res, sorted) };
+        });
+        var here = all.filter(function(a) { return a.t.quarter === S.quarter; })[0];
+        if (!here) { byId('status').textContent = 'The plan has no year, so the grid cannot be drawn.'; return; }
+        var other = here.sorted.other;
+        var year = { must: 0, think: 0, waiting: other.length };
+        all.forEach(function(a) { year.must += a.counts.must; year.think += a.counts.think; year.waiting += a.counts.waiting; });
+        var held = S.held ? find(S.held) : null;
+        if (S.held && !held) S.held = null;
+        var places = held && E.shapeOf(held) ? E.placements(held, S.sections, S.plan.settings) : null;
+        var badge = V.badges(here.res);
+        drawHeader(all);
+        var st = V.status(S.plan, here.t, here.counts, year);
+        byId('status').textContent = st.text;
+        byId('status').className = 'status' + (st.good ? ' good' : '');
+        byId('note').textContent = S.note;
+        drawTray(here, other, badge);
+        drawGrid(here, held, places, badge);
+        drawPanel(here, held, places);
+        var key = S.focusKey;
+        S.focusKey = null;
+        if (key && focusEls[key]) focusEls[key].focus();
+      }
+
+      // ---------- Start ----------
+
+      byId('undo').addEventListener('click', function() { step('undo'); });
+      byId('redo').addEventListener('click', function() { step('redo'); });
+      byId('newCourse').addEventListener('click', function() {
+        S.newOpen = !S.newOpen;
+        render();
+        if (S.newOpen) byId('newQuery').focus();
+      });
+      byId('newQuery').addEventListener('input', function() { S.query = byId('newQuery').value; drawCatalog(); });
+      document.addEventListener('keydown', function(e) {
+        if ((e.key === 'Escape' || e.key === 'Esc') && S.held) { putDown(); if (e.preventDefault) e.preventDefault(); }
+      });
+
+      function show(d) {
+        var p = d && d.plan;
+        if (!p) { byId('status').textContent = (d && d.error) || 'No plan came back from the server.'; return; }
+        restoreNulls(p);
+        S.plan = p;
+        S.access = d.access || {};
+        S.sections = p.sections.slice();
+        var notes = (p.notes || []).join(' ');
+        S.note = notes;
+        render();
+      }
+      if (!E || !V) {
+        byId('status').textContent = 'The planner could not start in this page: ' + (loadError || 'the engine did not load') + '.';
+      } else if (window.google && google.script && google.script.run) {
+        var ask = function(request) {
+          google.script.run
+            .withSuccessHandler(show)
+            .withFailureHandler(function(err) { byId('status').textContent = 'The server refused or failed: ' + ((err && err.message) || err); })
+            .getPlannerData(request);
+        };
+        // The sheet and year come from the address (&prefix=ARCHY&year=2027-28); the server checks both.
         if (google.script.url) {
           google.script.url.getLocation(function(loc) {
             var q = (loc && loc.parameter) || {};
@@ -239,8 +588,7 @@
           });
         } else ask({});
       } else {
-        say('whoEmail', 'This page is not running inside Apps Script, so it cannot ask the server.', false);
-        say('planWhat', 'This page is not running inside Apps Script, so it has no plan.', false);
+        byId('status').textContent = 'This page is not running inside Apps Script, so it cannot ask the server for the plan.';
       }
     })();
   </script>

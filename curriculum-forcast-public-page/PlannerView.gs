@@ -1,0 +1,398 @@
+/**
+ * The planner grid's view (course-planner/PLAN.md, step 4, "The screen" and "What a tap does"): what the page shows
+ * and what a tap does, as pure functions that the page and the tests share. Like planRules_, everything is inside one
+ * function, which the page receives as JSON text (Planner.gs) and calls with the engine: planView_(planRules_()). It
+ * uses no Apps Script service and no page document, and changes none of its arguments.
+ *
+ * A card is a section of the focus sheet's plan-year tab. Its moves stay in the browser; nothing is written to a sheet
+ * in step 4. History is a list of steps, each { label, changes: [{ id, before, after }] } or { label, added: card }, so
+ * Undo and Redo apply a step backwards or forwards.
+ */
+function planView_(E) {
+  const QUARTERS = ['AU', 'WI', 'SP'];
+  const QUARTER_NAMES = { AU: 'Autumn', WI: 'Winter', SP: 'Spring' };
+  const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  /* The shapes offered for a course with no length or days (PLAN.md): 50 minutes three times a week, 80 twice, 110
+     twice and 170 once. */
+  const SHAPES = [{ length: 50, meetings: 3 }, { length: 80, meetings: 2 }, { length: 110, meetings: 2 }, { length: 170, meetings: 1 }];
+  /* Short names for the markers on a lit slot (question 5): the clash a move there would make. */
+  const MARKER_NAMES = { O1: 'another 200-level course', O4: 'room in use', O5: 'instructor busy', L2: 'linked course apart' };
+
+  function compareText(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+  function copy(o) {
+    const out = {};
+    Object.keys(o).forEach(function(k) { out[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; });
+    return out;
+  }
+  function count(n, what) { return n + ' ' + what; }
+
+  /* 8:30 AM, 1:30 PM. */
+  function timeLabel(m) {
+    const h = Math.floor(m / 60);
+    return ((h % 12) || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+  }
+
+  /* The plan year's three terms: AU in its first calendar year, WI and SP in the second. [] when the year is unknown. */
+  function terms(plan) {
+    if (!plan || plan.y0 == null) return [];
+    return QUARTERS.map(function(q) {
+      const year = String(q === 'AU' ? plan.y0 : plan.y0 + 1);
+      return { quarter: q, year: year, term: q + ' ' + year, label: QUARTER_NAMES[q] + ' ' + year };
+    });
+  }
+
+  /* A card's level, for its colour: 100 to 400 from the number's first digit (2xx counts as 200), 500 for 500 and
+     above (graduate courses share the grey), 0 when the number starts with no digit from 1 to 9. */
+  function level(c) {
+    const m = String(c.number == null ? '' : c.number).match(/^\s*([1-9])/);
+    return m ? Math.min(Number(m[1]), 5) * 100 : 0;
+  }
+
+  /* True when a card can be drawn: days marked X, and a start before its end. */
+  function isPlaced(c) {
+    return E.meetingDays(c.days).length > 0 && c.start != null && c.end != null && c.end > c.start;
+  }
+
+  /* Why a card is in the tray, in a few words. */
+  function trayReason(c) {
+    const days = E.meetingDays(c.days).length > 0;
+    if (!days && c.start == null) return 'No days or times yet.';
+    if (!days) return 'No days yet.';
+    if (c.start == null) return 'No start time yet.';
+    if (c.end == null) return 'No end time yet.';
+    return 'Its end time is not after its start time.';
+  }
+
+  /* The focus sheet's plan-year cards. */
+  function mine(plan, c) { return c.sheet === plan.focus && c.tab === plan.year; }
+
+  /**
+   * The cards of quarter q: grid (placed), tray (waiting for a time) and noMeeting (independent study and practicum
+   * rows, which never meet: E.arranged). other has, for the whole year, rows whose quarter is not AU, WI or SP, with
+   * the reason, so that no row goes missing from the page.
+   */
+  function sortCards(plan, sections, q) {
+    const out = { grid: [], tray: [], noMeeting: [], other: [] };
+    sections.forEach(function(c) {
+      if (!mine(plan, c)) return;
+      if (QUARTERS.indexOf(c.quarter) === -1) {
+        out.other.push({ card: c, reason: c.quarter ? 'Its quarter, ' + c.quarter + ', is not AU, WI or SP.' : 'It has no quarter.' });
+        return;
+      }
+      if (c.quarter !== q) return;
+      if (E.arranged(c)) out.noMeeting.push(c);
+      else if (isPlaced(c)) out.grid.push(c);
+      else out.tray.push(c);
+    });
+    const byName = function(a, b) { return compareText(a.fullName + ' ' + a.section, b.fullName + ' ' + b.section) || compareText(a.id, b.id); };
+    out.tray.sort(byName);
+    out.noMeeting.sort(byName);
+    out.grid.sort(function(a, b) { return a.start - b.start || byName(a, b); });
+    return out;
+  }
+
+  /* The grid's time range in minutes: 8:00 AM to 6:00 PM, widened by whole half hours to fit every card. */
+  function range(cards) {
+    let from = 480, to = 1080;
+    cards.forEach(function(c) {
+      from = Math.min(from, Math.floor(c.start / 30) * 30);
+      to = Math.max(to, Math.ceil(c.end / 30) * 30);
+    });
+    return { from: Math.max(0, from), to: Math.min(1440, to) };
+  }
+
+  /**
+   * One box for each day a card meets, with its lane: cards that overlap on a day sit side by side, each 1/lanes of
+   * the column wide. A cluster is a run of boxes that overlap, directly or through others; every box in a cluster has
+   * the cluster's number of lanes, and takes the first lane free at its start.
+   */
+  function boxes(cards) {
+    const out = [];
+    [0, 1, 2, 3, 4].forEach(function(day) {
+      const list = cards.filter(function(c) { return E.meetingDays(c.days).indexOf(day) !== -1; })
+        .sort(function(a, b) { return a.start - b.start || b.end - a.end || compareText(a.id, b.id); });
+      let cluster = [], ends = [], clusterEnd = -1;
+      const close = function() {
+        cluster.forEach(function(b) { b.lanes = ends.length; out.push(b); });
+        cluster = []; ends = []; clusterEnd = -1;
+      };
+      list.forEach(function(c) {
+        if (cluster.length && c.start >= clusterEnd) close();
+        let lane = -1;
+        for (let i = 0; i < ends.length && lane === -1; i++) if (ends[i] <= c.start) lane = i;
+        if (lane === -1) { lane = ends.length; ends.push(c.end); } else ends[lane] = c.end;
+        cluster.push({ id: c.id, day: day, start: c.start, end: c.end, lane: lane, lanes: 0 });
+        clusterEnd = Math.max(clusterEnd, c.end);
+      });
+      close();
+    });
+    return out;
+  }
+
+  /* The days a card takes when nothing else says: its own days when it has as many as it meets, else M/W for two
+     meetings, M/W/F for three, Monday for one, and Mon to Thu or Mon to Fri for four or five (as placements does). */
+  function defaultPattern(shape) {
+    if (shape.days.length === shape.meetings) return shape.days.slice();
+    return { 1: [0], 2: [0, 2], 3: [0, 2, 4], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[shape.meetings];
+  }
+
+  /**
+   * The days a card goes to when a grid cell on day (0 Mon to 4 Fri) is tapped (PLAN.md, "What a tap does"). chosen
+   * (the days picked with the panel's day-pattern buttons; the card's own days until one is pressed) wins when it has
+   * the day. Otherwise two meetings go to M/W from Mon or Wed, T/Th from Tue or Thu, and W/F from Fri; three meetings
+   * to M/W/F; one meeting to the day tapped; four or five meetings keep their days. Null when the card would then not
+   * meet on that day: the grid draws no cell there.
+   */
+  function tapPattern(shape, day, chosen) {
+    let days;
+    if (chosen && chosen.length === shape.meetings && chosen.indexOf(day) !== -1) days = chosen.slice();
+    else if (shape.meetings === 1) days = [day];
+    else if (shape.meetings === 2) days = day === 1 || day === 3 ? [1, 3] : day === 4 ? [2, 4] : [0, 2];
+    else if (shape.meetings === 3) days = [0, 2, 4];
+    else days = defaultPattern(shape);
+    return days.indexOf(day) !== -1 ? days : null;
+  }
+
+  function daysKey(list) { return list.join(','); }
+
+  /**
+   * The grid cells for a held card, from its placements (E.placements): one for each day and start where a tap would
+   * move it, within the grid's range span. state is lit (a tap moves the card to placement), dim (a tap only says
+   * why: placement.reason) or here (where the card is now). The panel's Move to list has every placement, including
+   * those outside the range.
+   */
+  function cells(card, places, chosen, span) {
+    const shape = E.shapeOf(card);
+    if (!shape) return [];
+    const index = {};
+    places.forEach(function(p) { index[daysKey(E.meetingDays(p.days)) + '@' + p.start] = p; });
+    const own = daysKey(E.meetingDays(card.days));
+    const out = [];
+    [0, 1, 2, 3, 4].forEach(function(day) {
+      const days = tapPattern(shape, day, chosen);
+      if (!days) return;
+      for (let start = span.from; start < span.to; start += 30) {
+        const p = index[daysKey(days) + '@' + start];
+        if (!p) continue;
+        const here = daysKey(days) === own && start === card.start;
+        out.push({ day: day, start: start, state: here ? 'here' : p.lit ? 'lit' : 'dim', placement: p });
+      }
+    });
+    return out;
+  }
+
+  /* The day-pattern buttons for a card meeting one to three times: every set of days placements tries, in its order,
+     with how many lit starts each has. A card meeting four or five times keeps its days, so it has none. */
+  function patterns(shape, places) {
+    if (!shape || shape.meetings > 3) return [];
+    const order = [], lit = {};
+    places.forEach(function(p) {
+      const k = daysKey(E.meetingDays(p.days));
+      if (!(k in lit)) { order.push(E.meetingDays(p.days)); lit[k] = 0; }
+      if (p.lit) lit[k]++;
+    });
+    return order.map(function(list) { return { days: list, label: E.dayName(list), lit: lit[daysKey(list)] }; });
+  }
+
+  /* The panel's Move to list: the lit placements on the chosen days, in start order, leaving out where the card is. */
+  function moveTo(card, places, chosen) {
+    const want = daysKey(chosen), own = daysKey(E.meetingDays(card.days));
+    return places.filter(function(p) {
+      return p.lit && daysKey(E.meetingDays(p.days)) === want && !(want === own && p.start === card.start);
+    });
+  }
+
+  /* The markers on a placement as short names, each rule once: "room in use, instructor busy". */
+  function markerText(p) {
+    const seen = {}, out = [];
+    (p.markers || []).forEach(function(r) {
+      if (seen[r.rule]) return;
+      seen[r.rule] = true;
+      out.push(MARKER_NAMES[r.rule] || r.rule);
+    });
+    return out.join(', ');
+  }
+
+  /* "M/W/F 10:30 AM to 11:20 AM". */
+  function slotLabel(days, start, end) {
+    return E.dayName(E.meetingDays(days)) + ' ' + timeLabel(start) + (end != null ? ' to ' + timeLabel(end) : '');
+  }
+
+  // ---------- History ----------
+
+  function byId(sections) {
+    const map = {};
+    sections.forEach(function(c) { map[c.id] = c; });
+    return map;
+  }
+  function pick(c, fields) {
+    const o = {};
+    fields.forEach(function(k) { o[k] = c[k] === undefined ? null : Array.isArray(c[k]) ? c[k].slice() : c[k]; });
+    return o;
+  }
+
+  /* A step that moves cards, from a placement's or a fix's moves ([{ id, days, start, end }]). */
+  function moveStep(sections, moves, label) {
+    const map = byId(sections);
+    return { label: label, changes: moves.filter(function(m) { return map[m.id]; }).map(function(m) {
+      return { id: m.id, before: pick(map[m.id], ['days', 'start', 'end']), after: { days: m.days.slice(), start: m.start, end: m.end } };
+    }) };
+  }
+
+  /* A step that gives a card a length and a number of meetings (one of SHAPES). */
+  function shapeStep(c, shape, label) {
+    return { label: label, changes: [{ id: c.id, before: pick(c, ['length', 'meetings']), after: { length: shape.length, meetings: shape.meetings } }] };
+  }
+
+  /* A step that adds a card. */
+  function addStep(card, label) { return { label: label, added: copy(card) }; }
+
+  /* The sections with a step applied (side 'after') or taken back ('before'). */
+  function applyStep(sections, step, side) {
+    if (step.added) {
+      return side === 'after' ? sections.concat([copy(step.added)]) : sections.filter(function(c) { return c.id !== step.added.id; });
+    }
+    const patch = {};
+    step.changes.forEach(function(ch) { patch[ch.id] = ch[side]; });
+    return sections.map(function(c) { return patch[c.id] ? Object.assign({}, c, copy(patch[c.id])) : c; });
+  }
+
+  /* History is { past: [step], future: [step] }. record adds a step and clears Redo; undo and redo return
+     { history, sections, step }, or null when there is nothing to undo or redo. */
+  function record(history, step) { return { past: history.past.concat([step]), future: [] }; }
+  function undo(history, sections) {
+    if (!history.past.length) return null;
+    const step = history.past[history.past.length - 1];
+    return { history: { past: history.past.slice(0, -1), future: [step].concat(history.future) }, sections: applyStep(sections, step, 'before'), step: step };
+  }
+  function redo(history, sections) {
+    if (!history.future.length) return null;
+    const step = history.future[0];
+    return { history: { past: history.past.concat([step]), future: history.future.slice(1) }, sections: applyStep(sections, step, 'after'), step: step };
+  }
+
+  /* The cards a step moved on sheets the grid does not draw, as "ANTH 469 A (ANTH sheet)": the status line names them. */
+  function offSheet(plan, sections, step) {
+    const map = byId(sections);
+    return (step.changes || []).map(function(ch) { return map[ch.id]; }).filter(function(c) { return c && c.sheet !== plan.focus; })
+      .map(function(c) { return c.fullName + (c.section ? ' ' + c.section : '') + ' (' + c.sheet + ' sheet)'; });
+  }
+
+  // ---------- Rules panel and status line ----------
+
+  /**
+   * The rule results for a term (one of terms(plan)): the schedule checks (P1 to P3, O1 to O5) and linked-course checks
+   * (L1, L2) on the term's sections of every sheet, keeping those that name a card of the focus sheet and those that
+   * name no card (such as "O2 not checked"). Must-fix first, then by rule.
+   */
+  function results(plan, sections, term) {
+    const inTerm = sections.filter(function(c) { return c.quarter === term.quarter && String(c.year) === term.year; });
+    const ids = {};
+    inTerm.forEach(function(c) { if (mine(plan, c)) ids[c.id] = true; });
+    const s = plan.settings || {};
+    return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []))
+      .filter(function(r) { return !r.sections.length || r.sections.some(function(id) { return ids[id]; }); })
+      .sort(function(a, b) { return (a.level === 'must' ? 0 : 1) - (b.level === 'must' ? 0 : 1) || compareText(a.rule, b.rule) || compareText(a.message, b.message); });
+  }
+
+  /* For each card, how many results name it, by level: the badge on the card. */
+  function badges(list) {
+    const out = {};
+    list.forEach(function(r) {
+      r.sections.forEach(function(id) {
+        const b = out[id] = out[id] || { must: 0, think: 0 };
+        b[r.level === 'must' ? 'must' : 'think']++;
+      });
+    });
+    return out;
+  }
+
+  /* Counts for a quarter's status: must-fix and think-about-it results, and cards waiting in the tray. */
+  function counts(list, sorted) {
+    const must = list.filter(function(r) { return r.level === 'must'; }).length;
+    return { must: must, think: list.length - must, waiting: sorted.tray.length };
+  }
+
+  /**
+   * The status line: { text, good }. q: counts for the quarter shown (term); year: the same summed over the three
+   * quarters, with the year's rows that have no quarter the grid shows counted as waiting. Green (good) once every
+   * section of the quarter is placed and no must-fix rule is broken (principle 10); think-about-it results do not stop it.
+   */
+  function status(plan, term, q, year) {
+    const look = q.think ? ' ' + count(q.think, 'to look at') + '.' : '';
+    if (!year.must && !year.waiting) {
+      return { text: 'Every ' + plan.focus + ' section in ' + plan.year + ' is placed, and nothing must be fixed.' + look, good: true };
+    }
+    if (!q.must && !q.waiting) {
+      return { text: 'Every ' + plan.focus + ' section in ' + term.label + ' is placed, and nothing must be fixed.' + look, good: true };
+    }
+    const parts = [];
+    if (q.must) parts.push(count(q.must, 'to fix'));
+    if (q.think) parts.push(count(q.think, 'to look at'));
+    if (q.waiting) parts.push(count(q.waiting, 'waiting for a time'));
+    return { text: term.label + ': ' + parts.join(', ') + '.', good: false };
+  }
+
+  // ---------- New course ----------
+
+  /**
+   * Catalog courses for the focus sheet's prefix from Ref_GenEd (course ID in column A, title in column E) whose
+   * number, course ID or title has the query, in number order: { list (at most limit), total }.
+   */
+  function catalog(plan, query, limit) {
+    const want = E.courseKey(plan.focus + ' 100').split(' ')[0];
+    const q = String(query == null ? '' : query).trim().toLowerCase().replace(/\s+/g, ' ');
+    const seen = {}, out = [];
+    ((plan.settings && plan.settings.genEdRows) || []).forEach(function(row) {
+      const id = String(row[0] == null ? '' : row[0]).replace(/\s+/g, ' ').trim();
+      const parts = E.courseKey(id).split(' ');
+      if (parts[0] !== want || !/^\d{3}$/.test(parts[1] || '') || seen[parts[1]]) return;
+      const title = String(row[4] == null ? '' : row[4]).trim();
+      if (q && (id + ' ' + title).toLowerCase().indexOf(q) === -1) return;
+      seen[parts[1]] = true;
+      out.push({ fullName: plan.focus + ' ' + parts[1], number: parts[1], title: title });
+    });
+    out.sort(function(a, b) { return compareText(a.number, b.number); });
+    return { list: out.slice(0, limit || 12), total: out.length };
+  }
+
+  /**
+   * A new card for a catalog course in quarter q (PLAN.md, "What a tap does"): section A, or the first letter the
+   * course does not use in that quarter; instructor TBA; no time; and the length and days of the latest planning tab
+   * that had the course with a time, which from names ("AU 2026"), else no shape (the page then offers SHAPES).
+   * n makes the id unique within the session.
+   */
+  function newCard(plan, sections, course, q, n) {
+    const key = E.courseKey(course.fullName);
+    const order = { AU: 0, WI: 1, SP: 2 };
+    const term = terms(plan).filter(function(t) { return t.quarter === q; })[0];
+    const last = sections.filter(function(c) { return E.courseKey(c.fullName) === key && isPlaced(c); })
+      .sort(function(a, b) { return (b.y0 - a.y0) || ((order[b.quarter] || 0) - (order[a.quarter] || 0)) || compareText(a.id, b.id); })[0];
+    const used = {};
+    sections.forEach(function(c) {
+      if (c.quarter === q && String(c.year) === term.year && E.courseKey(c.fullName) === key) used[String(c.section || '').trim().toUpperCase()] = true;
+    });
+    let letter = 'A';
+    while (used[letter] && letter < 'Z') letter = String.fromCharCode(letter.charCodeAt(0) + 1);
+    const on = last ? E.meetingDays(last.days) : [];
+    return {
+      id: 'new|' + plan.focus + '|' + plan.year + '|' + n, sheet: plan.focus, tab: plan.year, row: null,
+      quarter: q, year: term.year, y0: plan.y0, prefix: plan.focus, number: course.number, section: letter,
+      fullName: course.fullName, label: [q, course.fullName, letter].join(' '), title: course.title, instructor: 'TBA',
+      credits: '', tas: '', readers: '', enrollment: '', seats: null,
+      days: [0, 1, 2, 3, 4].map(function(i) { return on.indexOf(i) !== -1 ? 'X' : ''; }),
+      start: null, end: null, joint: '', room: '', rooms: [], roomRequested: false, exempt: false,
+      length: last ? last.end - last.start : null, meetings: last ? on.length : null,
+      added: true, from: last ? last.quarter + ' ' + last.year : ''
+    };
+  }
+
+  return {
+    SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
+    timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards,
+    range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
+    moveTo: moveTo, markerText: markerText, slotLabel: slotLabel,
+    moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, applyStep: applyStep, record: record, undo: undo, redo: redo,
+    offSheet: offSheet, results: results, badges: badges, counts: counts, status: status, catalog: catalog, newCard: newCard
+  };
+}

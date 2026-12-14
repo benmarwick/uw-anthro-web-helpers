@@ -1170,7 +1170,7 @@ console.log('Rule engine: Conflict Report and Data Check rows match the pre-engi
 
 // Google removes // comments from a page's scripts when it serves them. It skips quoted strings but not template literals,
 // so a // inside a template literal cuts the line and the script no longer runs (the student page stopped at "Syncing").
-for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'PlannerPage.html']) {
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'PlannerCheck.html', 'PlannerPage.html']) {
   const src = pageScript(f).replace(/^\s*\/\/.*$/gm, '');
   const ticks = (src.match(/`/g) || []).length;
   assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
@@ -1426,26 +1426,30 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
 }
 console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Schedule Viz; hand cases: all checks pass');
 
-// ---------- Course planner, step 4, first part: the page check (Planner.gs, PlannerPage.html) ----------
-{
-  // A plausible model of Google's comment stripping: cut // to the end of the line, except inside '...' or "..."
-  // strings; template literals are not skipped (handoff, "The student page"). Block comments are left alone.
-  const stripLineComments = src => {
-    let out = '', i = 0, quote = null;
-    while (i < src.length) {
-      const ch = src[i];
-      if (quote) {
-        out += ch;
-        if (ch === '\\') { out += src[i + 1] || ''; i += 2; continue; }
-        if (ch === quote || ch === '\n') quote = null;
-        i++; continue;
-      }
-      if (ch === '"' || ch === "'") { quote = ch; out += ch; i++; continue; }
-      if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
-      out += ch; i++;
+// A plausible model of Google's comment stripping: cut // to the end of the line and /* ... */ whole, except inside
+// '...' or "..." strings; template literals are not skipped (handoff, "The student page"). The live page check of
+// 13 December 2026 found both kinds removed from the engine as served (course-planner/PLAN.md, step 4, "Results").
+const stripComments = src => {
+  let out = '', i = 0, quote = null;
+  while (i < src.length) {
+    const ch = src[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\') { out += src[i + 1] || ''; i += 2; continue; }
+      if (ch === quote || ch === '\n') quote = null;
+      i++; continue;
     }
-    return out;
-  };
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; i++; continue; }
+    if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (ch === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end === -1 ? src.length : end + 2; continue; }
+    out += ch; i++;
+  }
+  return out;
+};
+assert.strictEqual(stripComments("a = 1; // note\nb = '//x'; /* one\ntwo */ c = \"/*y*/\";"), "a = 1; \nb = '//x';  c = \"/*y*/\";", 'the stripping model skips strings');
+
+// ---------- Course planner, step 4, first part: the page check (Planner.gs, PlannerCheck.html) ----------
+{
   const sample = plain(S('plannerSample_')());
   const server = plain(R().scheduleChecks(sample.sections, sample.settings));
   assert.deepStrictEqual([...new Set(server.map(r => r.rule))].sort(), ['O1', 'O4', 'O5', 'P1', 'P2'], 'the made-up sections break P1, P2, O1, O4 and O5: ' + server.map(r => r.rule));
@@ -1455,8 +1459,8 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   // with the same results, after the stripping above removes its // comments.
   const inline = S('plannerEngineSource_')();
   assert(!/<\/script|<!--|<\?|\?>/i.test(inline), 'the engine source has no </script, <!--, <? or ?>');
-  const stripped = stripLineComments(inline);
-  assert(stripped.length < inline.length, 'the stripping model removes the engine\'s // comments (' + (inline.length - stripped.length) + ' characters)');
+  const stripped = stripComments(inline);
+  assert(stripped.length < inline.length, 'the stripping model removes the engine\'s comments (' + (inline.length - stripped.length) + ' characters)');
   const fromInline = vm.runInContext(stripped + '()', vm.createContext({}));
   assert.deepStrictEqual(plain(fromInline.scheduleChecks(JSON.parse(JSON.stringify(sample.sections)), sample.settings)), server, 'stripped engine: same results as the server');
   if (ctx.__captured) {
@@ -1468,16 +1472,16 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   const json = S('plannerEngineJson_')();
   assert(!/[\/<>&]/.test(json), 'the engine JSON has no /, <, > or &');
   assert.strictEqual(JSON.parse(json), S('planRules_').toString(), 'the engine JSON parses back to the source');
-  assert.strictEqual(stripLineComments(json), json, 'the stripping model leaves the engine JSON alone');
+  assert.strictEqual(stripComments(json), json, 'the stripping model leaves the engine JSON alone');
 
-  // doGet serves ?page=planner from the Planner template, with the four values the page reads.
+  // doGet serves ?page=planner&check=1 from the PlannerCheck template, with the four values the page reads.
   let made = null;
   const out = { setTitle(t) { this.title = t; return this; }, setXFrameOptionsMode() { return this; } };
   ctx.HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' }, createTemplateFromFile: name => (made = { name, evaluate() { return out; } }) };
   vm.runInContext('settingsCache_ = { department: "Anthropology", prefixes: [] }', ctx);
-  assert.strictEqual(S('doGet')({ parameter: { page: 'planner' } }), out, 'doGet returns the planner page');
-  assert.strictEqual(made.name, 'PlannerPage', 'from PlannerPage.html');
-  assert.strictEqual(out.title, 'Anthropology Course Planner', 'titled with the department');
+  assert.strictEqual(S('doGet')({ parameter: { page: 'planner', check: '1' } }), out, 'doGet returns the page check');
+  assert.strictEqual(made.name, 'PlannerCheck', 'from PlannerCheck.html');
+  assert.strictEqual(out.title, 'Anthropology Course Planner Check', 'titled with the department');
   assert.strictEqual(made.engineSource, inline);
   assert.strictEqual(made.engineJson, json);
   assert.deepStrictEqual(JSON.parse(made.sampleJson), sample);
@@ -1485,7 +1489,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
 
   // The page as Apps Script would serve it: scriptlets filled in, then run with a small fake document. Both ways of
   // sending the engine must give the server's results, before and after the stripping model.
-  const html = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8')
+  const html = fs.readFileSync(path.join(DIR, 'PlannerCheck.html'), 'utf8')
     .replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => { assert(typeof made[k] === 'string', 'the template sets ' + k); return made[k]; });
   // Scripts run in page order; each script's text is what the page sees as served (stripped, when strip is true).
   // serve(id, text) may replace a script's text, to stand in for a change Google might make.
@@ -1502,7 +1506,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     page.google = { script: { run: runner } };
     if (location) page.google.script.url = { getLocation: cb => cb(location) };
     for (const [, id, isJson, text] of scripts) {
-      let served = isJson || !strip ? text : stripLineComments(text);
+      let served = isJson || !strip ? text : stripComments(text);
       if (serve) served = serve(id, served);
       if (id) el(id).textContent = served;
       if (isJson) continue;
@@ -1761,6 +1765,24 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     .every(p => p.markers.some(r => r.rule === 'O4' && r.sections.slice().sort().join() === [spokeA.id, spokeB.id].sort().join())), 'and every lit slot is marked O4 for the two partners');
   assert.strictEqual(plain(E.suggestFixes(hubP1, [hub, spokeA, Object.assign({}, spokeB, { rooms: ['DEN 202'] })], settings)).length, 3, 'in two rooms, three moves');
 
+  // Each placement lists its moves, as a fix does. A partner keeps its own length, and its own days when they differ.
+  ps = plain(E.placements(c50, [c50], settings));
+  assert(ps.every(p => p.moves.length === 1 && p.moves[0].id === c50.id && p.moves[0].start === p.start && p.moves[0].end === p.end && p.moves[0].days.join() === p.days.join()),
+    'a card alone moves to the placement');
+  const card80 = sec('ARCHY', 486, TTH, 600, 680, { joint: 'with ANTH 486' });
+  const long110 = sec('ANTH', 486, TTH, 600, 710);
+  let at870 = at(plain(E.placements(card80, [card80, long110], settings)), 'T/Th', 870);
+  assert.deepStrictEqual(at870.moves, [{ id: card80.id, days: TTH, start: 870, end: 950 }, { id: long110.id, days: TTH, start: 870, end: 980 }],
+    'a 110-minute partner keeps its length and takes the new days it shared');
+  const monOnly = Object.assign({}, long110, { days: ['X', '', '', '', ''] });
+  at870 = at(plain(E.placements(card80, [card80, monOnly], settings)), 'M/W', 870);
+  assert.deepStrictEqual(at870.moves[1], { id: monOnly.id, days: ['X', '', '', '', ''], start: 870, end: 980 }, 'a partner on other days keeps them');
+  // Courses that never meet: no days, no times, (IS) or (PR) in the title.
+  const never = (title, more) => E.arranged(Object.assign(sec('ARCHY', 499, ['', '', '', '', ''], null, null), { title }, more || {}));
+  assert(never('Honors Thesis (IS)') && never('Internship (IS, CR/NC)') && never('Museum Practicum (PR)') && never("Master's Project (is)"), 'IS and PR titles that never meet');
+  assert(!never('Honors Thesis (IS)', { days: TTH }) && !never('Honors Thesis (IS)', { start: 600, end: 650 }), 'not when the row has days or times');
+  assert(!never('Islands (ISS)') && !never('Pacific Islands') && !never(''), 'not other titles');
+
   // Every fix, on random plans, checked against the rules run again on the whole term.
   let seed = 7;
   // mulberry32: the low bits of a plain LCG repeat, which made nearly every section exempt, 25 seats and TBA.
@@ -1958,7 +1980,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     course('AU', 2027, 'ARCHY', 469, Object.assign({ U: 'DEN 403' }, MWF9)),                                      // exempt: every slot lights
     course('AU', 2027, 'ARCHY', 205, { F: 'B', O: 'X', Q: 'X', S: 0.5625, T: 1250 / 1440 - 0.25 }),              // 13:30 to 14:50, typed as fractions
     blank(),
-    course('AU', 2027, 'ARCHY', '3xx', { H: 'New course', I: '' })];
+    course('AU', 2027, 'ARCHY', '3xx', { H: 'New course', I: '' }),
+    course('SP', 2028, 'ARCHY', 499, { H: 'Undergraduate Research (IS)', M: '' })];                               // never meets
   const oldLayout = [planHeads.slice(0, 11).concat(planHeads.slice(12)), blank()];
   const files = {
     [ids.ANTH]: { '2026-27': [planHeads, course('AU', 2026, 'ANTH', 101, MWF9)], '2027-28': [planHeads, course('AU', 2027, 'ANTH', 215, MWF9)] },
@@ -2003,7 +2026,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(p.settings.genEdRows[0], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']);
   assert.deepStrictEqual(p.settings.movable, ['ANTH', 'ARCHY', 'BIO A'], 'the owner may move every sheet\'s cards');
   const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
-  assert.deepStrictEqual(a27.map(c => c.id), ['ARCHY|2027-28!2', 'ARCHY|2027-28!3', 'ARCHY|2027-28!4', 'ARCHY|2027-28!5', 'ARCHY|2027-28!6', 'ARCHY|2027-28!7', 'ARCHY|2027-28!9'],
+  assert.deepStrictEqual(a27.map(c => c.id), ['ARCHY|2027-28!2', 'ARCHY|2027-28!3', 'ARCHY|2027-28!4', 'ARCHY|2027-28!5', 'ARCHY|2027-28!6', 'ARCHY|2027-28!7', 'ARCHY|2027-28!9', 'ARCHY|2027-28!10'],
     'every course row, the blank row left out');
   const by = Object.fromEntries(a27.map(c => [c.row, c]));
   assert.deepStrictEqual([by[2].room, by[2].rooms, by[2].roomRequested, by[2].exempt, by[6].exempt], ['DEN 201', ['DEN 201'], false, false, true], 'rooms and exempt rooms');
@@ -2014,8 +2037,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([by[4].year, by[4].y0, by[2].year], ['2028', 2027, '2027'], 'year from the tab and quarter');
   assert.deepStrictEqual(Object.keys(p.ms), ['sheets', 'refs', 'summary'], 'where the server\'s time went');
   assert(Object.values(p.ms).every(x => typeof x === 'number' && x >= 0));
-  assert.deepStrictEqual(p.summary, { sections: 7, placed: 4, unplaced: 3, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
-    'counts for ARCHY in 2027-28 only: P1 in ANTH 2027-28 and ARCHY 2026-27 are not counted');
+  assert.deepStrictEqual(p.summary, { sections: 8, placed: 4, unplaced: 3, noMeeting: 1, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
+    'counts for ARCHY in 2027-28 only: P1 in ANTH 2027-28 and ARCHY 2026-27 are not counted; ARCHY 499 (IS) never meets');
   const json = JSON.stringify(d);
   assert(!Object.values(ids).some(id => json.includes(id)), 'no sheet ID in the reply');
   // The engine runs on the plan as it arrives.
@@ -2026,12 +2049,19 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // The request is checked: a year not on the Dashboard and a prefix with no sheet fall back.
   const focusOf = (who, request) => { const x = plain(ask(who, request)).plan; return [x.year, x.focus]; };
   assert.deepStrictEqual(focusOf('owner@uw.edu', { year: '2026-27', prefix: 'BIOA' }), ['2026-27', 'BIO A'], 'a Dashboard year and a prefix written without its space');
-  assert.deepStrictEqual(focusOf('owner@uw.edu', { year: '2030-31', prefix: 'GEOG' }), ['2027-28', 'ANTH'], 'otherwise the latest year and the visitor\'s first sheet');
+  assert.deepStrictEqual(focusOf('owner@uw.edu', { year: '2030-31', prefix: 'GEOG' }), ['2027-28', 'ARCHY'], 'otherwise the latest year and ARCHY, for the trial');
   assert.deepStrictEqual(focusOf('ed.archy@uw.edu', {}), ['2027-28', 'ARCHY'], 'an editor of ARCHY starts on ARCHY');
-  assert.deepStrictEqual(focusOf('student@uw.edu', null), ['2027-28', 'ANTH'], 'a viewer starts on the first sheet');
+  assert.deepStrictEqual(focusOf('student@uw.edu', null), ['2027-28', 'ARCHY'], 'a viewer starts on ARCHY too');
+  assert.deepStrictEqual(focusOf('student@uw.edu', { prefix: 'anth' }), ['2027-28', 'ANTH'], 'a prefix in the address still wins');
   const viewer = plain(ask('student@uw.edu', { prefix: 'ARCHY' }));
   assert(viewer.plan.sections.length === p.sections.length && viewer.plan.settings.movable.length === 0, 'a viewer gets the whole plan and may move nothing');
-  assert.strictEqual(plain(ask('student@uw.edu', { prefix: { toString: null }, year: 2026 })).plan.focus, 'ANTH', 'a request field that is not text counts as not given');
+  assert.strictEqual(plain(ask('student@uw.edu', { prefix: { toString: null }, year: 2026 })).plan.focus, 'ARCHY', 'a request field that is not text counts as not given');
+  // With no ARCHY sheet, the first sheet the visitor may change, else the first.
+  ctx.__plSettings2 = S('parseSettingsRows_')([['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['BIO A', ids['BIO A']],
+    ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'], ['ed.bioa@uw.edu', 'BIO A']]);
+  vm.runInContext('settingsCache_ = __plSettings2', ctx);
+  assert.deepStrictEqual([focusOf('ed.bioa@uw.edu', {})[1], focusOf('student@uw.edu', {})[1]], ['BIO A', 'ANTH'], 'no ARCHY sheet: the editor\'s sheet, else the first');
+  vm.runInContext('settingsCache_ = __plSettings', ctx);
 
   // A failure: the page gets a plain sentence; Google's text, which could name a sheet, goes only to the log.
   refThrows = true;
@@ -2045,4 +2075,389 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   ctx.SpreadsheetApp = savedApp;
   vm.runInContext('settingsCache_ = null', ctx);
   console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply: all checks pass');
+}
+
+// ---------- Course planner, step 4: the grid (PlannerView.gs, PlannerPage.html) ----------
+// Made-up sections: ARCHY 2027-28 with a P1 card, two cards side by side, a card with a partner on the ANTH sheet, a
+// tray card with no shape, an (IS) row, a row in SU, and a course planned in 2026-27 for "New course".
+{
+  const E = R();
+  const V = S('planView_')(E);
+  const MWF = ['X', '', 'X', '', 'X'], MW = ['X', '', 'X', '', ''], TTH = ['', 'X', '', 'X', ''], NONE = ['', '', '', '', ''];
+  let row = 1;
+  const mk = (sheet, tab, q, number, days, start, end, more) => {
+    const y0 = Number(tab.slice(0, 4)), r = ++row, section = (more && more.section) || 'A';
+    return Object.assign({ id: sheet + '|' + tab + '!' + r, sheet, tab, row: r, quarter: q, year: String(q === 'AU' ? y0 : y0 + 1), y0,
+      prefix: sheet, number: String(number), section, fullName: sheet + ' ' + number, label: [q, sheet, number, section].join(' '),
+      title: 'Course ' + number, instructor: 'TBA', credits: '5', tas: '', readers: '', enrollment: '40', seats: 40, days: days.slice(),
+      start, end, joint: '', room: '', rooms: [], roomRequested: false, exempt: false }, more || {});
+  };
+  const secs = [
+    mk('ARCHY', '2027-28', 'AU', 205, MWF, 540, 590, { title: 'Introduction to Archaeology', instructor: 'Instructor A' }), // P1: 9:00
+    mk('ARCHY', '2027-28', 'AU', 269, TTH, 600, 680, { instructor: 'Instructor B' }),
+    mk('ARCHY', '2027-28', 'AU', 300, MW, 600, 680, { instructor: 'Instructor C' }),                                        // side by side
+    mk('ARCHY', '2027-28', 'AU', 482, MW, 600, 680, { instructor: 'Instructor D' }),
+    mk('ARCHY', '2027-28', 'AU', 486, TTH, 780, 860, { joint: 'with ANTH 486' }),                                           // partner on ANTH
+    mk('ARCHY', '2027-28', 'AU', 361, NONE, null, null, { title: 'Lithic Analysis', seats: null, enrollment: '' }),          // tray, no shape
+    mk('ARCHY', '2027-28', 'AU', 499, NONE, null, null, { title: 'Undergraduate Research (IS)' }),                          // never meets
+    mk('ARCHY', '2027-28', 'SU', 299, NONE, null, null),                                                                     // no grid quarter
+    mk('ARCHY', '2027-28', 'WI', 205, MWF, 570, 620),
+    mk('ARCHY', '2026-27', 'AU', 317, TTH, 690, 770),                                                                        // last year's shape
+    mk('ANTH', '2027-28', 'AU', 486, TTH, 780, 860),
+    mk('ANTH', '2027-28', 'AU', 101, MWF, 545, 595),                                                                         // P1 on ANTH only
+    mk('ARCHY', '2027-28', 'AU', 410, ['', '', '', '', 'X'], 960, 1000, { instructor: 'Instructor A' })                     // 40 minutes, Fri
+  ];
+  const [a1, a2, a3, a4, a5, a6, a7, a8, a9, , n1, n2, a10] = secs;
+  const genEdRows = [['ARCHY 205', 'SSc', '', '', 'Introduction to Archaeology'], ['ARCHY 317', 'SSc', '', '', 'Archaeology of Food'],
+    ['ARCHY 361', '', '', '', 'Lithic Analysis'], ['ARCHY 361', 'NSc', '', '', 'Lithic Analysis'], ['ANTH 100', 'SSc', '', '', 'Anthropology'], ['BIO A 201', 'NSc', '', '', 'Human Evolution']];
+  const plan = { year: '2027-28', y0: 2027, years: ['2026-27', '2027-28'], focus: 'ARCHY', sheets: ['ANTH', 'ARCHY', 'BIO A'], tabs: ['2026-27', '2027-28'],
+    sections: secs, notes: [], summary: {},
+    settings: { prefixes: ['ANTH', 'ARCHY', 'BIO A'], options: [], genEd: [], genEdRows, planYears: { ARCHY: [2026, 2027], ANTH: [2027] }, planY0: 2027,
+      movable: ['ANTH', 'ARCHY', 'BIO A'] } };
+  const AU = V.terms(plan)[0];
+
+  // Terms, levels, sorting.
+  assert.deepStrictEqual(plain(V.terms(plan)).map(t => [t.term, t.label]), [['AU 2027', 'Autumn 2027'], ['WI 2028', 'Winter 2028'], ['SP 2028', 'Spring 2028']]);
+  assert.deepStrictEqual(V.terms({ y0: null }).length, 0, 'no year, no terms');
+  assert.deepStrictEqual(['205', '2xx', '569/5xx', '600', '710', 'xxx', '099', ''].map(x => V.level({ number: x })), [200, 200, 500, 500, 500, 0, 0, 0], 'levels');
+  const au = plain(V.sortCards(plan, secs, 'AU'));
+  assert.deepStrictEqual(au.grid.map(c => c.id), [a1, a2, a3, a4, a5, a10].map(c => c.id), 'placed ARCHY cards, by start');
+  assert.deepStrictEqual([au.tray.map(c => c.id), au.noMeeting.map(c => c.id)], [[a6.id], [a7.id]], 'the tray, and the (IS) row apart');
+  assert.deepStrictEqual(au.other.map(o => [o.card.id, o.reason]), [[a8.id, 'Its quarter, SU, is not AU, WI or SP.']], 'a row in no grid quarter is listed with the reason');
+  assert.deepStrictEqual(plain(V.sortCards(plan, secs, 'WI')).grid.map(c => c.id), [a9.id], 'Winter');
+  assert.deepStrictEqual([V.trayReason(a6), V.trayReason({ days: MW, start: null }), V.trayReason({ days: NONE, start: 600 }), V.trayReason({ days: MW, start: 600, end: null })],
+    ['No days or times yet.', 'No start time yet.', 'No days yet.', 'No end time yet.']);
+
+  // Range and lanes.
+  assert.deepStrictEqual(plain(V.range(au.grid)), { from: 480, to: 1080 }, '8:00 AM to 6:00 PM');
+  assert.deepStrictEqual(plain(V.range([{ start: 455, end: 505 }, { start: 1290, end: 1400 }])), { from: 450, to: 1410 }, 'widened by half hours to fit');
+  const mon = plain(V.boxes(au.grid)).filter(b => b.day === 0).map(b => [b.id, b.lane, b.lanes]);
+  assert.deepStrictEqual(mon, [[a1.id, 0, 1], [a3.id, 0, 2], [a4.id, 1, 2]], 'two cards at once sit side by side');
+  assert.strictEqual(plain(V.boxes(au.grid)).length, 3 + 2 + 2 + 2 + 2 + 1, 'a box for each day a card meets');
+  const chain = [{ id: 'x', days: MW, start: 600, end: 680 }, { id: 'y', days: MW, start: 630, end: 710 }, { id: 'z', days: MW, start: 680, end: 740 }, { id: 'w', days: MW, start: 800, end: 850 }];
+  assert.deepStrictEqual(plain(V.boxes(chain)).filter(b => b.day === 0).map(b => [b.id, b.lane, b.lanes]), [['x', 0, 2], ['y', 1, 2], ['z', 0, 2], ['w', 0, 1]],
+    'a run of overlaps shares its lanes; a card starting as another ends takes its lane');
+
+  // What a tap does (PLAN.md): the day tapped picks the days.
+  const tap = (shape, chosen) => [0, 1, 2, 3, 4].map(d => { const x = V.tapPattern(shape, d, chosen); return x ? E.dayName(x) : null; });
+  assert.deepStrictEqual(tap({ meetings: 2, days: [] }, null), ['M/W', 'T/Th', 'M/W', 'T/Th', 'W/F'], 'two meetings: Mon or Wed M/W, Tue or Thu T/Th, Fri W/F');
+  assert.deepStrictEqual(tap({ meetings: 2, days: [] }, [0, 4]), ['M/F', 'T/Th', 'M/W', 'T/Th', 'M/F'], 'chosen days win when they have the day tapped');
+  assert.deepStrictEqual(tap({ meetings: 3, days: [] }, null), ['M/W/F', null, 'M/W/F', null, 'M/W/F'], 'three meetings: M/W/F, and no cell on Tue or Thu');
+  assert.deepStrictEqual(tap({ meetings: 1, days: [] }, null), ['M', 'T', 'W', 'Th', 'F'], 'one meeting: the day tapped');
+  assert.deepStrictEqual(tap({ meetings: 4, days: [0, 1, 2, 3] }, null), ['M/T/W/Th', 'M/T/W/Th', 'M/T/W/Th', 'M/T/W/Th', null], 'four meetings keep their days');
+  assert.deepStrictEqual(plain(V.defaultPattern(E.shapeOf(a2))), [1, 3], 'a card starts with its own days chosen');
+
+  // The cells: a lit cell lands on a lit placement with the card on the day tapped; a dim cell is a dim placement.
+  let cellsChecked = 0;
+  const shapes = [a1, a2, a3, a5, Object.assign({}, a6, { length: 80, meetings: 2 }), Object.assign({}, a6, { length: 170, meetings: 1 }),
+    Object.assign({}, a2, { exempt: true }), Object.assign({}, a1, { days: ['X', 'X', 'X', 'X', ''], start: 900, end: 950 })];
+  shapes.forEach(c => {
+    const shape = E.shapeOf(c), places = E.placements(c, secs, plan.settings);
+    [null, V.defaultPattern(shape)].concat(V.patterns(shape, places).map(p => p.days)).forEach(chosen => {
+      V.cells(c, places, chosen, { from: 480, to: 1080 }).forEach(cell => {
+        const p = cell.placement, on = E.meetingDays(p.days);
+        assert(on.includes(cell.day) && p.start === cell.start, 'a cell is on a day the card would meet, at its start');
+        if (cell.state === 'lit') {
+          assert(p.lit, 'a lit cell is a lit placement');
+          const m = p.moves.find(x => x.id === c.id);
+          assert(m && E.meetingDays(m.days).includes(cell.day) && m.start === cell.start, 'a lit cell moves the card to the day and start tapped');
+        }
+        if (cell.state === 'dim') assert(!p.lit && p.reason, 'a dim cell is a dim placement, with its reason');
+        cellsChecked++;
+      });
+    });
+  });
+  assert(cellsChecked > 1000, 'enough cells checked: ' + cellsChecked);
+  const exemptCells = V.cells(Object.assign({}, a2, { exempt: true }), E.placements(Object.assign({}, a2, { exempt: true }), secs, plan.settings), [1, 3], { from: 480, to: 1080 });
+  assert(exemptCells.every(c => c.state !== 'dim'), 'an exempt room lights every cell');
+  const a1Places = E.placements(a1, secs, plan.settings);
+  assert.deepStrictEqual(plain(V.moveTo(a1, a1Places, [0, 2, 4]).filter(p => p.start < 870).map(p => p.start)), [510, 570, 630, 690, 750, 810], 'Move to: the lit starts on the chosen days');
+  assert.deepStrictEqual(plain(V.patterns(E.shapeOf(a1), a1Places)).length, 10, 'a day-pattern button for each set of three days');
+  assert.deepStrictEqual(V.patterns(E.shapeOf(Object.assign({}, a1, { days: ['X', 'X', 'X', 'X', ''] })), []).length, 0, 'none for four meetings');
+  assert.strictEqual(V.slotLabel(MWF, 630, 680), 'M/W/F 10:30 AM to 11:20 AM');
+  assert.deepStrictEqual([V.timeLabel(480), V.timeLabel(720), V.timeLabel(810), V.timeLabel(0)], ['8:00 AM', '12:00 PM', '1:30 PM', '12:00 AM']);
+  assert.strictEqual(V.markerText({ markers: [{ rule: 'O4' }, { rule: 'O5' }, { rule: 'O4' }] }), 'room in use, instructor busy');
+
+  // History: a step and its undo give back the same sections; Redo applies it again; a new step clears Redo.
+  const p630 = a1Places.find(p => p.start === 630 && p.label === 'M/W/F');
+  const s1 = V.moveStep(secs, p630.moves, 'move ARCHY 205 A');
+  const moved = V.applyStep(secs, s1, 'after');
+  assert.deepStrictEqual([moved[0].start, moved[0].end, secs[0].start], [630, 680, 540], 'a step changes a copy');
+  let h = V.record({ past: [], future: [] }, s1);
+  const u = V.undo(h, moved);
+  assert.deepStrictEqual(plain(u.sections), plain(secs), 'undo gives back the sections');
+  const r1 = V.redo(u.history, u.sections);
+  assert.deepStrictEqual(plain(r1.sections), plain(moved), 'redo applies the step again');
+  assert.strictEqual(V.redo(r1.history, r1.sections), null, 'nothing more to redo');
+  assert.strictEqual(V.record(u.history, s1).future.length, 0, 'a new step clears Redo');
+  const partnerMove = E.placements(a5, secs, plan.settings).find(p => p.start === 870 && p.label === 'T/Th');
+  const s2 = V.moveStep(secs, partnerMove.moves, 'move ARCHY 486 A');
+  assert.deepStrictEqual(plain(V.offSheet(plan, secs, s2)), ['ANTH 486 A (ANTH sheet)'], 'a partner on a sheet the grid does not draw is named');
+  const shaped = V.applyStep(secs, V.shapeStep(a6, V.SHAPES[1], 'give'), 'after').find(c => c.id === a6.id);
+  assert.deepStrictEqual([shaped.length, shaped.meetings, E.shapeOf(shaped).length], [80, 2, 80], 'a shape step gives a card a length and meetings');
+
+  // The rules panel, badges and the status line.
+  const res = plain(V.results(plan, secs, AU));
+  assert.deepStrictEqual(res.map(r => r.rule + ':' + r.sections.length), ['P1:1', 'O2:0'], 'P1 for ARCHY 205, then "O2 not checked"; P1 for ANTH 101 alone is not shown');
+  assert.deepStrictEqual(plain(V.badges(res))[a1.id], { must: 1, think: 0 });
+  const auCounts = V.counts(res, au);
+  assert.deepStrictEqual(plain(auCounts), { must: 1, think: 1, waiting: 1 });
+  assert.deepStrictEqual(plain(V.status(plan, AU, auCounts, { must: 1, think: 1, waiting: 2 })), { text: 'Autumn 2027: 1 to fix, 1 to look at, 1 waiting for a time.', good: false });
+  assert.deepStrictEqual(plain(V.status(plan, AU, { must: 0, think: 1, waiting: 0 }, { must: 2, think: 1, waiting: 0 })),
+    { text: 'Every ARCHY section in Autumn 2027 is placed, and nothing must be fixed. 1 to look at.', good: true }, 'green for the quarter');
+  assert.deepStrictEqual(plain(V.status(plan, AU, { must: 0, think: 0, waiting: 0 }, { must: 0, think: 0, waiting: 0 })),
+    { text: 'Every ARCHY section in 2027-28 is placed, and nothing must be fixed.', good: true }, 'green for the year');
+
+  // New course: the catalog, and a new card with the length and days of the latest tab that had the course.
+  const names = list => plain(list).map(x => x.fullName + ' ' + x.title);
+  assert.deepStrictEqual(names(V.catalog(plan, '', 12).list), ['ARCHY 205 Introduction to Archaeology', 'ARCHY 317 Archaeology of Food', 'ARCHY 361 Lithic Analysis'], 'ARCHY courses, each once');
+  assert.deepStrictEqual(names(V.catalog(plan, 'FOOD', 12).list), ['ARCHY 317 Archaeology of Food'], 'by title, any case');
+  assert.deepStrictEqual(names(V.catalog(plan, 'archy  3', 12).list), ['ARCHY 317 Archaeology of Food', 'ARCHY 361 Lithic Analysis'], 'by course ID');
+  assert.deepStrictEqual(plain(V.catalog(plan, '', 1)), { list: [{ fullName: 'ARCHY 205', number: '205', title: 'Introduction to Archaeology' }], total: 3 }, 'a limit, with the total');
+  assert.deepStrictEqual(names(V.catalog(Object.assign({}, plan, { focus: 'BIO A' }), '', 12).list), ['BIO A 201 Human Evolution'], 'BIO A, with its space');
+  const c317 = plain(V.newCard(plan, secs, { fullName: 'ARCHY 317', number: '317', title: 'Archaeology of Food' }, 'AU', 1));
+  assert.deepStrictEqual([c317.id, c317.section, c317.days, c317.start, c317.length, c317.meetings, c317.from, c317.instructor, c317.year, c317.label],
+    ['new|ARCHY|2027-28|1', 'A', TTH, null, 80, 2, 'AU 2026', 'TBA', '2027', 'AU ARCHY 317 A'], 'ARCHY 317: T/Th, 80 minutes, from AU 2026');
+  const c205 = plain(V.newCard(plan, secs, { fullName: 'ARCHY 205', number: '205', title: 'Introduction to Archaeology' }, 'AU', 2));
+  assert.deepStrictEqual([c205.section, c205.length, c205.from], ['B', 50, 'WI 2028'], 'section B beside A; the latest tab and quarter with a time');
+  const c361 = plain(V.newCard(plan, secs, { fullName: 'ARCHY 361', number: '361', title: 'Lithic Analysis' }, 'AU', 3));
+  assert.deepStrictEqual([c361.length, c361.meetings, c361.from, E.shapeOf(c361)], [null, null, '', null], 'never planned with a time: no shape');
+  assert(V.sortCards(plan, secs.concat([c317]), 'AU').tray.some(c => c.id === c317.id), 'a new card waits in the tray');
+  assert(Array.isArray(E.scheduleChecks(secs.concat([c317]), plan.settings)) && Array.isArray(E.linkedCourses(secs.concat([c317]), plan.settings.prefixes)), 'the rules run with a new card');
+
+  // The view sent to the page: JSON text with no /, <, > or &, the same results in an empty context.
+  const viewJson = S('plannerViewJson_')();
+  assert(!/[\/<>&]/.test(viewJson), 'the view JSON has no /, <, > or &');
+  assert.strictEqual(JSON.parse(viewJson), S('planView_').toString(), 'the view JSON parses back to the source');
+  const freshCtx = vm.createContext({});
+  const freshE = vm.runInContext('(' + S('planRules_').toString() + ')()', freshCtx);
+  const freshV = vm.runInContext('(' + stripComments(JSON.parse(viewJson)) + ')', freshCtx)(freshE);
+  assert.deepStrictEqual(plain(freshV.results(plan, secs, AU)), res, 'results: the same in an empty context, after comment stripping');
+  assert.deepStrictEqual(plain(freshV.cells(a1, freshE.placements(a1, secs, plan.settings), [0, 2, 4], { from: 480, to: 1080 })),
+    plain(V.cells(a1, a1Places, [0, 2, 4], { from: 480, to: 1080 })), 'cells: the same in an empty context');
+
+  // doGet serves the grid at ?page=planner with the engine and the view as JSON text.
+  let made = null;
+  const out = { setTitle(t) { this.title = t; return this; }, setXFrameOptionsMode() { return this; } };
+  ctx.HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' }, createTemplateFromFile: name => (made = { name, evaluate() { return out; } }) };
+  vm.runInContext('settingsCache_ = { department: "Anthropology", prefixes: [] }', ctx);
+  assert.strictEqual(S('doGet')({ parameter: { page: 'planner', prefix: 'ARCHY' } }), out, 'doGet returns the grid');
+  assert.deepStrictEqual([made.name, out.title, made.engineJson, made.viewJson], ['PlannerPage', 'Anthropology Course Planner', S('plannerEngineJson_')(), viewJson]);
+  vm.runInContext('settingsCache_ = null', ctx);
+
+  // The page, run with a small fake document: what it draws, and what taps, Undo, Redo, fixes and New course do.
+  const html = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8')
+    .replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => { assert(typeof made[k] === 'string', 'the template sets ' + k); return made[k]; });
+  const scripts = [...html.matchAll(/<script(?: id="([\w-]+)")?( type="application\/json")?>([\s\S]*?)<\/script>/g)];
+  assert.deepStrictEqual(scripts.map(m => m[1] || '-'), ['pl-engine', 'pl-view', '-'], 'the grid page has its three scripts in order');
+  const mainScript = scripts[2][3];
+  assert(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(mainScript), 'sheet text reaches the page only through textContent');
+  const dropNulls = x => Array.isArray(x) ? x.map(dropNulls) : x && typeof x === 'object'
+    ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)])) : x;
+  const runGrid = (strip, reply, serve) => {
+    const doc = { activeElement: null, listeners: {}, addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); } };
+    class El {
+      constructor(tag, id) { Object.assign(this, { tagName: tag, id: id || '', children: [], attrs: {}, style: {}, className: '', listeners: {}, hidden: false, disabled: false, value: '', type: '' }); }
+      // Text set with textContent is a text node, as in a browser: children appended later follow it.
+      get textContent() { return this.children.map(c => c.textContent).join(''); }
+      set textContent(v) { this.children = String(v) === '' ? [] : [{ textContent: String(v), all: () => [] }]; }
+      appendChild(c) { this.children.push(c); return c; }
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+      getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+      addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); }
+      focus() { doc.activeElement = this; }
+      click() { assert(!this.disabled, 'a click on a disabled button'); (this.listeners.click || []).forEach(f => f.call(this, { type: 'click' })); }
+      all() { return [this].concat(...this.children.map(c => c.all())); }
+    }
+    const els = {};
+    const el = id => els[id] || (els[id] = new El('div', id));
+    doc.getElementById = el;
+    doc.createElement = tag => new El(tag);
+    const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
+      getPlannerData(request) { this.request = plain(request); reply(this); } };
+    const page = vm.createContext({ document: doc, google: { script: { run: runner, url: { getLocation: cb => cb({ parameter: { prefix: 'ARCHY' } }) } } } });
+    page.window = page;
+    for (const [, id, isJson, text] of scripts) {
+      let served = isJson || !strip ? text : stripComments(text);
+      if (serve) served = serve(id, served);
+      if (id) el(id).textContent = served;
+      if (!isJson) vm.runInContext(served, page);
+    }
+    const find = (root, f) => root.all().filter(f);
+    return {
+      el, doc, runner,
+      boxes: id => find(el('grid'), e => e.getAttribute('data-id') === id),
+      cell: (day, start) => find(el('grid'), e => e.getAttribute('data-day') === String(day) && e.getAttribute('data-start') === String(start))[0],
+      cells: () => find(el('grid'), e => /^cell /.test(e.className)),
+      buttons: (id, re) => find(el(id), e => e.tagName === 'button' && re.test(e.textContent)),
+      key: k => (doc.listeners.keydown || []).forEach(f => f({ key: k, preventDefault() {} })),
+      type: (id, v) => { el(id).value = v; (el(id).listeners.input || []).forEach(f => f({})); }
+    };
+  };
+  const owner = { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true };
+  const replyFor = access => dropNulls({ access, error: '', ms: 100, plan: Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { movable: access.sheets }) }) });
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner)));
+    assert.deepStrictEqual(g.runner.request, { prefix: 'ARCHY', year: '' }, 'the page asks for the address\'s sheet' + tag);
+    assert.strictEqual(g.el('title').textContent, 'Course planner · ARCHY · 2027-28' + '', 'the header' + tag);
+    assert.deepStrictEqual(g.el('quarters').children.filter(b => b.tagName).map(b => [b.textContent, b.getAttribute('aria-pressed')]),
+      [['Autumn 2027 · 1 to fix', 'true'], ['Winter 2028', 'false'], ['Spring 2028', 'false']], 'quarter buttons with must-fix counts' + tag);
+    assert.strictEqual(g.el('status').textContent, 'Autumn 2027: 1 to fix, 1 to look at, 1 waiting for a time.', 'the status line' + tag);
+    assert.deepStrictEqual([g.el('undo').disabled, g.el('redo').disabled], [true, true], 'nothing to undo yet');
+    // The grid: a box per meeting day, by minutes at 2 px a minute, side by side when two overlap.
+    assert.strictEqual(g.boxes(a1.id).length, 3, 'ARCHY 205 on M, W and F' + tag);
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.boxes(a1.id)[0].style.height, g.boxes(a3.id)[0].style.width, g.boxes(a4.id)[0].style.left], ['120px', '100px', '50%', '50%']);
+    assert(/^ARCHY 205 A1Introduction to ArchaeologyInstructor A40 seats$/.test(g.boxes(a1.id)[0].textContent), 'a card: course, problem badge, title, instructor, seats: ' + g.boxes(a1.id)[0].textContent);
+    assert.strictEqual(g.boxes(a1.id)[0].className, 'card lv200');
+    assert(/M\/W\/F 9:00 AM to 9:50 AM, 1 must-fix$/.test(g.boxes(a1.id)[0].getAttribute('aria-label')), 'its label has the time');
+    // Tray, no meeting time, rows the grid cannot show, and the panel.
+    assert.strictEqual(g.el('trayHead').textContent, 'Waiting for a time (1)');
+    assert.strictEqual(g.el('trayList').textContent, 'ARCHY 361 ALithic AnalysisTBASeats not setNo days or times yet. No length or days.');
+    assert.deepStrictEqual([g.el('noMeetHead').textContent, g.el('noMeetList').textContent], ['No meeting time (1)', 'ARCHY 499 A Undergraduate Research (IS)']);
+    assert.strictEqual(g.el('otherBox').textContent, 'Rows the grid cannot show (1)ARCHY 299 A, row ' + a8.row + ' of the 2027-28 tab. Its quarter, SU, is not AU, WI or SP.');
+    assert.strictEqual(g.el('panelHead').textContent, 'Rules for ARCHY, Autumn 2027');
+    const items = g.el('panelBody').all().filter(e => e.tagName === 'li');
+    assert.deepStrictEqual(items.map(li => li.className), ['must', 'think'], 'must-fix first' + tag);
+    assert.deepStrictEqual(g.buttons('panelBody', /^Move /).map(b => b.textContent).slice(0, 1), ['Move ARCHY 205 to M/W/F at 8:30'], 'fix buttons, nearest first');
+
+    // Pick up ARCHY 205: lit, dim and here cells on M, W and F only; the panel has the days and the Move to list.
+    g.boxes(a1.id)[0].click();
+    assert.strictEqual(g.el('grid').className, 'grid holding');
+    assert.strictEqual(g.doc.activeElement, g.boxes(a1.id)[0], 'focus stays on the card picked up');
+    const states = {};
+    g.cells().forEach(c => { const k = c.getAttribute('data-day') + ':' + c.className; states[k] = (states[k] || 0) + 1; });
+    assert.deepStrictEqual(states, { '0:cell lit': 13, '0:cell here': 1, '0:cell dim': 6, '2:cell lit': 13, '2:cell here': 1, '2:cell dim': 6, '4:cell lit': 13, '4:cell here': 1, '4:cell dim': 6 },
+      'M/W/F: 6 lit starts before 2:30 and 7 from 2:30 to 5:30, the card\'s own slot, and 6 dim' + tag);
+    assert.strictEqual(g.el('panelHead').textContent, 'ARCHY 205 A');
+    assert.strictEqual(g.buttons('panelBody', /starts?$/).length, 10, 'ten day-pattern buttons');
+    assert.strictEqual(g.buttons('panelBody', /starts?$/).filter(b => b.getAttribute('aria-pressed') === 'true')[0].textContent.split(' · ')[0], 'M/W/F', 'its own days chosen');
+    // A dim cell says why and moves nothing.
+    g.cell(0, 480).click();
+    assert(/^M\/W\/F 8:00 AM is not allowed\. ARCHY 205 starts at 8:00; a 50-minute class before 2:30 must start at 8:30/.test(g.el('note').textContent), 'a dim cell says why: ' + g.el('note').textContent);
+    assert.strictEqual(g.boxes(a1.id)[0].style.top, '120px', 'and moves nothing');
+    assert.strictEqual(g.el('undo').disabled, true);
+    // A lit cell moves the card; the P1 problem goes; Undo and Redo.
+    g.cell(2, 630).click();
+    assert.strictEqual(g.el('note').textContent, 'Moved ARCHY 205 A to M/W/F 10:30 AM to 11:20 AM.');
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.el('grid').className], ['300px', 'grid'], 'moved, and put down');
+    assert.strictEqual(g.doc.activeElement, g.boxes(a1.id)[0], 'focus stays on the moved card');
+    assert.strictEqual(g.el('status').textContent, 'Autumn 2027: 1 to look at, 1 waiting for a time.');
+    assert.strictEqual(g.el('quarters').children[0].textContent, 'Autumn 2027');
+    assert.strictEqual(g.el('undo').getAttribute('aria-label'), 'Undo: move ARCHY 205 A to M/W/F 10:30 AM');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.el('note').textContent, g.el('redo').disabled], ['120px', 'Undid: move ARCHY 205 A to M/W/F 10:30 AM.', false]);
+    g.el('redo').click();
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.el('note').textContent], ['300px', 'Redid: move ARCHY 205 A to M/W/F 10:30 AM.']);
+    g.el('undo').click();
+    // Fixes follow the plan: with ARCHY 410 (same instructor) moved to Fri 8:00 to 8:40, a move of ARCHY 205 to 8:30
+    // would add a clash (O5), so the first fix becomes 9:30; Undo brings 8:30 back.
+    const firstFix = () => g.el('panelBody').all().filter(e => e.tagName === 'li' && /^Must fix · P1/.test(e.textContent))[0]
+      .all().filter(e => e.tagName === 'button').map(b => b.textContent)[0];
+    assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 8:30');
+    g.boxes(a10.id)[0].click();
+    g.cell(4, 480).click();
+    assert.strictEqual(g.el('note').textContent, 'Moved ARCHY 410 A to F 8:00 AM to 8:40 AM.');
+    assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 9:30', 'the fixes are worked out again after a move');
+    g.el('undo').click();
+    assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 8:30', 'and after Undo');
+    // A fix button.
+    g.buttons('panelBody', /^Move ARCHY 205 to M\/W\/F at 8:30$/)[0].click();
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.el('note').textContent], ['60px', 'Moved ARCHY 205 to M/W/F at 8:30.'], 'a fix moves the card');
+    assert.strictEqual(g.el('undo').getAttribute('aria-label'), 'Undo: move ARCHY 205 to M/W/F at 8:30');
+    // Escape puts a card down, with the focus on it.
+    g.boxes(a2.id)[0].click();
+    g.key('Escape');
+    assert.deepStrictEqual([g.el('grid').className, g.doc.activeElement === g.boxes(a2.id)[0], g.cells().length], ['grid', true, 0], 'Escape puts it down, with the focus on the card');
+    // Tapping a held card puts it down too.
+    g.boxes(a2.id)[1].click();
+    g.boxes(a2.id)[0].click();
+    assert.strictEqual(g.el('grid').className, 'grid', 'a second tap puts it down');
+    // A partner on the ANTH sheet moves with the card, and the note says so.
+    g.boxes(a5.id)[0].click();
+    g.cell(1, 870).click();
+    assert.strictEqual(g.el('note').textContent, 'Moved ARCHY 486 A to T/Th 2:30 PM to 3:50 PM. ANTH 486 A (ANTH sheet) moved with it.');
+    // A tray card with no shape: choose one, then place it.
+    g.buttons('trayList', /ARCHY 361/)[0].click();
+    assert.deepStrictEqual(g.buttons('panelBody', /minutes/).map(b => b.textContent), ['50 minutes, 3 times a week', '80 minutes, twice a week', '110 minutes, twice a week', '170 minutes, once a week']);
+    assert.strictEqual(g.cells().length, 0, 'no cells before it has a shape');
+    g.buttons('panelBody', /^80 minutes/)[0].click();
+    assert.strictEqual(g.el('note').textContent, 'ARCHY 361 A now meets for 80 minutes, twice a week. Tap a lit slot to place it.');
+    assert(g.cells().length > 0 && g.cell(1, 600).className === 'cell lit', 'then lit cells');
+    g.cell(3, 600).click();
+    assert.strictEqual(g.boxes(a6.id).length, 2, 'placed on T/Th');
+    assert.strictEqual(g.el('status').textContent, 'Every ARCHY section in Autumn 2027 is placed, and nothing must be fixed. 1 to look at.');
+    assert.strictEqual(g.el('status').className, 'status good', 'green');
+    g.el('undo').click();
+    g.el('undo').click();
+    assert(/^ARCHY 361 A/.test(g.el('trayList').textContent) && /No length or days\.$/.test(g.el('trayList').textContent), 'two undos: back in the tray with no shape');
+    // New course: search, add, undo.
+    g.el('newCourse').click();
+    assert.deepStrictEqual([g.el('newBox').hidden, g.el('newCourse').getAttribute('aria-expanded'), g.doc.activeElement.id], [false, 'true', 'newQuery']);
+    g.type('newQuery', 'food');
+    assert.deepStrictEqual(g.buttons('newList', /./).map(b => b.textContent), ['ARCHY 317 Archaeology of Food']);
+    g.buttons('newList', /317/)[0].click();
+    assert.strictEqual(g.el('note').textContent, 'Added ARCHY 317 A to Autumn 2027, with the length and days it had in AU 2026.');
+    assert.deepStrictEqual([g.el('newBox').hidden, g.el('trayHead').textContent], [true, 'Waiting for a time (2)']);
+    assert.strictEqual(g.buttons('panelBody', /starts?$/).filter(b => b.getAttribute('aria-pressed') === 'true')[0].textContent.split(' · ')[0], 'T/Th', 'picked up, with last year\'s days');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.el('note').textContent, g.el('trayHead').textContent], ['Undid: add ARCHY 317 A to Autumn 2027.', 'Waiting for a time (1)']);
+    // Another quarter.
+    g.el('quarters').children[1].click();
+    assert.deepStrictEqual([g.boxes(a9.id).length, g.boxes(a1.id).length, g.el('panelHead').textContent, g.doc.activeElement === g.el('quarters').children[1]], [3, 0, 'Rules for ARCHY, Winter 2028', true]);
+  }
+
+  // A viewer: the plan is drawn, nothing moves, and no fix is offered.
+  const viewer = runGrid(false, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
+  viewer.boxes(a1.id)[0].click();
+  assert(/^You can view this plan but not change it\./.test(viewer.el('note').textContent) && viewer.el('grid').className === 'grid', 'a viewer cannot pick up a card');
+  assert.strictEqual(viewer.buttons('panelBody', /^Move /).length, 0, 'and gets no fix buttons');
+  // Failures are said in the status line.
+  assert(/^The planner could not start in this page: /.test(runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t).el('status').textContent));
+  assert.strictEqual(runGrid(false, r => r.fail(new Error('Authorization is required.'))).el('status').textContent, 'The server refused or failed: Authorization is required.');
+  assert.strictEqual(runGrid(false, r => r.ok({ access: owner, plan: null, error: 'The plan could not be read.', ms: 1 })).el('status').textContent, 'The plan could not be read.');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, viewer: all checks pass');
+}
+
+// Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
+// each and the must-fix red and think-about-it amber, which mean problems and nothing else.
+{
+  const lab = hex => {
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    const X = (0.4124564 * c[0] + 0.3575761 * c[1] + 0.1804375 * c[2]) / 0.95047, Y = 0.2126729 * c[0] + 0.7151522 * c[1] + 0.0721750 * c[2];
+    const Z = (0.0193339 * c[0] + 0.1191920 * c[1] + 0.9503041 * c[2]) / 1.08883;
+    const f = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  };
+  // Sharma, Wu and Dalal (2005), "The CIEDE2000 color-difference formula: implementation notes", Color Research and
+  // Application 30(1): 21-30.
+  const de00 = ([L1, a1, b1], [L2, a2, b2]) => {
+    const rad = Math.PI / 180, deg = 180 / Math.PI, p7 = x => Math.pow(x, 7);
+    const Cb = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2, G = 0.5 * (1 - Math.sqrt(p7(Cb) / (p7(Cb) + p7(25))));
+    const a1p = (1 + G) * a1, a2p = (1 + G) * a2, C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+    const hue = (b, a) => { if (b === 0 && a === 0) return 0; const x = Math.atan2(b, a) * deg; return x < 0 ? x + 360 : x; };
+    const h1p = hue(b1, a1p), h2p = hue(b2, a2p);
+    let dhp = 0;
+    if (C1p * C2p !== 0) { dhp = h2p - h1p; if (dhp > 180) dhp -= 360; else if (dhp < -180) dhp += 360; }
+    const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(dhp / 2 * rad), Lbp = (L1 + L2) / 2, Cbp = (C1p + C2p) / 2;
+    let hbp = h1p + h2p;
+    if (C1p * C2p !== 0) hbp = Math.abs(h1p - h2p) <= 180 ? hbp / 2 : hbp < 360 ? (hbp + 360) / 2 : (hbp - 360) / 2;
+    const T = 1 - 0.17 * Math.cos((hbp - 30) * rad) + 0.24 * Math.cos(2 * hbp * rad) + 0.32 * Math.cos((3 * hbp + 6) * rad) - 0.20 * Math.cos((4 * hbp - 63) * rad);
+    const RT = -Math.sin(2 * 30 * Math.exp(-Math.pow((hbp - 275) / 25, 2)) * rad) * 2 * Math.sqrt(p7(Cbp) / (p7(Cbp) + p7(25)));
+    const SL = 1 + 0.015 * Math.pow(Lbp - 50, 2) / Math.sqrt(20 + Math.pow(Lbp - 50, 2)), SC = 1 + 0.045 * Cbp, SH = 1 + 0.015 * Cbp * T;
+    return Math.sqrt(Math.pow((L2 - L1) / SL, 2) + Math.pow((C2p - C1p) / SC, 2) + Math.pow(dHp / SH, 2) + RT * ((C2p - C1p) / SC) * (dHp / SH));
+  };
+  // Pairs 1, 7, 17, 25 and 34 of the paper's test data.
+  [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 0, 0], [50, -1, 2], 2.3669], [[50, 2.5, 0], [73, 25, -18], 27.1492],
+    [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644], [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082]]
+    .forEach(([p, q, want]) => assert.strictEqual(de00(p, q).toFixed(4), want.toFixed(4), 'CIEDE2000 test pair'));
+  const css = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8');
+  const levels = [100, 200, 300, 400, 500].map(l => [String(l), (css.match(new RegExp('\\.lv' + l + '[^{]*\\{ --lc: (#[0-9A-Fa-f]{6})')) || [])[1]]);
+  assert.deepStrictEqual(levels.map(x => x[1]), ['#85754D', '#4B2E83', '#1B365D', '#14535B', '#5F6368'], 'the level colours in PLAN.md');
+  const problems = [['red', (css.match(/--must: (#[0-9A-Fa-f]{6})/) || [])[1]], ['amber', (css.match(/--think: (#[0-9A-Fa-f]{6})/) || [])[1]]];
+  const pairs = [];
+  levels.forEach(([a, x], i) => levels.slice(i + 1).concat(problems).forEach(([b, y]) => pairs.push([a + '/' + b, de00(lab(x), lab(y))])));
+  pairs.sort((p, q) => p[1] - q[1]);
+  assert(pairs[0][1] >= 10, 'every pair at least 10 apart: ' + pairs[0][0] + ' is ' + pairs[0][1].toFixed(1));
+  console.log('Level colours: closest pairs ' + pairs.slice(0, 3).map(p => p[0] + ' ' + p[1].toFixed(1)).join(', ') + ' (CIEDE2000): all checks pass');
 }

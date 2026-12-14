@@ -928,11 +928,27 @@ function planRules_() {
       near: term.filter(function(o) { return isNear[o.id]; }) };
   }
 
-  /* The group moved to days, start and end: { id: moved section }. */
+  /*
+   * The group moved: the card (the group's first) to days, start and end, and each partner to the same start. A partner
+   * keeps its own length, and takes the new days when it met on the card's days or had none; otherwise it keeps its
+   * own days (L2 compares start times only, so a 110-minute partner of an 80-minute card, or one on other days, can
+   * exist). Returns { id: moved section }.
+   */
   function moveGroup(m, days, start, end) {
-    const moved = {};
-    m.group.forEach(function(g) { moved[g.id] = Object.assign({}, g, { days: days.slice(), start: start, end: end }); });
+    const moved = {}, own = meetingDays(m.group[0].days).join();
+    m.group.forEach(function(g, i) {
+      if (i === 0) { moved[g.id] = Object.assign({}, g, { days: days.slice(), start: start, end: end }); return; }
+      const length = g.start != null && g.end != null && g.end > g.start ? g.end - g.start : end - start;
+      const mine = meetingDays(g.days).join();
+      moved[g.id] = Object.assign({}, g, { days: !mine || mine === own ? days.slice() : g.days.slice(), start: start, end: start + length });
+    });
     return moved;
+  }
+
+  /* True for a row that never meets: no days, no times, and a title marked (IS) or (PR), such as "Honors Thesis (IS)"
+     or "Internship (IS, CR/NC)". The planner lists these apart from the tray (Ben, 13 December 2026). */
+  function arranged(c) {
+    return meetingDays(c.days).length === 0 && c.start == null && c.end == null && /\((?:IS|PR)\b/i.test(String(c.title || ''));
   }
 
   /*
@@ -967,8 +983,9 @@ function planRules_() {
    * every 30 minutes from 8:00 while the class ends by 10:00 PM. P1 and P2 alone dim a placement; a lit placement
    * that would break O1, O4, O5 or L2 gets a marker for each (settings.markers === false leaves markers out).
    * c's partners that the person may change (settings.movable) move with it. plan: { sections } or the sections.
-   * Returns [{ days, label, start, end, lit, reason, blocked: [result], markers: [result] }], or [] when c's length or
-   * number of meetings is unknown.
+   * Returns [{ days, label, start, end, lit, reason, blocked: [result], markers: [result], moves: [{ id, days, start,
+   * end }] }] (moves: the card and the partners that move with it, as suggestFixes gives them), or [] when c's length
+   * or number of meetings is unknown.
    */
   function placements(c, plan, settings) {
     const sections = (plan && plan.sections) || plan || [];
@@ -994,7 +1011,8 @@ function planRules_() {
         const markers = lit && !(settings && settings.markers === false)
           ? groupResults(m, moved, settings, null).filter(function(r) { return keep[r.rule]; }) : [];
         out.push({ days: days, label: dayName(list), start: start, end: end, lit: lit,
-          reason: blocked.map(function(r) { return r.message; }).join(' '), blocked: blocked, markers: markers });
+          reason: blocked.map(function(r) { return r.message; }).join(' '), blocked: blocked, markers: markers,
+          moves: m.group.map(function(g) { const x = moved[g.id]; return { id: g.id, days: x.days, start: x.start, end: x.end }; }) });
       }
     });
     return out;
@@ -1054,7 +1072,8 @@ function planRules_() {
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: function(joint) { return Object.assign({}, jointCourseKeys(joint)); }, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
     formatMinutes: formatMinutes, clock: clock, levelOf: levelOf,
-    partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks
+    partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks, arranged: arranged,
+    meetingDays: meetingDays, shapeOf: shapeOf, dayName: dayName
   };
 }
 

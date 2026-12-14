@@ -1,5 +1,7 @@
 /**
- * The course planner page (course-planner/PLAN.md, step 4). This first part is the check on a deployed page:
+ * The course planner page (course-planner/PLAN.md, step 4): the week grid (PlannerPage.html), with the rule engine
+ * (Rules.gs) and the grid's view (PlannerView.gs) sent as JSON text. ?page=planner&check=1 serves the page check
+ * (PlannerCheck.html) that ran first on the deployed page:
  *   1. the rule engine reaches the page, sent two ways (written into a script, and as escaped text), and gives the
  *      same results there as on the server;
  *   2. the email of a visitor who is not the owner reaches the script, and the planner editors list works.
@@ -10,17 +12,28 @@
  * doGet in Code.gs serves the page at ?page=planner. getPlannerData returns the plan (PlanModel.gs); nothing writes one yet.
  */
 
-/* The page, with the engine and a few made-up sections written into it. */
-function plannerPage_() {
+/* The planner page for doGet's parameters: the grid, or with check=1 the page check. */
+function plannerPage_(params) {
+  const dept = settings_().department;
+  if (params && params.check === '1') return plannerCheckPage_(dept);
   const tpl = HtmlService.createTemplateFromFile('PlannerPage');
+  tpl.engineJson = plannerEngineJson_();
+  tpl.viewJson = plannerViewJson_();
+  return tpl.evaluate()
+    .setTitle((dept ? dept + ' ' : '') + 'Course Planner')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+/* The page check, with the engine and a few made-up sections written into it. */
+function plannerCheckPage_(dept) {
+  const tpl = HtmlService.createTemplateFromFile('PlannerCheck');
   const sample = plannerSample_();
   tpl.engineSource = plannerEngineSource_();
   tpl.engineJson = plannerEngineJson_();
   tpl.sampleJson = cfSafeJsonForScript_(sample);
   tpl.expectedJson = cfSafeJsonForScript_(rules_().scheduleChecks(sample.sections, sample.settings));
-  const dept = settings_().department;
   return tpl.evaluate()
-    .setTitle((dept ? dept + ' ' : '') + 'Course Planner')
+    .setTitle((dept ? dept + ' ' : '') + 'Course Planner Check')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
@@ -35,6 +48,11 @@ function plannerEngineSource_() {
  */
 function plannerEngineJson_() {
   return cfSafeJsonForScript_(planRules_.toString()).replace(/\//g, '\\u002f');
+}
+
+/* The grid's view (PlannerView.gs) as JSON text, written the same way. */
+function plannerViewJson_() {
+  return cfSafeJsonForScript_(planView_.toString()).replace(/\//g, '\\u002f');
 }
 
 /*
