@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --primary: #4B2E83; --dark: #331F5C; --accent: #85754D; --gold-soft: #B7A57A;
+      --tint: #F5F2F9; --bg: #F8F8FA; --border: #DCD8E6; --text: #1F2933; --muted: #5F6368;
+      --must: #991B1B; --must-bg: #FEF2F2; --think: #7C5200; --think-bg: #FFF8EB; --think-border: #E6D3A3;
+      --ok: #1B5E38; --ok-bg: #EDF6F0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px; line-height: 1.5; color: var(--text); background: var(--bg); }
+    .uw-page-hdr { background: var(--primary); color: #fff; padding: 10px 20px; border-bottom: 3px solid var(--accent); }
+    .uw-page-hdr-inner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .uw-page-hdr h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    .uw-page-hdr-pill { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 3px;
+      background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); }
+    main { max-width: 880px; margin: 20px auto 40px; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 19px; color: var(--dark); }
+    .card p { margin: 6px 0; }
+    .verdict { padding: 8px 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--tint); }
+    .verdict.ok { color: var(--ok); background: var(--ok-bg); border-color: #C2DFCE; }
+    .verdict.bad { color: var(--must); background: var(--must-bg); border-color: #E5B4B4; }
+    ol.results { padding-left: 24px; margin: 10px 0 0; }
+    ol.results li { margin: 6px 0; padding: 6px 10px; border-left: 4px solid var(--border); background: #fff; }
+    ol.results li.must { border-left-color: var(--must); }
+    ol.results li.think { border-left-color: var(--think); background: var(--think-bg); }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner">
+      <h1>Course Planner</h1>
+      <span class="uw-page-hdr-pill">Step 4: page check</span>
+    </div>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="engHead">
+      <h2 id="engHead">Rule engine in the page</h2>
+      <p class="muted">The page runs the rule engine on five made-up sections and compares its results with the server's.</p>
+      <p id="engInline" class="verdict" role="status">Checking the engine written into the page&hellip;</p>
+      <p id="engJson" class="verdict" role="status">Checking the engine sent as text&hellip;</p>
+      <ol id="engResults" class="results"></ol>
+    </section>
+    <section class="card" aria-labelledby="whoHead">
+      <h2 id="whoHead">Who the script sees</h2>
+      <p id="whoEmail" class="verdict" role="status">Asking the server&hellip;</p>
+      <p id="whoSheets"></p>
+      <p id="whoTime" class="muted"></p>
+    </section>
+  </main>
+
+  <script id="pl-sample" type="application/json"><?!= sampleJson ?></script>
+  <script id="pl-expected" type="application/json"><?!= expectedJson ?></script>
+  <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
+  <script>
+    var plInlineEngine = null, plInlineError = '';
+  </script>
+  <script>
+    try { plInlineEngine = <?!= engineSource ?>(); } catch (e) { plInlineError = String((e && e.message) || e); }
+  </script>
+  <script>
+    (function() {
+      function byId(id) { return document.getElementById(id); }
+      function say(id, text, good) {
+        var el = byId(id);
+        el.textContent = text;
+        if (good === true) el.className = 'verdict ok';
+        if (good === false) el.className = 'verdict bad';
+      }
+      function readJson(id) {
+        try { return JSON.parse(byId(id).textContent || 'null'); } catch (e) { return null; }
+      }
+      var sample = readJson('pl-sample') || { sections: [], settings: {} };
+      var expected = JSON.stringify(readJson('pl-expected'));
+      function run(engine) {
+        return engine.scheduleChecks(JSON.parse(JSON.stringify(sample.sections)), JSON.parse(JSON.stringify(sample.settings)));
+      }
+      function describe(results) {
+        var same = JSON.stringify(results) === expected;
+        return [results.length + ' results (' + results.map(function(r) { return r.rule; }).join(', ') + '), ' +
+          (same ? 'the same as the server’s.' : 'different from the server’s.'), same];
+      }
+
+      var shown = null;
+      if (plInlineEngine) {
+        try {
+          var a = run(plInlineEngine), da = describe(a);
+          say('engInline', 'Engine written into the page: ' + da[0], da[1]);
+          shown = a;
+        } catch (e) { say('engInline', 'Engine written into the page loaded but failed: ' + ((e && e.message) || e), false); }
+      } else {
+        say('engInline', 'Engine written into the page did not load' +
+          (plInlineError ? ': ' + plInlineError : ': its script did not run as served.'), false);
+      }
+
+      try {
+        var engine = (new Function('return (' + readJson('pl-engine') + ')();'))();
+        var b = run(engine), db = describe(b);
+        say('engJson', 'Engine sent as text: ' + db[0], db[1]);
+        if (!shown) shown = b;
+      } catch (e) { say('engJson', 'Engine sent as text did not run: ' + ((e && e.message) || e), false); }
+
+      var list = byId('engResults');
+      (shown || []).forEach(function(r) {
+        var li = document.createElement('li');
+        li.className = r.level;
+        li.textContent = r.rule + ', ' + (r.level === 'must' ? 'must fix' : 'think about it') + ': ' + r.message;
+        list.appendChild(li);
+      });
+
+      function showAccess(d) {
+        var a = (d && d.access) || {};
+        if (a.email) say('whoEmail', 'The script sees you as ' + a.email + (a.isScriptUser ? ', the account it runs as.' : '; it runs as its owner.'), true);
+        else say('whoEmail', 'The script sees no email address for you.', false);
+        byId('whoSheets').textContent = a.editor
+          ? 'You can edit the planning sheets for ' + a.sheets.join(', ') + ', so the planner would open for you.'
+          : 'You cannot edit any planning sheet, so the planner would not open for you.';
+        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check.';
+      }
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(showAccess)
+          .withFailureHandler(function(err) { say('whoEmail', 'The server refused or failed: ' + ((err && err.message) || err), false); })
+          .getPlannerData();
+      } else {
+        say('whoEmail', 'This page is not running inside Apps Script, so it cannot ask the server.', false);
+      }
+    })();
+  </script>
+</body>
+</html>

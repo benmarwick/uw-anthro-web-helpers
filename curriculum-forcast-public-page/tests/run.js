@@ -376,7 +376,8 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm'];
+// getPlannerData checks access itself (plannerAccess_): the planner block at the end tests it.
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
@@ -1154,7 +1155,7 @@ console.log('Rule engine: Conflict Report and Data Check rows match the pre-engi
 
 // Google removes // comments from a page's scripts when it serves them. It skips quoted strings but not template literals,
 // so a // inside a template literal cuts the line and the script no longer runs (the student page stopped at "Syncing").
-for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html']) {
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'Planner.html']) {
   const src = pageScript(f).replace(/^\s*\/\/.*$/gm, '');
   const ticks = (src.match(/`/g) || []).length;
   assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
@@ -1409,3 +1410,143 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   assert.deepStrictEqual(plain(engine.sequenceChecks(JSON.parse(JSON.stringify(planned)), JSON.parse(JSON.stringify(settings)))), plain(E.sequenceChecks(planned, settings)), 'sequenceChecks: same results in a fresh context');
 }
 console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Schedule Viz; hand cases: all checks pass');
+
+// ---------- Course planner, step 4, first part: the page check (Planner.gs, Planner.html) ----------
+{
+  // A plausible model of Google's comment stripping: cut // to the end of the line, except inside '...' or "..."
+  // strings; template literals are not skipped (handoff, "The student page"). Block comments are left alone.
+  const stripLineComments = src => {
+    let out = '', i = 0, quote = null;
+    while (i < src.length) {
+      const ch = src[i];
+      if (quote) {
+        out += ch;
+        if (ch === '\\') { out += src[i + 1] || ''; i += 2; continue; }
+        if (ch === quote || ch === '\n') quote = null;
+        i++; continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; out += ch; i++; continue; }
+      if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+      out += ch; i++;
+    }
+    return out;
+  };
+  const sample = plain(S('plannerSample_')());
+  const server = plain(R().scheduleChecks(sample.sections, sample.settings));
+  assert.deepStrictEqual([...new Set(server.map(r => r.rule))].sort(), ['O1', 'O4', 'O5', 'P1', 'P2'], 'the made-up sections break P1, P2, O1, O4 and O5: ' + server.map(r => r.rule));
+  assert(server.every(r => r.rule !== 'O2'), 'O2 is checked (the sample has option data) and finds nothing');
+
+  // The engine written into a <script>: no text that would end the script or a template scriptlet, and it still runs,
+  // with the same results, after the stripping above removes its // comments.
+  const inline = S('plannerEngineSource_')();
+  assert(!/<\/script|<!--|<\?|\?>/i.test(inline), 'the engine source has no </script, <!--, <? or ?>');
+  const stripped = stripLineComments(inline);
+  assert(stripped.length < inline.length, 'the stripping model removes the engine\'s // comments (' + (inline.length - stripped.length) + ' characters)');
+  const fromInline = vm.runInContext(stripped + '()', vm.createContext({}));
+  assert.deepStrictEqual(plain(fromInline.scheduleChecks(JSON.parse(JSON.stringify(sample.sections)), sample.settings)), server, 'stripped engine: same results as the server');
+  if (ctx.__captured) {
+    assert.deepStrictEqual(plain(fromInline.scheduleChecks(JSON.parse(JSON.stringify(ctx.__captured)), JSON.parse(JSON.stringify(ctx.__capturedSettings)))),
+      plain(R().scheduleChecks(ctx.__captured, ctx.__capturedSettings)), 'stripped engine: same results on the golden Conflict Report sections');
+  }
+
+  // The engine sent as JSON text: no "/" at all, so nothing for the stripping to cut, and it parses back exactly.
+  const json = S('plannerEngineJson_')();
+  assert(!/[\/<>&]/.test(json), 'the engine JSON has no /, <, > or &');
+  assert.strictEqual(JSON.parse(json), S('planRules_').toString(), 'the engine JSON parses back to the source');
+  assert.strictEqual(stripLineComments(json), json, 'the stripping model leaves the engine JSON alone');
+
+  // doGet serves ?page=planner from the Planner template, with the four values the page reads.
+  let made = null;
+  const out = { setTitle(t) { this.title = t; return this; }, setXFrameOptionsMode() { return this; } };
+  ctx.HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' }, createTemplateFromFile: name => (made = { name, evaluate() { return out; } }) };
+  vm.runInContext('settingsCache_ = { department: "Anthropology", prefixes: [] }', ctx);
+  assert.strictEqual(S('doGet')({ parameter: { page: 'planner' } }), out, 'doGet returns the planner page');
+  assert.strictEqual(made.name, 'Planner', 'from Planner.html');
+  assert.strictEqual(out.title, 'Anthropology Course Planner', 'titled with the department');
+  assert.strictEqual(made.engineSource, inline);
+  assert.strictEqual(made.engineJson, json);
+  assert.deepStrictEqual(JSON.parse(made.sampleJson), sample);
+  assert.deepStrictEqual(JSON.parse(made.expectedJson), server);
+
+  // The page as Apps Script would serve it: scriptlets filled in, then run with a small fake document. Both ways of
+  // sending the engine must give the server's results, before and after the stripping model.
+  const html = fs.readFileSync(path.join(DIR, 'Planner.html'), 'utf8')
+    .replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => { assert(typeof made[k] === 'string', 'the template sets ' + k); return made[k]; });
+  const runPage = (strip, reply) => {
+    const els = {};
+    const el = id => els[id] || (els[id] = { id, textContent: '', className: '', children: [], appendChild(c) { this.children.push(c); } });
+    for (const m of html.matchAll(/<script id="([\w-]+)" type="application\/json">([\s\S]*?)<\/script>/g)) el(m[1]).textContent = m[2];
+    const calls = [];
+    const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
+      getPlannerData() { calls.push('getPlannerData'); reply(this); } };
+    const page = vm.createContext({ JSON, String, Error, document: { getElementById: el, createElement: () => ({ textContent: '', className: '' }) } });
+    page.window = page;
+    page.google = { script: { run: runner } };
+    for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(strip ? stripLineComments(m[1]) : m[1], page);
+    return { el, calls };
+  };
+  const visitor = { access: { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 12 };
+  for (const strip of [false, true]) {
+    const p = runPage(strip, r => r.ok(visitor));
+    const tag = strip ? ' (after stripping)' : '';
+    assert(/^Engine written into the page: \d+ results \([A-Z0-9, ]+\), the same as the server’s\.$/.test(p.el('engInline').textContent),
+      'inline engine matches the server' + tag + ': ' + p.el('engInline').textContent);
+    assert.strictEqual(p.el('engInline').className, 'verdict ok', 'inline verdict is green' + tag);
+    assert(/^Engine sent as text: .*the same as the server’s\.$/.test(p.el('engJson').textContent), 'JSON engine matches the server' + tag + ': ' + p.el('engJson').textContent);
+    assert.strictEqual(p.el('engResults').children.length, server.length, 'every result is listed' + tag);
+    assert.deepStrictEqual(p.calls, ['getPlannerData'], 'the page asks the server once' + tag);
+    assert.strictEqual(p.el('whoEmail').textContent, 'The script sees you as student@uw.edu; it runs as its owner.');
+    assert(/would not open for you/.test(p.el('whoSheets').textContent), 'a visitor who edits no sheet is told the planner would not open');
+  }
+  const owner = runPage(false, r => r.ok({ access: { email: 'ben@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, plan: null, ms: 900 }));
+  assert.strictEqual(owner.el('whoSheets').textContent, 'You can edit the planning sheets for ANTH, ARCHY, BIO A, so the planner would open for you.');
+  const hidden = runPage(false, r => r.ok({ access: { email: '', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 3 }));
+  assert.strictEqual(hidden.el('whoEmail').className, 'verdict bad', 'a hidden address is shown in red');
+  const failed = runPage(false, r => r.fail(new Error('Authorization is required to perform that action.')));
+  assert(/refused or failed: Authorization is required/.test(failed.el('whoEmail').textContent), 'a server error is shown');
+
+  // Who may use the planner: the email the script sees must be on a planning sheet's sharing list, or be its owner.
+  const ids = { ANTH: 'a'.repeat(40), ARCHY: 'b'.repeat(40), 'BIO A': 'c'.repeat(40) };
+  const sharing = {
+    [ids.ANTH]: { editors: ['ben@uw.edu', 'anth.faculty@uw.edu'], owner: 'ben@uw.edu' },
+    [ids.ARCHY]: { editors: ['Ed.Archy@uw.edu'], owner: 'ben@uw.edu' },
+    [ids['BIO A']]: { editors: [], owner: null }
+  };
+  const opened = [];
+  ctx.__plSources = { sheets: Object.keys(ids).map(label => ({ label, id: ids[label] })), years: ['2027-28'] };
+  const keptSources = S('planningSources_');
+  vm.runInContext('planningSources_ = function() { return __plSources; }', ctx);
+  ctx.SpreadsheetApp = {
+    getActiveSpreadsheet: () => ({}),
+    openById: id => {
+      opened.push(id);
+      if (!sharing[id]) throw new Error('not found');
+      const s = sharing[id], user = e => ({ getEmail: () => e });
+      return { getEditors: () => s.editors.map(user), getOwner: () => s.owner ? user(s.owner) : null };
+    }
+  };
+  const as = (active, runsAs) => {
+    ctx.Session = { getActiveUser: () => ({ getEmail: () => active }), getEffectiveUser: () => ({ getEmail: () => runsAs }) };
+    return plain(S('getPlannerData')());
+  };
+  let d = as('ben@uw.edu', 'ben@uw.edu');
+  assert.deepStrictEqual(d.access, { email: 'ben@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY'], editor: true }, 'the owner of two sheets');
+  assert.strictEqual(d.plan, null, 'no plan yet in this first part');
+  assert(typeof d.ms === 'number', 'the time taken');
+  d = as('ed.archy@uw.edu', 'ben@uw.edu');
+  assert.deepStrictEqual(d.access.sheets, ['ARCHY'], 'an editor listed with capitals is found');
+  assert.strictEqual(d.access.isScriptUser, false);
+  d = as('Student@uw.edu', 'ben@uw.edu');
+  assert.deepStrictEqual(d.access, { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, 'a visitor who edits nothing');
+  assert(!Object.values(ids).some(id => JSON.stringify(d).includes(id)), 'no sheet ID goes to the page');
+  assert(!/anth\.faculty|ed\.archy/.test(JSON.stringify(d)), 'no other person\'s address goes to the page');
+  opened.length = 0;
+  d = as('', 'ben@uw.edu');
+  assert.deepStrictEqual(d.access, { email: '', isScriptUser: false, sheets: [], editor: false }, 'a hidden address edits nothing');
+  assert.strictEqual(opened.length, 0, 'and no sheet is opened for it');
+  ctx.__plSources.sheets.push({ label: 'GONE', id: 'z'.repeat(40) });
+  assert.deepStrictEqual(as('ben@uw.edu', 'ben@uw.edu').access.sheets, ['ANTH', 'ARCHY'], 'a sheet that cannot be opened is skipped');
+  ctx.planningSources_ = keptSources;
+  vm.runInContext('settingsCache_ = null', ctx);
+}
+console.log('Course planner page check (step 4): engine in the page both ways, page script, access: all checks pass');
