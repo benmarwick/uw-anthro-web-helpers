@@ -75,10 +75,11 @@
       background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 59px, #ECE9F2 59px, #ECE9F2 60px); }
     .card { position: absolute; min-height: 16px; z-index: 1; }
     .holding .card { opacity: .35; pointer-events: none; }
-    .holding .card.held { opacity: 1; pointer-events: auto; z-index: 4; }
+    /* The held card stays visible but sits under the cells, so it never hides a slot; its own cell puts it down. */
+    .holding .card.held { opacity: 1; pointer-events: auto; z-index: 2; }
     .cell { position: absolute; left: 2px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
       text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
-    .cell.lit { background: rgba(255,255,255,.92); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
+    .cell.lit { background: rgba(255,255,255,.85); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
     .cell.dim { background: rgba(236,236,240,.9); border: 1px dashed #A9A5B5; color: var(--muted); }
     .cell.here { background: transparent; border: 2px dotted var(--primary); color: var(--primary); }
     .cell .mark { display: block; font-size: 14px; font-weight: 600; }
@@ -198,6 +199,7 @@
       }
       function name(c) { return c.fullName + (c.section ? ' ' + c.section : ''); }
       function canEdit(c) { return !!(S.access && S.access.sheets && S.access.sheets.indexOf(c.sheet) !== -1); }
+      function editsFocus() { return canEdit({ sheet: S.plan.focus }); }
       function times(n) { return n === 1 ? 'once a week' : n === 2 ? 'twice a week' : n + ' times a week'; }
       function seatsText(c) { return c.seats != null ? c.seats + ' seats' : c.enrollment ? 'Seats: ' + c.enrollment : 'Seats not set'; }
       function lower(label) { return label.charAt(0).toLowerCase() + label.slice(1); }
@@ -216,7 +218,7 @@
         S.held = id;
         S.focusKey = id;
         var shape = E.shapeOf(c);
-        S.chosen = shape ? V.defaultPattern(shape) : null;
+        S.chosen = shape ? V.defaultPattern(shape, c) : null;
         S.note = shape
           ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel. Tap the card again or press Escape to put it down.'
           : name(c) + ' has no length or days yet. Choose how it meets in the panel.';
@@ -256,7 +258,7 @@
           render();
           return;
         }
-        if (cell.state === 'here') { S.note = name(c) + ' is there now.'; render(); return; }
+        if (cell.state === 'here') { putDown(); return; }
         moveHeld(cell.placement);
       }
       function useFix(f) {
@@ -272,11 +274,12 @@
         var c = find(S.held);
         apply(V.shapeStep(c, shape, 'give ' + name(c) + ' ' + shape.length + ' minutes, ' + times(shape.meetings)),
           name(c) + ' now meets for ' + shape.length + ' minutes, ' + times(shape.meetings) + '. Tap a lit slot to place it.');
-        S.chosen = V.defaultPattern(E.shapeOf(find(c.id)));
+        S.chosen = V.defaultPattern(E.shapeOf(find(c.id)), find(c.id));
         S.focusKey = c.id;
         render();
       }
       function addCourse(course) {
+        if (!editsFocus()) return;
         var t = currentTerm();
         var card = V.newCard(S.plan, S.sections, course, S.quarter, ++S.made);
         apply(V.addStep(card, 'add ' + name(card) + ' to ' + t.label),
@@ -287,7 +290,7 @@
         S.held = card.id;
         S.focusKey = card.id;
         var shape = E.shapeOf(card);
-        S.chosen = shape ? V.defaultPattern(shape) : null;
+        S.chosen = shape ? V.defaultPattern(shape, card) : null;
         render();
       }
       function step(which) {
@@ -371,7 +374,9 @@
         });
         if (!here.sorted.tray.length) list.appendChild(make('li', 'muted', 'Nothing is waiting in ' + here.t.label + '.'));
 
-        byId('newBox').hidden = !S.newOpen;
+        // Only an editor of the sheet may add a course.
+        byId('newCourse').hidden = !editsFocus();
+        byId('newBox').hidden = !(S.newOpen && editsFocus());
         byId('newCourse').setAttribute('aria-expanded', S.newOpen ? 'true' : 'false');
         drawCatalog();
 
@@ -393,7 +398,7 @@
       function drawCatalog() {
         var out = byId('newList');
         out.textContent = '';
-        if (!S.newOpen) return;
+        if (!S.newOpen || !editsFocus()) return;
         var found = V.catalog(S.plan, S.query, 12);
         found.list.forEach(function(course) {
           var li = make('li');

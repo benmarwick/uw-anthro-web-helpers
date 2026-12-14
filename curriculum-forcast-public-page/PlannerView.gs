@@ -129,10 +129,16 @@ function planView_(E) {
     return out;
   }
 
-  /* The days a card takes when nothing else says: its own days when it has as many as it meets, else M/W for two
-     meetings, M/W/F for three, Monday for one, and Mon to Thu or Mon to Fri for four or five (as placements does). */
-  function defaultPattern(shape) {
-    if (shape.days.length === shape.meetings) return shape.days.slice();
+  /* The days a card takes when nothing else says: its own days when it has as many as it meets and P2 allows them (an
+     exempt room, a start from 2:30, or a pattern the policy names; card optional); else T/Th for two meetings with 250
+     or more seats, M/W for two, M/W/F for three, Monday for one, and Mon to Thu or Mon to Fri for four or five (as
+     placements does). */
+  function defaultPattern(shape, card) {
+    const seats = card && card.seats != null ? card.seats : null;
+    const allowed = !card || card.exempt || (card.start != null && card.start >= 870) ||
+      !E.dayPatternProblem([0, 1, 2, 3, 4].map(function(i) { return shape.days.indexOf(i) !== -1 ? 'X' : ''; }), seats);
+    if (shape.days.length === shape.meetings && allowed) return shape.days.slice();
+    if (shape.meetings === 2 && seats !== null && seats >= 250) return [1, 3];
     return { 1: [0], 2: [0, 2], 3: [0, 2, 4], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[shape.meetings];
   }
 
@@ -140,8 +146,8 @@ function planView_(E) {
    * The days a card goes to when a grid cell on day (0 Mon to 4 Fri) is tapped (PLAN.md, "What a tap does"). chosen
    * (the days picked with the panel's day-pattern buttons; the card's own days until one is pressed) wins when it has
    * the day. Otherwise two meetings go to M/W from Mon or Wed, T/Th from Tue or Thu, and W/F from Fri; three meetings
-   * to M/W/F; one meeting to the day tapped; four or five meetings keep their days. Null when the card would then not
-   * meet on that day: the grid draws no cell there.
+   * to M/W/F; one meeting to the day tapped; four or five meetings keep their days (defaultPattern). Null when the card
+   * would then not meet on that day: the grid draws no cell there.
    */
   function tapPattern(shape, day, chosen) {
     let days;

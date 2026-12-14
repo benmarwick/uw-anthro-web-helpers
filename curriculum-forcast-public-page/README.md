@@ -58,7 +58,7 @@ People type into the planning sheets, the setup form (which writes the **Setting
 
 ## Files in This Folder
 
-All seventeen files (twelve scripts and five HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template contains them all except the course planner's, which so far are on the live project only (`HANDOFF.md`, first table).
+All seventeen files (twelve scripts and five HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template contains them all except the course planner's files (`HANDOFF.md`, first table).
 
 | File | What it does |
 |------------------------|------------------------------------------------|

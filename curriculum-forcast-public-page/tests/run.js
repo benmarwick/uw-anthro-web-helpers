@@ -2145,7 +2145,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(tap({ meetings: 3, days: [] }, null), ['M/W/F', null, 'M/W/F', null, 'M/W/F'], 'three meetings: M/W/F, and no cell on Tue or Thu');
   assert.deepStrictEqual(tap({ meetings: 1, days: [] }, null), ['M', 'T', 'W', 'Th', 'F'], 'one meeting: the day tapped');
   assert.deepStrictEqual(tap({ meetings: 4, days: [0, 1, 2, 3] }, null), ['M/T/W/Th', 'M/T/W/Th', 'M/T/W/Th', 'M/T/W/Th', null], 'four meetings keep their days');
-  assert.deepStrictEqual(plain(V.defaultPattern(E.shapeOf(a2))), [1, 3], 'a card starts with its own days chosen');
+  assert.deepStrictEqual(plain(V.defaultPattern(E.shapeOf(a2), a2)), [1, 3], 'a card starts with its own days chosen');
+  const mtw = Object.assign({}, a1, { days: ['X', 'X', 'X', '', ''], start: 570, end: 620 }), big = Object.assign({}, a3, { seats: 300 });
+  assert.deepStrictEqual([mtw, Object.assign({}, mtw, { start: 930, end: 980 }), Object.assign({}, mtw, { exempt: true }), big, Object.assign({}, big, { seats: 40, days: NONE, start: null, end: null, length: 80, meetings: 2 })]
+    .map(c => E.dayName(plain(V.defaultPattern(E.shapeOf(c), c)))), ['M/W/F', 'M/T/W', 'M/T/W', 'T/Th', 'M/W'],
+    'its own days only where P2 allows them: not M/T/W before 2:30 in a general-assignment room; T/Th for 300 seats');
 
   // The cells: a lit cell lands on a lit placement with the card on the day tapped; a dim cell is a dim placement.
   let cellsChecked = 0;
@@ -2251,6 +2255,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const scripts = [...html.matchAll(/<script(?: id="([\w-]+)")?( type="application\/json")?>([\s\S]*?)<\/script>/g)];
   assert.deepStrictEqual(scripts.map(m => m[1] || '-'), ['pl-engine', 'pl-view', '-'], 'the grid page has its three scripts in order');
   const mainScript = scripts[2][3];
+  // The held card sits under the cells, so it never hides a slot it could move to.
+  const z = re => Number((html.match(re) || [])[1]);
+  assert(z(/\.holding \.card\.held \{[^}]*z-index: (\d+)/) < z(/\.cell \{[^}]*z-index: (\d+)/), 'the held card is under the cells');
   assert(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(mainScript), 'sheet text reaches the page only through textContent');
   const dropNulls = x => Array.isArray(x) ? x.map(dropNulls) : x && typeof x === 'object'
     ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)])) : x;
@@ -2337,6 +2344,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert(/^M\/W\/F 8:00 AM is not allowed\. ARCHY 205 starts at 8:00; a 50-minute class before 2:30 must start at 8:30/.test(g.el('note').textContent), 'a dim cell says why: ' + g.el('note').textContent);
     assert.strictEqual(g.boxes(a1.id)[0].style.top, '120px', 'and moves nothing');
     assert.strictEqual(g.el('undo').disabled, true);
+    // The card's own cell puts it down.
+    g.cell(0, 540).click();
+    assert.deepStrictEqual([g.el('grid').className, g.doc.activeElement === g.boxes(a1.id)[0], g.el('note').textContent], ['grid', true, ''], 'its own cell puts it down');
+    g.boxes(a1.id)[0].click();
     // A lit cell moves the card; the P1 problem goes; Undo and Redo.
     g.cell(2, 630).click();
     assert.strictEqual(g.el('note').textContent, 'Moved ARCHY 205 A to M/W/F 10:30 AM to 11:20 AM.');
@@ -2412,6 +2423,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   viewer.boxes(a1.id)[0].click();
   assert(/^You can view this plan but not change it\./.test(viewer.el('note').textContent) && viewer.el('grid').className === 'grid', 'a viewer cannot pick up a card');
   assert.strictEqual(viewer.buttons('panelBody', /^Move /).length, 0, 'and gets no fix buttons');
+  assert.deepStrictEqual([viewer.el('newCourse').hidden, viewer.el('newBox').hidden], [true, true], 'and no New course button');
   // Failures are said in the status line.
   assert(/^The planner could not start in this page: /.test(runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t).el('status').textContent));
   assert.strictEqual(runGrid(false, r => r.fail(new Error('Authorization is required.'))).el('status').textContent, 'The server refused or failed: Authorization is required.');
@@ -2447,7 +2459,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const SL = 1 + 0.015 * Math.pow(Lbp - 50, 2) / Math.sqrt(20 + Math.pow(Lbp - 50, 2)), SC = 1 + 0.045 * Cbp, SH = 1 + 0.015 * Cbp * T;
     return Math.sqrt(Math.pow((L2 - L1) / SL, 2) + Math.pow((C2p - C1p) / SC, 2) + Math.pow(dHp / SH, 2) + RT * ((C2p - C1p) / SC) * (dHp / SH));
   };
-  // Pairs 1, 7, 17, 25 and 34 of the paper's test data.
+  // Rows 1, 7, 17, 25 and 34 of the paper's companion test data (ciede2000testdata.txt, linked from
+  // https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/).
   [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 0, 0], [50, -1, 2], 2.3669], [[50, 2.5, 0], [73, 25, -18], 27.1492],
     [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644], [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082]]
     .forEach(([p, q, want]) => assert.strictEqual(de00(p, q).toFixed(4), want.toFixed(4), 'CIEDE2000 test pair'));
