@@ -179,7 +179,7 @@ The Time Schedule department pages were fetched on the same day from Ben's compu
 
 -   **Course history**: Quarter (such as `AUT2025`), Course ID, Lecture sections, Enrolled, Limit. One row for each course in each Autumn, Winter and Spring quarter in which it had a lecture section (a one-letter section ID, as Time Schedule Viz counts them). Summer is left out, as in Time Schedule Viz. No instructor names are kept: the card details in the brief do not show them.
 -   **History reads**: Quarter, Prefix, Read on, Courses. One row for each quarter and prefix read, so the rules can tell a course that was not offered from a quarter that was never read.
--   A **Co-enrollment** tab follows in the third pull request. DawgPath data is for UW NetID holders only. Ben's rule lets any UW account view the planner, which matches that limit, but the tab shows DawgPath data only after Ben confirms this.
+-   A **Co-enrollment** tab follows in the third pull request. DawgPath data is for UW NetID holders only. The planner is open only to UW accounts, and Ben confirmed on 13 December 2026 that it may show DawgPath data to anyone who can open it.
 
 **What counts as offered.** For a year whose planning tab for the course's prefix was read (Dashboard B4, B5 or B8), the plan: a row with one of our prefixes and a three-digit number (`330/3xx` does not count), its joint keys included, as C1 counts them. For an earlier year, the history: a course is offered in a quarter when its lecture sections had students enrolled, as in Time Schedule Viz. A quarter covered by neither is unknown.
 
