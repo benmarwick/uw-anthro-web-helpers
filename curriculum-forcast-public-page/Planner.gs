@@ -12,7 +12,7 @@
 
 /* The page, with the engine and a few made-up sections written into it. */
 function plannerPage_() {
-  const tpl = HtmlService.createTemplateFromFile('Planner');
+  const tpl = HtmlService.createTemplateFromFile('PlannerPage');
   const sample = plannerSample_();
   tpl.engineSource = plannerEngineSource_();
   tpl.engineJson = plannerEngineJson_();
