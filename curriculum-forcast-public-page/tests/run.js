@@ -1242,6 +1242,26 @@ console.log('Student course list reads short rows: all checks pass');
   assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 303', { instructor: 'Staff' })]), 'O5').length, 0, 'O5: one named, one not');
   assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 301', { instructor: 'Smith' })]), 'O5').length, 0, 'O5: two sections of one course');
 
+  // "No wither/Joint b/w ARCHY 481 & 469": the two courses can start at the same time (Ben, 14 December 2026).
+  const nw = 'No wither/Joint b/w ARCHY 481 & 469';
+  const both = [['ARCHY 469', 'Archaeology', false, true, false], ['ARCHY 481', 'Archaeology', false, true, false]];
+  const lab = sec(1, 'ARCHY 469', { rooms: ['DEN 403'], joint: nw }), lec = sec(2, 'ARCHY 481', { rooms: ['DEN 403'], joint: nw });
+  const bare = s => Object.assign({}, s, { joint: '' });
+  assert.deepStrictEqual(run([bare(lab), bare(lec)], both).map(r => r.rule).sort(), ['O2', 'O4', 'O5'], 'without the note, the pair gives O2, O4 and O5');
+  assert.deepStrictEqual(run([lab, lec], both), [], 'No wither: no overlap rule compares the two courses');
+  assert.deepStrictEqual(run([lab, bare(lec)], both), [], 'No wither: the note on the ARCHY 469 row names ARCHY 481');
+  assert.deepStrictEqual(run([bare(lab), lec], both), [], 'No wither: "& 469" takes the prefix before it');
+  assert.deepStrictEqual(run([Object.assign({}, lab, { joint: 'no wither / joint b/w 481 & 469' }), bare(lec)], both), [], 'No wither: any case and spacing; a number alone takes the row\'s prefix');
+  assert.deepStrictEqual(only(run([lab, sec(3, 'ARCHY 483', { rooms: ['DEN 403'], instructor: 'Lee' })], both), 'O4').map(r => r.level), ['must'], 'No wither: a course the note does not name is still compared');
+  assert.deepStrictEqual(plain(E.jointCourseKeys(nw)), {}, 'No wither: the cell names no joint or withered partner');
+  assert.deepStrictEqual(plain(E.jointCourseKeys('no wither / joint b / w 481 & 469')), {}, 'No wither: any case and spacing, as a partner');
+  assert.deepStrictEqual(plain(E.partners(lab, [lab, lec])), [], 'No wither: the courses do not move together in the planner');
+  const linked = (id, number, joint, start) => ({ id, quarter: 'AU', y0: 2026, prefix: 'ARCHY', number: String(number), joint, start, label: 'AU ARCHY ' + number + ' A' });
+  assert.deepStrictEqual(plain(E.linkedCourses([linked(1, 469, nw, 750), linked(2, 481, nw, 690)], ['ARCHY'])), [], 'No wither: no L2 for different start times');
+  assert.deepStrictEqual(plain(E.linkedCourses([linked(1, 469, nw, 750)], ['ARCHY'])).map(r => r.rule + ' ' + r.value), ['L1 ARCHY 481'], 'No wither: L1 still applies when the other course is not planned');
+  assert.deepStrictEqual(plain(E.linkedCourses([linked(1, 469, 'jointly with ARCHY 481', 750), linked(2, 481, '', 690)], ['ARCHY'])).map(r => r.rule), ['L2'],
+    'a joint cell without the note still gives L2');
+
   // C1: Core courses of each option planned once in the year; a joint listing counts; other departments' courses are left out.
   const settings = { prefixes: ['ANTH', 'ARCHY', 'BIO A'], genEd: ['NSc', 'SSc', 'A&H', 'DIV'],
     options: [['ARCHY 304', 'Archaeology', true, false], ['ARCHY 469', 'Archaeology', 'TRUE', false], ['STAT 311', 'Archaeology', true, false], ['ANTH 330', 'Medical', false, true]],

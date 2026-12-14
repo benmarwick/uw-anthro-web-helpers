@@ -39,7 +39,7 @@ function planRules_() {
 
   /* Results of the text readers below, by their input: the planner calls them for every slot it tries. Callers only
      read the results, never change them. */
-  const memo = { key: {}, joint: {}, names: {} };
+  const memo = { key: {}, joint: {}, names: {}, noWither: {} };
 
   /* Canonical course key with prefix spaces removed so "BIO A 482" and "BIOA 482" match. */
   function courseKey(s) {
@@ -60,6 +60,7 @@ function planRules_() {
   }
   function readJointCourseKeys(joint) {
     const keys = {};
+    if (noWitherNote(joint)) return keys;
     const parts = String(joint || '').toUpperCase()
       .split(/\b(?:JOINTLY|JOINT|WITHERED|CROSS-?LISTED|LISTED|OFFERED|WITH|AND|OR|ALSO|SEE|SAME|AS|MEETS|SECTION|SEC)\b|\bW\/|[,;\/():+]|\s&\s/);
     const re = /([A-Z][A-Z& ]*?)\s*(\d{3})(?!\d)/g;
@@ -74,6 +75,38 @@ function planRules_() {
     return keys;
   }
 
+  /* Ben, 14 December 2026: when a Joint/Withered cell says "No wither/Joint b/w", as in "No wither/Joint b/w ARCHY 481
+     & 469", "those courses can start at the same time". For such a cell the overlap rules O1 to O5 do not compare the
+     courses it names, and L2 does not ask them to start together; L1 still reads it. jointCourseKeys gives {} for it,
+     so the courses do not move together, share option tags or count for each other in C1. */
+  function noWitherNote(joint) {
+    return noWitherMatch(joint) !== null;
+  }
+  /* The match of the note, any case and spacing; [1] is the text after "b/w". */
+  function noWitherMatch(joint) {
+    return String(joint == null ? '' : joint).match(/\bno\s*wither\s*\/\s*joint\s+b\s*\/\s*w\b([\s\S]*)$/i);
+  }
+  /* The course keys a "No wither/Joint b/w" cell names; a number without a prefix takes the prefix before it, or else
+     the section's own prefix ("ARCHY 481 & 469" names ARCHY 481 and ARCHY 469). {} for any other cell. */
+  function noWitherKeys(joint, prefix) {
+    const t = 'k' + String(prefix == null ? '' : prefix) + '|' + String(joint == null ? '' : joint);
+    if (memo.noWither.hasOwnProperty(t)) return memo.noWither[t];
+    return (memo.noWither[t] = readNoWitherKeys(joint, prefix));
+  }
+  function readNoWitherKeys(joint, prefix) {
+    const keys = {};
+    const m = noWitherMatch(joint);
+    if (!m) return keys;
+    let pre = String(prefix == null ? '' : prefix).replace(/\s+/g, '').toUpperCase();
+    m[1].toUpperCase().split(/&|\bAND\b|[,;\/+]/).forEach(function(part) {
+      const k = part.trim().match(/^([A-Z][A-Z ]*?)?\s*(\d{3})(?!\d)/);
+      if (!k) return;
+      if (k[1]) pre = k[1].replace(/\s+/g, '');
+      if (pre) keys[pre + ' ' + k[2]] = true;
+    });
+    return keys;
+  }
+
   /* True when two sections are meant to meet at the same time: two sections of the same course (ANTH 203 A and
      ANTH 203 B), or a joint/withered pair where either names the other in its Joint/Withered cell. */
   function meetTogether(c1, c2) {
@@ -82,6 +115,14 @@ function planRules_() {
     if (c1.joint && jointCourseKeys(c1.joint)[key2]) return true;
     if (c2.joint && jointCourseKeys(c2.joint)[key1]) return true;
     return false;
+  }
+
+  /* True when a "No wither/Joint b/w" cell on either section names the other's course: the two can start at the same
+     time, so the overlap rules do not compare them. */
+  function sameTimeAllowed(c1, c2) {
+    const key1 = courseKey(c1.fullName), key2 = courseKey(c2.fullName);
+    return (!!c1.joint && noWitherKeys(c1.joint, c1.prefix)[key2] === true) ||
+      (!!c2.joint && noWitherKeys(c2.joint, c2.prefix)[key1] === true);
   }
 
   /* True when two sections share a day marked X (any case, spaces ignored). */
@@ -276,12 +317,13 @@ function planRules_() {
 
   /**
    * O1 to O5 for two sections of one term, in that order. [] when they meet together (sections of one course, joint or
-   * withered partners) or do not overlap. options: optionIndex(...) or null, which leaves out O2.
+   * withered partners), when a "No wither/Joint b/w" cell names them, or when they do not overlap. options:
+   * optionIndex(...) or null, which leaves out O2.
    */
   function pairChecks(c1, c2, term, options) {
     const out = [];
     if (!(timesOverlap(c1.start, c1.end, c2.start, c2.end) && daysOverlap(c1.days, c2.days))) return out;
-    if (meetTogether(c1, c2)) return out;
+    if (meetTogether(c1, c2) || sameTimeAllowed(c1, c2)) return out;
     const l1 = levelOf(c1.number), l2 = levelOf(c2.number);
     const pair = c1.fullName + ' & ' + c2.fullName;
     const both = c1.fullName + ' and ' + c2.fullName;
@@ -472,8 +514,8 @@ function planRules_() {
 
   /**
    * When a section's Joint/Withered cell names a course with one of our prefixes, that course should be planned in
-   * the same quarter of the same year (L1) and start at the same time (L2). Sections need quarter, y0, prefix,
-   * number, joint, start and label.
+   * the same quarter of the same year (L1) and start at the same time (L2). A "No wither/Joint b/w" cell gives no L2
+   * (noWitherNote). Sections need quarter, y0, prefix, number, joint, start and label.
    */
   function linkedCourses(sections, prefixes) {
     const out = [];
@@ -493,6 +535,7 @@ function planRules_() {
       const index = byYear[c.y0];
       const self = c.prefix + ' ' + c.number;
       const jt = String(c.joint || '');
+      const anyStart = noWitherNote(jt);   // no L2 for a "No wither/Joint b/w" cell; L1 still applies
       const year = c.quarter === 'AU' ? c.y0 : c.y0 + 1;
       let m;
       pat.lastIndex = 0;
@@ -503,7 +546,7 @@ function planRules_() {
         if (!hits) {
           out.push(result('L1', 'think', c.quarter + ' ' + year, c.label, c.label + ' names ' + partner + ' as a linked course, but ' + partner + ' is not planned in the same quarter.',
             'Linked course not planned in this quarter', partner, [c], partner));
-        } else if (c.start !== null) {
+        } else if (c.start !== null && !anyStart) {
           const partnerStarts = hits.map(function(h) { return h.start; }).filter(function(s) { return s !== null; });
           if (partnerStarts.length && partnerStarts.indexOf(c.start) === -1) {
             out.push(result('L2', 'must', c.quarter + ' ' + year, c.label, c.label + ' starts at ' + clock(c.start) + ', but its linked course ' + partner + ' starts at ' + partnerStarts.map(clock).join(' or ') + '.',
