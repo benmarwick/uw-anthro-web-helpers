@@ -223,7 +223,7 @@ function cfBatchReadTabs_(ss, tabNames) {
 }
 
 function doGet(e) {
-  if (e && e.parameter && e.parameter.page === 'planner') return plannerPage_();
+  if (e && e.parameter && e.parameter.page === 'planner') return plannerPage_(e.parameter);
   const isSchedule = Boolean(e && e.parameter && e.parameter.page === 'schedule');
   const cached = cfGetCache_(isSchedule ? CF_SCHEDULE_CACHE_KEY_ : CF_FORECAST_CACHE_KEY_);
   const dept = (cached && cached.settings && cached.settings.department) ? cached.settings.department : settings_().department;

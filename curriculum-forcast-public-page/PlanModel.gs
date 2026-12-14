@@ -25,6 +25,10 @@
  *     by quarter, year, prefix, number and section, so two rows with the same five get the last one's room.)
  */
 
+/* The sheet the planner opens on when the address names none: ARCHY for everyone until the step 4 trial is done
+   (Ben, 13 December 2026). When no planning sheet has this label, the first sheet the visitor may change, else the first. */
+const PLANNER_DEFAULT_SHEET_ = 'ARCHY';
+
 /* Sections from one planning tab: values (getValues) and shown (getDisplayValues) of the same cells, headings first. */
 function planTabSections_(label, tab, values, shown, exemptRooms) {
   const C = PLAN_COLS_;
@@ -74,8 +78,8 @@ function planRefRows_(ss, name) {
 
 /**
  * The plan for the planner page. request: { prefix, year } from the page, both optional and checked here. The year
- * must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet (by default the
- * first the visitor may change, else the first). access: plannerAccess_()'s answer. src: planningSources_(ss), when the
+ * must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet (by default
+ * PLANNER_DEFAULT_SHEET_). access: plannerAccess_()'s answer. src: planningSources_(ss), when the
  * caller has it. The reply has no sheet IDs, links or error text from Google, only the notes written here.
  */
 function buildPlan_(ss, request, access, src) {
@@ -89,7 +93,8 @@ function buildPlan_(ss, request, access, src) {
   const asked = textOf(request.year).trim();
   const year = years.indexOf(asked) > -1 ? asked : years.length ? years[years.length - 1] : '';
   const wanted = canonicalPrefix_(textOf(request.prefix).slice(0, 20), s.prefixes);
-  const focus = labels.indexOf(wanted) > -1 ? wanted : (access && access.sheets && access.sheets[0]) || labels[0] || '';
+  const focus = labels.indexOf(wanted) > -1 ? wanted : labels.indexOf(PLANNER_DEFAULT_SHEET_) > -1 ? PLANNER_DEFAULT_SHEET_
+    : (access && access.sheets && access.sheets[0]) || labels[0] || '';
   const notes = [];
   if (!labels.length) notes.push('No planning sheets are listed on the Settings tab.');
   if (!year) notes.push('No academic years found in Dashboard B4, B5 or B8.');
@@ -135,16 +140,18 @@ function buildPlan_(ss, request, access, src) {
 
 /**
  * Counts for the focus sheet's sections in the plan year, the first thing the step 4 trial needs: how many there are,
- * placed (days and a start) or not, how many break P1 or P2, and how many light every placement (P1 and P2 cover none
- * of their slots: an exempt room, or a length and days the policy does not name). A section with no length or number
- * of meetings has no placements and is counted as unknown.
+ * how many never meet (no days or times, and (IS) or (PR) in the title: the engine's arranged), and of the rest, placed
+ * (days and a start) or not, how many break P1 or P2, and how many light every placement (P1 and P2 cover none of their
+ * slots: an exempt room, or a length and days the policy does not name). A section with no length or number of
+ * meetings has no placements and is counted as unknown. sections = placed + unplaced + noMeeting.
  */
 function planSummary_(sections, focus, year, engineSettings) {
   const R = rules_();
   const mine = sections.filter(function(c) { return c.sheet === focus && c.tab === year; });
   const quiet = Object.assign({}, engineSettings, { markers: false });
-  const out = { sections: mine.length, placed: 0, unplaced: 0, P1: 0, P2: 0, everySlotLit: 0, shapeUnknown: 0 };
+  const out = { sections: mine.length, placed: 0, unplaced: 0, noMeeting: 0, P1: 0, P2: 0, everySlotLit: 0, shapeUnknown: 0 };
   mine.forEach(function(c) {
+    if (R.arranged(c)) { out.noMeeting++; return; }
     const meets = c.start !== null && c.days.some(function(x) { return String(x).trim().toUpperCase() === 'X'; });
     out[meets ? 'placed' : 'unplaced']++;
     if (R.blockSchedule(c)) out.P1++;
