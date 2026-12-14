@@ -62,7 +62,7 @@ An optional layer shades each hour by how many students would likely face a clas
 
 ### Look and Feel
 
-Ben chose the staff apps' style on 13 December 2026 (step 4, question 1). The values below are the build's proposal for that style, to be checked in the step 4 trial. The planner takes the colours and header of the department's staff apps (MyAnthGrad, Workbench, TA evaluation and the Graduate Review staff pages) and the sizes in this brief. Apps Script projects cannot share files, so the values are copied into `Planner.html`.
+Ben chose the staff apps' style on 13 December 2026 (step 4, question 1). The values below are the build's proposal for that style, to be checked in the step 4 trial. The planner takes the colours and header of the department's staff apps (MyAnthGrad, Workbench, TA evaluation and the Graduate Review staff pages) and the sizes in this brief. Apps Script projects cannot share files, so the values are copied into `PlannerPage.html`.
 
 - **Colours**, as `grad-students/ta-allocation-workflow/app/LaunchPage.html` defines them: purple `#4B2E83`, dark purple `#331F5C`, gold `#85754D`, soft gold `#B7A57A`, tint `#F5F2F9`, page `#F8F8FA`, border `#DCD8E6`, text `#1F2933` and muted text `#5F6368`.
 - **Header**: the staff apps' purple bar with a gold line under it (`.uw-page-hdr` in `grad-students/ta-allocation-workflow/app/WebApp.gs`, from line 1214). It shows the planner's name, the prefix and year, and the quarter buttons.
@@ -94,7 +94,7 @@ Ben chose on 12 December 2026 to build the engine and the planner in the forecas
 | `Rules.gs` | The rule engine: every rule inside one function, `planRules_`, with no Apps Script calls |
 | `PlanModel.gs` | Builds the plan the planner page reads, from the planning sheets, `Ref_Options`, `Ref_GenEd` and the Settings tab (step 4) |
 | `Planner.gs` | The functions the planner page calls: read the plan, write a move, dismiss a note, mark a year ready |
-| `Planner.html` | The planner page, served by `doGet` in `Code.gs` at `?page=planner`, as `?page=schedule` serves the schedule page now |
+| `PlannerPage.html` | The planner page, served by `doGet` in `Code.gs` at `?page=planner`, as `?page=schedule` serves the schedule page now |
 | `tests/run.js` | Tests for every rule, the plan model and the write-back |
 
 `tests/run.js` already loads every `.gs` file into one Node sandbox and refuses a function defined twice, so `Rules.gs` is tested the same way as the current scripts.
@@ -202,15 +202,15 @@ Done when the tests pass, Ben's first history read matches the Time Schedule for
 
 ### Step 4: Clickable Prototype
 
-`Planner.html` on the step 2 engine, with the real 2027-28 ARCHY plan. Moves are kept in the browser only; nothing is written to the sheet. Ben tries it for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake. Findings go into this file before step 5, and step 5 builds on the same page.
+`PlannerPage.html` on the step 2 engine, with the real 2027-28 ARCHY plan. Moves are kept in the browser only; nothing is written to the sheet. Ben tries it for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake. Findings go into this file before step 5, and step 5 builds on the same page.
 
 Ben answered the questions at the end of this section on 13 December 2026, and the section follows his answers. The rest is the build design, open to change after the trial.
 
 **Where it runs.** The live forecast project, opened only at its `/dev` address, which runs the newest pushed code; the published deployment stays at version 43. Pushes come from `main` after each pull request is merged, as before. The spreadsheet's menus also run the newest pushed code, so after each push the Conflict Report and Data Check run again and their rows are compared with the saved ones, as at the step 2 switch-over. The editor check reads the Settings tab and needs no new permission. If a later part of step 4 adds a permission to `appsscript.json`, the monthly trigger fails with "Authorization is required" until Ben runs a function from the script editor once ([authorization guide](https://developers.google.com/apps-script/guides/services/authorization), [scopes guide](https://developers.google.com/apps-script/concepts/scopes)); he does that in the same sitting as the push.
 
-**First, a check on a deployed page.** Before any grid is drawn, a bare `Planner.html` tests the two things the architecture leaves to step 4.
+**First, a check on a deployed page.** Before any grid is drawn, a bare `PlannerPage.html` tests the two things the architecture leaves to step 4.
 
-1.  **The engine reaches the page.** `doGet` serves `?page=planner`, writes the source of `planRules_` into the page, and the page runs `scheduleChecks` on a few made-up sections and shows the results. Google removes `//` comments from a page's scripts when it serves them and does not skip template literals (handoff, "The student page"), so the comment-stripping test in `tests/run.js` is extended to `Planner.html` and to the engine source as the page receives it. The page also receives the engine a second way, as JSON text with every "/" escaped, which comment stripping cannot cut. The page compares the length of the engine as served with the length as written, and names the way to keep: the engine written into the page if both ways give the server's results and Google served it unchanged; the text copy if Google changed the written one, even harmlessly, because a later edit to the engine could then break it; whichever way works if only one does; and, if neither does, the rules run on the server instead.
+1.  **The engine reaches the page.** `doGet` serves `?page=planner`, writes the source of `planRules_` into the page, and the page runs `scheduleChecks` on a few made-up sections and shows the results. Google removes `//` comments from a page's scripts when it serves them and does not skip template literals (handoff, "The student page"), so the comment-stripping test in `tests/run.js` is extended to `PlannerPage.html` and to the engine source as the page receives it. The page also receives the engine a second way, as JSON text with every "/" escaped, which comment stripping cannot cut. The page compares the length of the engine as served with the length as written, and names the way to keep: the engine written into the page if both ways give the server's results and Google served it unchanged; the text copy if Google changed the written one, even harmlessly, because a later edit to the engine could then break it; whichever way works if only one does; and, if neither does, the rules run on the server instead.
 2.  **The signed-in email reaches the script.** The `/dev` address cannot test this. Google opens it only for people who can edit the script, and does not say whether it runs as the owner, as the published page does ([web apps guide](https://developers.google.com/apps-script/guides/web)). The test therefore runs on a second web-app deployment of the same project, at its own address, running as Ben with UW access like the published one (question 9). Ben adds a colleague who cannot edit the script to the `[Planner editors]` list for one sheet, shares the address only with them, and archives the deployment after the test; the published deployment stays at version 43. The page shows the email the script sees (`Session.getActiveUser().getEmail()`) and the sheets the list lets that email change, so the test covers the list as well as the email. Google's [Session reference](https://developers.google.com/apps-script/reference/base/session) says the email is "generally" available when the owner and the visitor are in the same Workspace domain, which UW is. `requireDirectRun_` in `Settings.gs` cannot settle it: it refuses a blank email and a different one alike. `getPlannerData` returns no plan in this check.
 
 **Who can open it.** Any UW account, through the deployment's UW-only access. `getPlannerData`, the one server function step 4 adds to `Planner.gs`, returns the plan to every visitor with the sheets that visitor may change, and the page shows the other sheets read-only. Every function that changes a sheet refuses anyone the `[Planner editors]` list does not allow on it. That brings the editor check forward from step 5.
@@ -254,7 +254,7 @@ Ben answered the questions at the end of this section on 13 December 2026, and t
 -   Every fix offered clears its result and adds no must-fix result.
 -   `placements` and `suggestFixes` give the same results from the engine source in an empty context, and meet the time target.
 -   `PlanModel.gs` builds, from fixture rows, the same sections the Conflict Report and Data Check build from the same rows.
--   The comment-stripping test covers `Planner.html`.
+-   The comment-stripping test covers `PlannerPage.html`.
 
 Done when the tests pass, the deployed-page check passes, Ben has done the three tasks, and his findings are in this file.
 

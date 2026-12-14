@@ -16,7 +16,15 @@ for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8'
   assert(!fnNames[m[1]], `function ${m[1]} is defined in both ${fnNames[m[1]]} and ${f}`);
   fnNames[m[1]] = f;
 }
-console.log('loaded', files.length, 'files,', Object.keys(fnNames).length, 'functions, no duplicates');
+// Apps Script names a file without its extension, so a script and a page may not share a name (Planner.gs and
+// Planner.html made clasp push refuse with "A file with this name already exists", 13 December 2026).
+const projectNames = {};
+for (const f of fs.readdirSync(DIR).filter(f => /\.(gs|html)$/.test(f))) {
+  const base = f.replace(/\.(gs|html)$/, '').toLowerCase();
+  assert(!projectNames[base], `${projectNames[base]} and ${f} would have the same name in Apps Script`);
+  projectNames[base] = f;
+}
+console.log('loaded', files.length, 'files,', Object.keys(fnNames).length, 'functions, no duplicates; no script and page share a name');
 
 const t = (h, m) => ({ getHours: () => h, getMinutes: () => m });
 const row = (n, o) => { const v = Array(20).fill(''); Object.keys(o).forEach(k => { v['ABCDEFGHIJKLMNOPQRST'.indexOf(k)] = o[k]; }); return { values: v, rowNum: n }; };
@@ -1162,7 +1170,7 @@ console.log('Rule engine: Conflict Report and Data Check rows match the pre-engi
 
 // Google removes // comments from a page's scripts when it serves them. It skips quoted strings but not template literals,
 // so a // inside a template literal cuts the line and the script no longer runs (the student page stopped at "Syncing").
-for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'Planner.html']) {
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'PlannerPage.html']) {
   const src = pageScript(f).replace(/^\s*\/\/.*$/gm, '');
   const ticks = (src.match(/`/g) || []).length;
   assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
@@ -1418,7 +1426,7 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
 }
 console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Schedule Viz; hand cases: all checks pass');
 
-// ---------- Course planner, step 4, first part: the page check (Planner.gs, Planner.html) ----------
+// ---------- Course planner, step 4, first part: the page check (Planner.gs, PlannerPage.html) ----------
 {
   // A plausible model of Google's comment stripping: cut // to the end of the line, except inside '...' or "..."
   // strings; template literals are not skipped (handoff, "The student page"). Block comments are left alone.
@@ -1468,7 +1476,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   ctx.HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' }, createTemplateFromFile: name => (made = { name, evaluate() { return out; } }) };
   vm.runInContext('settingsCache_ = { department: "Anthropology", prefixes: [] }', ctx);
   assert.strictEqual(S('doGet')({ parameter: { page: 'planner' } }), out, 'doGet returns the planner page');
-  assert.strictEqual(made.name, 'Planner', 'from Planner.html');
+  assert.strictEqual(made.name, 'PlannerPage', 'from PlannerPage.html');
   assert.strictEqual(out.title, 'Anthropology Course Planner', 'titled with the department');
   assert.strictEqual(made.engineSource, inline);
   assert.strictEqual(made.engineJson, json);
@@ -1477,7 +1485,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
 
   // The page as Apps Script would serve it: scriptlets filled in, then run with a small fake document. Both ways of
   // sending the engine must give the server's results, before and after the stripping model.
-  const html = fs.readFileSync(path.join(DIR, 'Planner.html'), 'utf8')
+  const html = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8')
     .replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => { assert(typeof made[k] === 'string', 'the template sets ' + k); return made[k]; });
   // Scripts run in page order; each script's text is what the page sees as served (stripped, when strip is true).
   // serve(id, text) may replace a script's text, to stand in for a change Google might make.
