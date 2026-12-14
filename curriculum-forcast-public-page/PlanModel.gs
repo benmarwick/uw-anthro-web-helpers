@@ -9,8 +9,8 @@
  *   id ("ARCHY|2027-28!5": sheet, tab and row; rows move when rows are added, see Rules.gs), sheet, tab, row, quarter,
  *   year, y0, prefix, number (text), section, fullName, label, title, instructor, credits, tas, readers, enrollment
  *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
- *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (every filled
- *   cell of the row with its heading, planSheetRow_).
+ *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (the row's filled
+ *   cells with their headings, but not the sort key, the course, the days or the times: planSheetRow_).
  * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
  * those two differ, the planner does this:
  *   - quarter in capitals and prefix with single spaces, as the Conflict Report has them (Data Check only trims, and
@@ -30,13 +30,19 @@
    (Ben, 13 December 2026). When no planning sheet has this label, the first sheet the visitor may change, else the first. */
 const PLANNER_DEFAULT_SHEET_ = 'ARCHY';
 
-/* Every filled cell of a row as the sheet shows it, with its column's heading (or "Column X" under a blank heading):
-   [[heading, text]] in column order, for the card details the planner shows on hover (Ben, 13 December 2026). */
+/* The columns the card details leave out, because the details or the grid show them already: the sort key (A), the
+   course (quarter to section, and the title), and the days and times (Ben, 14 December 2026: "we don't need to see
+   days/times there"). */
+const PLAN_ROW_LEFT_OUT_ = ['sort', 'quarter', 'year', 'prefix', 'course', 'section', 'title', 'mon', 'tue', 'wed', 'thu', 'fri', 'start', 'end'];
+
+/* Every other filled cell of a row as the sheet shows it, with its column's heading (or "Column X" under a blank
+   heading): [[heading, text]] in column order, for the card details the planner shows on hover (Ben, 13 December 2026). */
 function planSheetRow_(headings, shown) {
-  const out = [];
+  const out = [], skip = {};
+  PLAN_ROW_LEFT_OUT_.forEach(function(name) { skip[PLAN_COLS_[name]] = true; });
   (shown || []).forEach(function(x, k) {
     const text = String(x == null ? '' : x).trim();
-    if (!text) return;
+    if (!text || skip[k]) return;
     const head = String(headings[k] == null ? '' : headings[k]).replace(/\s+/g, ' ').trim();
     out.push([head || 'Column ' + colLetter_(k + 1), text]);
   });

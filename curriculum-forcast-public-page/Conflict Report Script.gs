@@ -91,7 +91,8 @@ function runScheduleChecks() {
   // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3).
   // The engine also checks O3 to O5, which only the course planner will show (Ben, 13 December 2026); see CONFLICT_REPORT_TYPES_.
   // ==========================================
-  rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options") }).forEach(function(r) {
+  // Ref_GenEd's catalog titles pair undergraduate and graduate courses taught together, such as ARCHY 450 and 550.
+  rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options"), genEdRows: refTabRows_(ss, "Ref_GenEd") }).forEach(function(r) {
     if (CONFLICT_REPORT_TYPES_[r.rule]) report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
   });
 

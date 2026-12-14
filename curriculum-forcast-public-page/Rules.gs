@@ -39,7 +39,7 @@ function planRules_() {
 
   /* Results of the text readers below, by their input: the planner calls them for every slot it tries. Callers only
      read the results, never change them. */
-  const memo = { key: {}, joint: {}, names: {}, noWither: {} };
+  const memo = { key: {}, joint: {}, names: {}, noWither: {}, pairRows: null, pairs: null };
 
   /* Canonical course key with prefix spaces removed so "BIO A 482" and "BIOA 482" match. */
   function courseKey(s) {
@@ -107,11 +107,41 @@ function planRules_() {
     return keys;
   }
 
+  /* Ben, 14 December 2026: ARCHY 450 and ARCHY 550 have the same title in the UW catalog, the source for course
+     numbers and titles, so they are one course, for undergraduates and for graduates, and can be taught at the same
+     time. Two courses of one prefix whose catalog titles match (any case and spacing), one numbered below 500 and one
+     at 500 or above, therefore meet together as two sections of one course do: the overlap rules and P3 treat them as
+     one meeting, neither moves with the other, and L1 and L2 do not apply. rows: the Ref_GenEd rows [Course ID,
+     Gen Ed, W, Description, Title]. Returns course key -> { course key: true }, {} when no row has a title. The last
+     index is kept, since the planner asks for it at every slot it tries. */
+  function catalogPairs(rows) {
+    if (memo.pairRows === rows && memo.pairs) return memo.pairs;
+    const byTitle = {};
+    (rows || []).forEach(function(r) {
+      const title = String(r && r[4] != null ? r[4] : '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const m = courseKey(r && r[0]).match(/^(\S+) (\d{3})$/);
+      if (!title || !m) return;
+      const t = m[1] + '|' + title;
+      (byTitle[t] = byTitle[t] || []).push({ key: m[0], grad: Number(m[2]) >= 500 });
+    });
+    const pairs = {};
+    Object.keys(byTitle).forEach(function(t) {
+      byTitle[t].forEach(function(a) {
+        byTitle[t].forEach(function(b) { if (a.grad !== b.grad) (pairs[a.key] = pairs[a.key] || {})[b.key] = true; });
+      });
+    });
+    memo.pairRows = rows;
+    memo.pairs = pairs;
+    return pairs;
+  }
+
   /* True when two sections are meant to meet at the same time: two sections of the same course (ANTH 203 A and
-     ANTH 203 B), or a joint/withered pair where either names the other in its Joint/Withered cell. */
-  function meetTogether(c1, c2) {
+     ANTH 203 B), two courses that catalogPairs pairs (pairs: its index, or nothing), or a joint/withered pair where
+     either names the other in its Joint/Withered cell. */
+  function meetTogether(c1, c2, pairs) {
     const key1 = courseKey(c1.fullName), key2 = courseKey(c2.fullName);
     if (key1 === key2) return true;
+    if (pairs && pairs[key1] && pairs[key1][key2] === true) return true;
     if (c1.joint && jointCourseKeys(c1.joint)[key2]) return true;
     if (c2.joint && jointCourseKeys(c2.joint)[key1]) return true;
     return false;
@@ -208,16 +238,16 @@ function planRules_() {
    * so on, each weekday separately), with at least 50 hours assumed and the limit rounded up. The 10-minute passing
    * time counts toward the meeting before it. Sections that meet together count once. Only X days count.
    * Returns [{ slot, courses, hours, totalHours, cap, detail }] for each hour over the limit. The caller leaves out
-   * sections in non-general-assignment rooms, which the policy exempts.
+   * sections in non-general-assignment rooms, which the policy exempts. pairs: catalogPairs(...), or nothing.
    */
-  function hourDistribution(courses) {
+  function hourDistribution(courses, pairs) {
     const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
     const groups = [];
     courses.forEach(function(c) {
       if (c.start === null || c.end === null || c.end <= c.start) return;
       const g = groups.filter(function(g) {
         return g.start === c.start && g.end === c.end && g.days.join() === c.days.join() &&
-          g.members.some(function(m) { return meetTogether(m, c); });
+          g.members.some(function(m) { return meetTogether(m, c, pairs); });
       })[0];
       if (g) g.members.push(c);
       else groups.push({ start: c.start, end: c.end, days: c.days.map(function(d) { return String(d == null ? '' : d).trim().toUpperCase(); }), members: [c] });
@@ -316,14 +346,14 @@ function planRules_() {
   }
 
   /**
-   * O1 to O5 for two sections of one term, in that order. [] when they meet together (sections of one course, joint or
-   * withered partners), when a "No wither/Joint b/w" cell names them, or when they do not overlap. options:
-   * optionIndex(...) or null, which leaves out O2.
+   * O1 to O5 for two sections of one term, in that order. [] when they meet together (sections of one course or of a
+   * catalog pair, joint or withered partners), when a "No wither/Joint b/w" cell names them, or when they do not
+   * overlap. options: optionIndex(...) or null, which leaves out O2. pairs: catalogPairs(...), or nothing.
    */
-  function pairChecks(c1, c2, term, options) {
+  function pairChecks(c1, c2, term, options, pairs) {
     const out = [];
     if (!(timesOverlap(c1.start, c1.end, c2.start, c2.end) && daysOverlap(c1.days, c2.days))) return out;
-    if (meetTogether(c1, c2) || sameTimeAllowed(c1, c2)) return out;
+    if (meetTogether(c1, c2, pairs) || sameTimeAllowed(c1, c2)) return out;
     const l1 = levelOf(c1.number), l2 = levelOf(c2.number);
     const pair = c1.fullName + ' & ' + c2.fullName;
     const both = c1.fullName + ' and ' + c2.fullName;
@@ -375,13 +405,14 @@ function planRules_() {
   /**
    * The Conflict Report's checks, and the planner's checks on one term at a time, in this order: for each section P1
    * then P2; then for each term, every pair that meets at the same time, O1 to O5; then P3 for each term.
-   * settings: { options: Ref_Options rows }. Sections that meet together (sections of one course, joint or withered
-   * partners) are never compared with each other. Rooms are sections' `rooms` (["DEN 403"]); instructors their
+   * settings: { options: Ref_Options rows, genEdRows: Ref_GenEd rows }. Sections that meet together (sections of one
+   * course or of a catalog pair, joint or withered partners) are never compared with each other. Rooms are sections' `rooms` (["DEN 403"]); instructors their
    * `instructor` cell.
    */
   function scheduleChecks(sections, settings) {
     const out = [];
     const options = optionIndex(settings && settings.options);
+    const pairs = catalogPairs(settings && settings.genEdRows);
     sections.forEach(function(c) {
       const p1 = blockSchedule(c), p2 = dayPattern(c);
       if (p1) out.push(p1);
@@ -397,12 +428,12 @@ function planRules_() {
       const q = t.sections;
       for (let i = 0; i < q.length; i++) {
         for (let j = i + 1; j < q.length; j++) {
-          pairChecks(q[i], q[j], t.term, options).forEach(function(r) { out.push(r); });
+          pairChecks(q[i], q[j], t.term, options, pairs).forEach(function(r) { out.push(r); });
         }
       }
     });
     terms.forEach(function(t) {
-      hourDistribution(t.sections.filter(function(c) { return !c.exempt; })).forEach(function(p) {
+      hourDistribution(t.sections.filter(function(c) { return !c.exempt; }), pairs).forEach(function(p) {
         out.push({ key: 'P3|' + t.term + '|' + p.slot, rule: 'P3', level: 'think', quarter: t.term, subject: p.courses,
           message: 'The ' + p.slot + ' hour has ' + Math.round(p.hours * 10) / 10 + ' of ' + Math.round(p.totalHours * 10) / 10 + ' weekly class hours; the limit is ' + p.cap + '.',
           detail: p.detail, value: '', sections: p.ids, fixes: [] });
@@ -1002,6 +1033,7 @@ function planRules_() {
    */
   function groupResults(m, moved, settings, options) {
     const out = [];
+    const pairs = catalogPairs(settings && settings.genEdRows);
     const group = m.group.map(function(g) { return moved[g.id] || g; });
     group.forEach(function(g, gi) {
       const term = g.quarter + ' ' + g.year;
@@ -1012,9 +1044,9 @@ function planRules_() {
       m.others.forEach(function(o, i) {
         // The overlap pairChecks starts with, from the day masks worked out once: most pairs stop here.
         if (!(mask & m.masks[i]) || !timesOverlap(g.start, g.end, o.start, o.end)) return;
-        pairChecks(g, o, term, options).forEach(function(r) { out.push(r); });
+        pairChecks(g, o, term, options, pairs).forEach(function(r) { out.push(r); });
       });
-      group.slice(gi + 1).forEach(function(o) { pairChecks(g, o, term, options).forEach(function(r) { out.push(r); }); });
+      group.slice(gi + 1).forEach(function(o) { pairChecks(g, o, term, options, pairs).forEach(function(r) { out.push(r); }); });
     });
     termLinks(m.near.map(function(o) { return moved[o.id] || o; }), settings).forEach(function(r) { if (r.rule === 'L2') out.push(r); });
     return out;
