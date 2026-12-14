@@ -1,0 +1,151 @@
+/**
+ * The plan the course planner reads (course-planner/PLAN.md, "The Plan the Engine Reads" and step 4): every section on
+ * every planning sheet for the plan year, and for the years before and after where those tabs exist, with Ref_Options
+ * and Ref_GenEd for the rules. Nothing here changes a sheet.
+ *
+ * A section is built field by field, because google.script.run fails on a Date anywhere in its reply
+ * (https://developers.google.com/apps-script/guides/html/communication). Its fields:
+ *   id ("ARCHY|2027-28!5": sheet, tab and row; rows move when rows are added, see Rules.gs), sheet, tab, row, quarter,
+ *   year, y0, prefix, number (text), section, fullName, label, title, instructor, credits, tas, readers, enrollment
+ *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
+ *   joint, room, rooms, roomRequested, exempt.
+ * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
+ * those two differ, the planner does this:
+ *   - quarter in capitals and prefix with single spaces, as the Conflict Report has them (Data Check only trims, and
+ *     lists the rows where that matters);
+ *   - number as text, as Data Check has it, and fullName as the prefix and that text: ARCHY 2xx and ARCHY 569/5xx,
+ *     where the Conflict Report has ARCHY 2 and ARCHY 569. The rules find the same rows to be one course either way;
+ *   - year from the tab and the quarter (AU 2027, WI and SP 2028 on the 2027-28 tab), so every row of a tab is in that
+ *     tab's year; the Year cell counts only for another quarter. Data Check lists a Year cell that does not match;
+ *   - times read as the Conflict Report reads them (a time cell, or a time typed as a fraction of a day);
+ *   - every course row, with or without a time or a number: the Conflict Report skips rows without a number or a start,
+ *     and the planner shows them in the tray. A row with no prefix, number or title is not a course row (Data Check);
+ *   - the room from the row's own room columns, found as planningRooms_ finds them. (The Conflict Report matches rooms
+ *     by quarter, year, prefix, number and section, so two rows with the same five get the last one's room.)
+ */
+
+/* Sections from one planning tab: values (getValues) and shown (getDisplayValues) of the same cells, headings first. */
+function planTabSections_(label, tab, values, shown, exemptRooms) {
+  const C = PLAN_COLS_;
+  const y0 = Number(String(tab).slice(0, 4));
+  const cols = roomColumns_(shown[0] || []);
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    const v = values[i], d = shown[i] || [];
+    // A cell's text; a date (Sheets turns some typing into dates) gives the text the sheet shows.
+    const text = function(k) {
+      const x = v[k];
+      if (x && typeof x.getTime === 'function') return String(d[k] == null ? '' : d[k]);
+      return x == null ? '' : String(x);
+    };
+    const minutes = function(k) { const m = getMinutesFromMidnight_(v[k]); return typeof m === 'number' && isFinite(m) ? m : null; };
+    if (!text(C.prefix).trim() && !text(C.course).trim() && !text(C.title).trim()) continue;
+    const quarter = text(C.quarter).trim().toUpperCase();
+    const prefix = text(C.prefix).replace(/\s+/g, ' ').trim();
+    const number = text(C.course).replace(/\.0$/, '').trim();
+    const year = quarter === 'AU' ? String(y0) : quarter === 'WI' || quarter === 'SP' ? String(y0 + 1) : text(C.year).trim().replace(/\.0$/, '');
+    const seats = seatCount_(v[C.enroll]);
+    const found = rowRoom_(d, cols) || { room: '', requested: false };
+    out.push({
+      id: label + '|' + tab + '!' + (i + 1), sheet: label, tab: tab, row: i + 1,
+      quarter: quarter, year: year, y0: y0, prefix: prefix, number: number, section: text(C.section).trim(),
+      fullName: prefix + ' ' + number, label: courseLabel_(v.map(function(x, k) { return text(k); })),
+      title: text(C.title).trim(), instructor: text(C.instructor),
+      credits: String(d[C.credits] == null ? '' : d[C.credits]), tas: String(d[C.tas] == null ? '' : d[C.tas]),
+      readers: String(d[C.readers] == null ? '' : d[C.readers]), enrollment: String(d[C.enroll] == null ? '' : d[C.enroll]),
+      seats: typeof seats === 'number' && isFinite(seats) ? seats : null,
+      days: [C.mon, C.tue, C.wed, C.thu, C.fri].map(text),
+      start: minutes(C.start), end: minutes(C.end),
+      joint: v[C.joint] ? text(C.joint) : '',
+      room: found.room, rooms: parseRooms_(found.room).map(function(r) { return r.building + ' ' + r.room; }),
+      roomRequested: found.requested, exempt: isExemptRoom_(found.room, exemptRooms)
+    });
+  }
+  return out;
+}
+
+/* The rows of a reference tab below its headings, as the sheet shows them (text only), columns A to E. */
+function planRefRows_(ss, name) {
+  const sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(5, Math.max(1, sh.getLastColumn()))).getDisplayValues();
+}
+
+/**
+ * The plan for the planner page. request: { prefix, year } from the page, both optional and checked here. The year
+ * must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet (by default the
+ * first the visitor may change, else the first). access: plannerAccess_()'s answer. src: planningSources_(ss), when the
+ * caller has it. The reply has no sheet IDs, links or error text from Google, only the notes written here.
+ */
+function buildPlan_(ss, request, access, src) {
+  src = src || planningSources_(ss);
+  request = request || {};
+  const s = settings_();
+  const labels = src.sheets.map(function(x) { return x.label; });
+  const years = src.years.slice().sort();
+  // Only text is read from the request: anything else a caller sends counts as not given.
+  const textOf = function(x) { return typeof x === 'string' ? x : ''; };
+  const asked = textOf(request.year).trim();
+  const year = years.indexOf(asked) > -1 ? asked : years.length ? years[years.length - 1] : '';
+  const wanted = canonicalPrefix_(textOf(request.prefix).slice(0, 20), s.prefixes);
+  const focus = labels.indexOf(wanted) > -1 ? wanted : (access && access.sheets && access.sheets[0]) || labels[0] || '';
+  const notes = [];
+  if (!labels.length) notes.push('No planning sheets are listed on the Settings tab.');
+  if (!year) notes.push('No academic years found in Dashboard B4, B5 or B8.');
+  const y0 = year ? Number(year.slice(0, 4)) : NaN;
+  const tabs = year ? [yearTabName_(y0, -1), year, yearTabName_(y0, 1)] : [];
+  const sections = [], planYears = {};
+  src.sheets.forEach(function(sh) {
+    let file;
+    try { file = SpreadsheetApp.openById(sh.id); } catch (e) { notes.push(sh.label + ': the planning sheet could not be opened.'); return; }
+    tabs.forEach(function(name) {
+      const tab = file.getSheetByName(name);
+      if (!tab) { if (name === year) notes.push(sh.label + ': no tab named ' + year + '.'); return; }
+      const last = tab.getLastRow();
+      if (last < 1) return;
+      const range = tab.getRange(1, 1, last, Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn()));
+      const shown = range.getDisplayValues();
+      if (!hasReadersColumn_(shown[0])) { notes.push(noReadersColumnMessage_(sh.label, name) + ' The tab was not read.'); return; }
+      planTabSections_(sh.label, name, range.getValues(), shown, s.exemptRooms || []).forEach(function(c) { sections.push(c); });
+      (planYears[sh.label] = planYears[sh.label] || []).push(Number(name.slice(0, 4)));
+    });
+  });
+  const engineSettings = {
+    prefixes: s.prefixes.map(function(p) { return p.prefix; }),
+    options: planRefRows_(ss, 'Ref_Options'),
+    genEd: (s.genEd || []).slice(),
+    genEdRows: planRefRows_(ss, 'Ref_GenEd'),
+    planYears: planYears,
+    planY0: isNaN(y0) ? null : y0,
+    movable: (access && access.sheets) || []
+  };
+  return {
+    year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
+    tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
+    sections: sections, settings: engineSettings, notes: notes,
+    summary: planSummary_(sections, focus, year, engineSettings)
+  };
+}
+
+/**
+ * Counts for the focus sheet's sections in the plan year, the first thing the step 4 trial needs: how many there are,
+ * placed (days and a start) or not, how many break P1 or P2, and how many light every placement (P1 and P2 cover none
+ * of their slots: an exempt room, or a length and days the policy does not name). A section with no length or number
+ * of meetings has no placements and is counted as unknown.
+ */
+function planSummary_(sections, focus, year, engineSettings) {
+  const R = rules_();
+  const mine = sections.filter(function(c) { return c.sheet === focus && c.tab === year; });
+  const quiet = Object.assign({}, engineSettings, { markers: false });
+  const out = { sections: mine.length, placed: 0, unplaced: 0, P1: 0, P2: 0, everySlotLit: 0, shapeUnknown: 0 };
+  mine.forEach(function(c) {
+    const meets = c.start !== null && c.days.some(function(x) { return String(x).trim().toUpperCase() === 'X'; });
+    out[meets ? 'placed' : 'unplaced']++;
+    if (R.blockSchedule(c)) out.P1++;
+    if (R.dayPattern(c)) out.P2++;
+    const ps = R.placements(c, sections, quiet);
+    if (!ps.length) out.shapeUnknown++;
+    else if (ps.every(function(p) { return p.lit; })) out.everySlotLit++;
+  });
+  return out;
+}

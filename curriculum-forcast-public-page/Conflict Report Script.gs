@@ -178,19 +178,35 @@ function planningRooms_(ss) {
       if (!tab || tab.getLastRow() < 2) return;
       const vals = tab.getRange(1, 1, Math.min(tab.getLastRow(), 200), Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn())).getDisplayValues();
       if (!hasReadersColumn_(vals[0])) { Logger.log(noReadersColumnMessage_(s.label, year) + ' Rooms not read.'); return; }
-      const head = vals[0].map(function(h) { return String(h).toLowerCase(); });
-      const assigned = head.findIndex(function(h, i) { return i >= PLAN_WIDTH_ && /room/.test(h) && !/request|attribute|final/.test(h); });
-      const req = head.findIndex(function(h) { return /room/.test(h) && /request/.test(h); });
+      const cols = roomColumns_(vals[0]);
       for (let i = 1; i < vals.length; i++) {
         const v = vals[i];
         const key = roomKey_(v[1], v[2], v[3], v[4], v[5]);
-        const given = assigned > -1 ? String(v[assigned] || "").trim() : "";
-        const asked = req > -1 ? String(v[req] || "").trim() : "";
-        if (key && (given || asked)) map[key] = { room: given || asked, requested: !given };
+        const found = rowRoom_(v, cols);
+        if (key && found) map[key] = found;
       }
     });
   });
   return map;
+}
+
+/* A planning tab's room columns, from its headings (row 1): assigned, the first column from U whose heading mentions
+   "room" but not a request, attribute or final exam; requested, the first whose heading mentions "room" and "request".
+   -1 for a column the tab does not have. The planner (PlanModel.gs) reads rooms with these too. */
+function roomColumns_(headings) {
+  const head = (headings || []).map(function(h) { return String(h).toLowerCase(); });
+  return {
+    assigned: head.findIndex(function(h, i) { return i >= PLAN_WIDTH_ && /room/.test(h) && !/request|attribute|final/.test(h); }),
+    requested: head.findIndex(function(h) { return /room/.test(h) && /request/.test(h); })
+  };
+}
+
+/* A row's room, from its shown values: the assigned room, else the requested one ({ room, requested: true }); null
+   when neither is given. */
+function rowRoom_(v, cols) {
+  const given = cols.assigned > -1 ? String(v[cols.assigned] || "").trim() : "";
+  const asked = cols.requested > -1 ? String(v[cols.requested] || "").trim() : "";
+  return given || asked ? { room: given || asked, requested: !given } : null;
 }
 
 /* A room cell as [{ building, room }]: "Denny 403" -> DEN 403, "BRK 7" -> BRK 7 (leading zeros dropped), "SWS 032/LOW 201" -> two rooms. */
@@ -224,9 +240,12 @@ function isExemptRoom_(text, list) {
   return found.every(function(r) { return rooms[r.building + " " + r.room] || buildings[r.building]; });
 }
 
-/* Seats in an Enrollment cell: 40 -> 40, "30/15" -> 45, anything else -> null. */
+/* Seats in an Enrollment cell: 40 -> 40, "30/15" -> 45, anything else -> null. A date (Sheets turns a split such as
+   3/15 into one) is null: its text ("Sun Mar 15 2026 00:00:00 GMT-0700") would add up to 2741 seats. Data Check lists
+   such cells. */
 function seatCount_(v) {
   if (typeof v === "number") return v;
+  if (v && typeof v.getTime === "function") return null;
   const nums = String(v == null ? "" : v).match(/\d+/g);
   return nums ? nums.reduce(function(a, n) { return a + Number(n); }, 0) : null;
 }

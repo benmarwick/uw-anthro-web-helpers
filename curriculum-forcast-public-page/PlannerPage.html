@@ -32,6 +32,7 @@
     ol.results li.must { border-left-color: var(--must); }
     ol.results li.think { border-left-color: var(--think); background: var(--think-bg); }
     .muted { color: var(--muted); }
+    ul.notes { margin: 8px 0 0; padding-left: 22px; color: var(--think); }
   </style>
 </head>
 <body>
@@ -56,6 +57,14 @@
       <p id="whoEmail" class="verdict" role="status">Asking the server&hellip;</p>
       <p id="whoSheets"></p>
       <p id="whoTime" class="muted"></p>
+    </section>
+    <section class="card" aria-labelledby="planHead">
+      <h2 id="planHead">The plan</h2>
+      <p id="planWhat" class="verdict" role="status">Asking the server&hellip;</p>
+      <p id="planCounts"></p>
+      <p id="planRules"></p>
+      <p id="planOther" class="muted"></p>
+      <ul id="planNotes" class="notes"></ul>
     </section>
   </main>
 
@@ -127,6 +136,7 @@
       else if (jsonOk) keep = ['Keep the engine sent as text: the written one did not work.', true];
       else keep = ['Neither way worked: the rules must run on the server instead (see PLAN.md, step 4).', false];
       say('engKeep', keep[0], keep[1]);
+      var kept = inlineOk && (unchanged || !jsonOk) ? plInlineEngine() : jsonOk ? engine : null;
 
       var list = byId('engResults');
       (shown || []).forEach(function(r) {
@@ -143,15 +153,80 @@
         byId('whoSheets').textContent = a.editor
           ? 'You can view the planner and change courses on the planning sheets for ' + a.sheets.join(', ') + '.'
           : 'You can view the planner but not change it. To change courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
-        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check.';
+        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check who you are and read the plan.';
+        showPlan(d);
       }
-      if (window.google && google.script && google.script.run) {
+
+      function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+      function showPlan(d) {
+        var p = d && d.plan;
+        if (!p) { say('planWhat', (d && d.error) || 'No plan came back.', false); return; }
+        var s = p.summary;
+        say('planWhat', p.year + ' ' + p.focus + ': ' + count(s.sections, 'section', 'sections') + ', ' + s.placed + ' with days and times and ' +
+          s.unplaced + ' without.', s.sections > 0);
+        byId('planCounts').textContent = 'Start times outside the block schedule (P1): ' + s.P1 + '. Day patterns the policy does not allow (P2): ' +
+          s.P2 + '. Cards that light every slot: ' + s.everySlotLit + '. Cards with no length or days yet: ' + s.shapeUnknown + '.';
+        byId('planOther').textContent = 'Read from the tabs ' + p.tabs.join(', ') + ' of ' + p.sheets.join(', ') +
+          '. Another sheet or year: add &prefix=' + (p.sheets.filter(function(x) { return x !== p.focus; })[0] || p.focus) +
+          ' or &year=' + (p.years.filter(function(y) { return y !== p.year; })[0] || p.year) + ' to the address.';
+        p.notes.forEach(function(n) {
+          var li = document.createElement('li');
+          li.textContent = n;
+          byId('planNotes').appendChild(li);
+        });
+        if (!kept) { byId('planRules').textContent = 'The rules could not run in this page, so they did not check the plan.'; return; }
+        try {
+          var mine = {}, placed = [];
+          p.sections.forEach(function(c) {
+            if (c.sheet !== p.focus || c.tab !== p.year) return;
+            mine[c.id] = true;
+            if (c.start !== null) placed.push(c);
+          });
+          var now = window.performance && performance.now ? function() { return performance.now(); } : function() { return Date.now(); };
+          var t0 = now();
+          var found = kept.scheduleChecks(p.sections, p.settings).concat(kept.linkedCourses(p.sections, p.settings.prefixes))
+            .filter(function(r) { return r.sections.some(function(id) { return mine[id]; }); });
+          var t1 = now();
+          var must = found.filter(function(r) { return r.level === 'must'; });
+          var text = 'The rules in this page found ' + count(must.length, 'must-fix result', 'must-fix results') + ' and ' +
+            count(found.length - must.length, 'think-about-it result', 'think-about-it results') + ' for ' + p.focus + ' in ' + p.year +
+            ', in ' + Math.round(t1 - t0) + ' ms.';
+          // The time a move takes, as for someone who may change every sheet: the slots for every placed card, and the
+          // fixes for every must-fix result about one or two cards.
+          var all = Object.assign({}, p.settings, { movable: null });
+          var timed = function(list, f) {
+            var ms = list.map(function(x) { var a = now(); f(x); return now() - a; }).sort(function(a, b) { return a - b; });
+            return ms.length ? 'median ' + Math.round(ms[Math.floor((ms.length - 1) / 2)]) + ' ms, slowest ' + Math.round(ms[ms.length - 1]) + ' ms' : '';
+          };
+          var slots = timed(placed, function(c) { kept.placements(c, p.sections, all); });
+          var fixable = must.filter(function(r) { return r.sections.length <= 2; });
+          var fixes = timed(fixable, function(r) { kept.suggestFixes(r, p.sections, all); });
+          if (slots) text += ' The slots for one card took ' + slots + ' (' + count(placed.length, 'card', 'cards') + ').';
+          if (fixes) text += ' The fixes for one result took ' + fixes + ' (' + count(fixable.length, 'result', 'results') + ').';
+          byId('planRules').textContent = text;
+        } catch (e) { byId('planRules').textContent = 'The rules failed on the plan: ' + ((e && e.message) || e); }
+      }
+
+      function ask(request) {
         google.script.run
           .withSuccessHandler(showAccess)
-          .withFailureHandler(function(err) { say('whoEmail', 'The server refused or failed: ' + ((err && err.message) || err), false); })
-          .getPlannerData();
+          .withFailureHandler(function(err) {
+            say('whoEmail', 'The server refused or failed: ' + ((err && err.message) || err), false);
+            say('planWhat', 'No plan: the server refused or failed.', false);
+          })
+          .getPlannerData(request);
+      }
+      if (window.google && google.script && google.script.run) {
+        // The sheet and year to show come from the address (&prefix=ARCHY&year=2027-28); the server checks both.
+        if (google.script.url) {
+          google.script.url.getLocation(function(loc) {
+            var q = (loc && loc.parameter) || {};
+            ask({ prefix: q.prefix || '', year: q.year || '' });
+          });
+        } else ask({});
       } else {
         say('whoEmail', 'This page is not running inside Apps Script, so it cannot ask the server.', false);
+        say('planWhat', 'This page is not running inside Apps Script, so it has no plan.', false);
       }
     })();
   </script>
