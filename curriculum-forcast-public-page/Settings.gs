@@ -213,18 +213,24 @@ function safeForecastUrl_(url) {
   return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
 }
 
-/* For the web pages: the values they show. No sheet IDs. */
-function getPageSettings() {
-  const s = settings_();
-  const catalogLinks = {}, optionLinks = {};
-  s.prefixes.forEach(function(p) {
-    const safeCat = safeForecastUrl_(p.catalogUrl);
-    if (safeCat) catalogLinks[p.prefix] = safeCat;
-  });
+/* Each major option's page from the Settings tab, by code, for the public page and the planner: only https:// addresses. */
+function optionLinks_(s) {
+  const optionLinks = {};
   s.options.forEach(function(o) {
     const safeOpt = safeForecastUrl_(o.url);
     if (safeOpt) optionLinks[o.code] = safeOpt;
   });
+  return optionLinks;
+}
+
+/* For the web pages: the values they show. No sheet IDs. */
+function getPageSettings() {
+  const s = settings_();
+  const catalogLinks = {};
+  s.prefixes.forEach(function(p) {
+    const safeCat = safeForecastUrl_(p.catalogUrl);
+    if (safeCat) catalogLinks[p.prefix] = safeCat;
+  });
   return { department: s.department, subtitle: s.subtitle, prefixes: s.prefixes.map(function(p) { return p.prefix; }),
-           catalogLinks: catalogLinks, optionLinks: optionLinks, genEd: s.genEd };
+           catalogLinks: catalogLinks, optionLinks: optionLinks_(s), genEd: s.genEd };
 }

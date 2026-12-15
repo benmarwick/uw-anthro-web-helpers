@@ -21,6 +21,7 @@
  *   { key, rule, level: 'must' | 'think', quarter, subject, message, detail, value, sections: [ids], fixes: [] }
  * key names the result across runs (for dismissals); subject names the courses; message is one plain sentence;
  * detail and value are the text the Conflict Report and Data Check have always shown. Fixes come with the planner.
+ * A C1 result also names its major option (option), so the planner can link the option's page.
  */
 function planRules_() {
   // ---------- Times and names ----------
@@ -524,15 +525,15 @@ function planRules_() {
     }
     coreOrder.forEach(function(option) {
       if (!core[option].length) {
-        out.push(coverage('C1', 'C1|' + option + '|no core', 'The ' + option + ' option has no Core courses in the Ref_Options tab, so its requirements were not checked.',
-          'Not checked: no Core courses listed', option, ''));
+        out.push(Object.assign(coverage('C1', 'C1|' + option + '|no core', 'The ' + option + ' option has no Core courses in the Ref_Options tab, so its requirements were not checked.',
+          'Not checked: no Core courses listed', option, ''), { option: option }));
         return;
       }
       order.forEach(function(y0) {
         core[option].forEach(function(k) {
           if (!years[y0].all[k]) {
-            out.push(coverage('C1', 'C1|' + yearName(y0) + '|' + option + '|' + k, k + ', a Core course of the ' + option + ' option, is not planned in ' + yearName(y0) + '.',
-              'Core course of the ' + option + ' option not planned this year', k, yearName(y0)));
+            out.push(Object.assign(coverage('C1', 'C1|' + yearName(y0) + '|' + option + '|' + k, k + ', a Core course of the ' + option + ' option, is not planned in ' + yearName(y0) + '.',
+              'Core course of the ' + option + ' option not planned this year', k, yearName(y0)), { option: option }));
           }
         });
       });
