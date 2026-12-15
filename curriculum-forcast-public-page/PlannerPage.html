@@ -16,7 +16,7 @@
     body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 16px; line-height: 1.4; color: var(--text); background: var(--bg); }
     button { font: inherit; font-size: 16px; min-height: 40px; cursor: pointer; }
-    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     button:disabled { cursor: default; opacity: .5; }
     .uw-page-hdr { background: var(--primary); color: #fff; padding: 8px 20px; border-bottom: 3px solid var(--accent); }
     .uw-page-hdr-inner { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; }
@@ -123,6 +123,7 @@
     .rule { font-size: 14px; font-weight: 700; }
     li.must .rule { color: var(--must); }
     li.think .rule { color: var(--think); }
+    .rule a { color: inherit; text-decoration: underline; }
     .fix { display: block; margin: 6px 0 0; text-align: left; background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; padding: 6px 10px; }
     .ok-text { color: var(--ok); font-weight: 600; }
   </style>
@@ -932,6 +933,19 @@
           (late ? ' Later starts are in the Move to list.' : '');
       }
 
+      // A rule by its name, linked in a new tab to the page that explains it, so the plan and its Undo stay open (Ben,
+      // 14 December 2026). The name alone when the engine gives no https address; the code when it has no name.
+      function ruleName(code) {
+        var info = E.ruleInfo(code);
+        if (!info) return make('span', null, code);
+        if (!/^https:\/\/[^\s"'<>]+$/.test(info.url)) return make('span', null, info.name);
+        var a = make('a', null, info.name);
+        a.href = info.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+      }
+
       function drawPanel(here, held, places) {
         var body = byId('panelBody');
         body.textContent = '';
@@ -942,7 +956,9 @@
         var ol = make('ol', 'results');
         here.res.forEach(function(r) {
           var li = make('li', r.level);
-          li.appendChild(make('span', 'rule', (r.level === 'must' ? 'Must fix' : 'Think about it') + ' · ' + r.rule));
+          var head = make('span', 'rule', (r.level === 'must' ? 'Must fix' : 'Think about it') + ' · ');
+          head.appendChild(ruleName(r.rule));
+          li.appendChild(head);
           li.appendChild(make('p', null, r.message));
           if (r.level === 'must') {
             fixesFor(r).forEach(function(f) {

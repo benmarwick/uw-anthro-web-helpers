@@ -671,8 +671,8 @@ console.log('Schedule dashboard: 8 checks pass');
   ctx.Logger = { log() {} };
   vm.runInContext('settingsCache_ = null', ctx);
   S('runScheduleChecks')();
-  assert(conflictOut.some(r => r[0] === '200-Level Conflict' && r[1] === 'AU 2026' && /ANTH 203 & ARCHY 205/.test(r[2])), 'trimmed AU / ANTH / X still detect 200-level conflict');
-  const blockRow = conflictOut.find(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 203');
+  assert(conflictOut.some(r => r[0] === '200-level courses at the same time' && r[1] === 'AU 2026' && /ANTH 203 & ARCHY 205/.test(r[2])), 'trimmed AU / ANTH / X still detect 200-level conflict');
+  const blockRow = conflictOut.find(r => r[0] === 'Block schedule: start times' && r[2] === 'ANTH 203');
   assert(blockRow && /starts at 8:05\./.test(blockRow[3]) && /Expected: 8:30, 10:00, 11:30, 13:00$/.test(blockRow[3]), 'block report formats 8:05 and clean expectedStarts');
   assert(!conflictOut.some(r => r[2] === 'ANTH 210'), '80-minute class at 10:00 has no block violation');
 
@@ -680,8 +680,8 @@ console.log('Schedule dashboard: 8 checks pass');
   anthRows.push([1, 'AU', '2026', 'ANTH', 330, 'A', 5, 'T4', 'I4', '', 0, '', 40, 'X', '', '', 'X', '', t(13, 30), t(15, 20)]);
   vm.runInContext('settingsCache_ = null', ctx);
   S('runScheduleChecks')();
-  assert(!conflictOut.some(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 330'), '110-minute class at 1:30 is allowed');
-  assert(conflictOut.some(r => r[0] === 'Day Pattern Violation' && r[2] === 'ANTH 330' && /Meets M\/Th/.test(r[3])), 'M/Th is not an allowed two-day pattern');
+  assert(!conflictOut.some(r => r[0] === 'Block schedule: start times' && r[2] === 'ANTH 330'), '110-minute class at 1:30 is allowed');
+  assert(conflictOut.some(r => r[0] === 'Block schedule: days' && r[2] === 'ANTH 330' && /Meets M\/Th/.test(r[3])), 'M/Th is not an allowed two-day pattern');
   const dp = R().dayPatternProblem;
   assert.strictEqual(dp(['X', '', 'X', '', 'X'], 40), '', 'M/W/F');
   assert(/must be M\/W\/F/.test(dp(['X', 'X', '', 'X', ''], 40)), 'M/T/Th');
@@ -737,7 +737,7 @@ console.log('Schedule dashboard: 8 checks pass');
   S('runScheduleChecks')();
   vm.runInContext('planningRooms_ = planningRoomsSaved_;', ctx);
   assert(!conflictOut.some(r => r[2] === 'ANTH 330' && /Day Pattern|Block/.test(r[0])), 'a class in DEN 403 is exempt from day patterns and blocks');
-  assert(conflictOut.some(r => r[0] === '200-Level Conflict'), 'overlap checks still run');
+  assert(conflictOut.some(r => r[0] === '200-level courses at the same time'), 'overlap checks still run');
 }
 
 // MUSTFIX #6: Joint-listing prefixes, meetTogether_ boundaries/spaces, checkPartners_ multi-section, missing end time, Data Check Value text format.
@@ -1075,7 +1075,8 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
 // checkRepeats_ produced from them at commit 9a510df, before the engine. Moving the checks into Rules.gs must not
 // change a single row: same rows, same order, same text. tests/make-rule-engine-golden.js made the fixture.
 // The one intended change: O2 (Upper-Level Overlap) now counts only courses that are both Core or Reqd in one major
-// option, so the new O2 rows must be some of the old ones and every other row must be unchanged.
+// option, so the new O2 rows must be some of the old ones and every other row must be unchanged. The fixture keeps the
+// report's old names; since 14 December 2026 the report names each rule as the planner does (ruleInfo in Rules.gs).
 {
   const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rule-engine-golden.json'), 'utf8'));
   const g = golden.input;
@@ -1119,8 +1120,12 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   assert(askedSecs.length >= 1 && askedSecs.every(c => [c.quarter, c.year, c.prefix, c.number].join('|') === askedParts && c.room === g.rooms[askedKey]),
     'roomRequested marks the requested room only: ' + askedSecs.map(c => c.id).join(', '));
   assert(ctx.__captured.some(c => c.room && c.roomRequested === false), 'assigned rooms have roomRequested false');
-  const isO2 = r => r[0] === 'Upper-Level Overlap';
-  const oldRows = golden.expected.conflictReport, newRows = plain(out);
+  const isO2 = r => r[0] === 'Option courses at the same time';
+  const renamed = { 'Type of Issue': 'Type of Issue', 'Block Policy Violation': 'Block schedule: start times', 'Day Pattern Violation': 'Block schedule: days',
+    'Hour Distribution Over Cap': '12% hour limit', '200-Level Conflict': '200-level courses at the same time', 'Upper-Level Overlap': 'Option courses at the same time' };
+  assert(golden.expected.conflictReport.every(r => renamed.hasOwnProperty(r[0])), 'every old row type has a new name');
+  const oldRows = golden.expected.conflictReport.map(r => [renamed[r[0]]].concat(r.slice(1))), newRows = plain(out);
+  assert.deepStrictEqual([...new Set(newRows.map(r => r[0]))].sort(), Object.values(renamed).sort(), 'the report uses each new name, and only those');
   assert.deepStrictEqual(newRows.filter(r => !isO2(r)), oldRows.filter(r => !isO2(r)), 'Conflict Report: every row but O2 unchanged, in the same order');
   const oldO2 = oldRows.filter(isO2).map(r => r.slice(0, 3).join('|')), newO2 = newRows.filter(isO2);
   assert(newO2.length > 0 && newO2.length < oldO2.length / 4, 'O2 keeps only same-option pairs: ' + newO2.length + ' of ' + oldO2.length);
@@ -1320,9 +1325,54 @@ console.log('Student course list reads short rows: all checks pass');
   res = plain(E.coverageChecks(plan, { prefixes: settings.prefixes, genEd: settings.genEd, options: [], genEdRows: [] }));
   assert.deepStrictEqual(res.map(r => r.key), ['C1|not checked', 'C2|not checked'], 'C1 and C2 say when their tab is empty');
   // The Conflict Report lists P1, P2, P3, O1 and O2 only; the other rules wait for the planner.
-  assert.deepStrictEqual(Object.keys(plain(S('CONFLICT_REPORT_TYPES_'))).sort(), ['O1', 'O2', 'P1', 'P2', 'P3'], 'Conflict Report rule types');
+  assert.deepStrictEqual(plain(S('CONFLICT_REPORT_RULES_')).slice().sort(), ['O1', 'O2', 'P1', 'P2', 'P3'], 'Conflict Report rules');
 }
 console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
+
+// ---------- Rule names and links (Ben, 14 December 2026; course-planner/PLAN.md, "Links and Rule Names") ----------
+{
+  const E = R();
+  const lsp = 'https://registrar.washington.edu/classrooms/learning-spaces-policy/';
+  const book = 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/course-planner/RULEBOOK.md';
+  // The names Ben approved, and the pages: the registrar's policy (its FAQ opens #lsp6 and #lsp9), the rulebook's
+  // sections, and UW's Gen Ed page. S1 and C1 link to the course's catalog entry and the option's page later.
+  const want = {
+    P1: ['Block schedule: start times', lsp + '#lsp6'], P2: ['Block schedule: days', lsp + '#lsp6'], P3: ['12% hour limit', lsp + '#lsp9'],
+    O1: ['200-level courses at the same time', book + '#overlaps-within-a-quarter'], O2: ['Option courses at the same time', book + '#overlaps-within-a-quarter'],
+    O3: ['Large courses at the same time', book + '#overlaps-within-a-quarter'], O4: ['Room booked twice', book + '#overlaps-within-a-quarter'],
+    O5: ['Instructor booked twice', book + '#overlaps-within-a-quarter'], S1: ['Prerequisite not offered before', ''],
+    S2: ['Also planned the quarter before or after', book + '#sequence-and-rotation-across-quarters-and-years'],
+    S3: ['Also planned the academic year before or after', book + '#sequence-and-rotation-across-quarters-and-years'],
+    S4: ['Rotation overdue', book + '#sequence-and-rotation-across-quarters-and-years'],
+    S5: ['Not offered for three years', book + '#sequence-and-rotation-across-quarters-and-years'],
+    L1: ['Linked course not planned in this quarter', book + '#linked-courses'], L2: ['Linked course starts at a different time', book + '#linked-courses'],
+    C1: ['Option Core course not planned', ''], C2: ['Gen Ed coverage', 'https://advising.uw.edu/degree-overview/general-education/'] };
+  Object.keys(want).forEach(code => assert.deepStrictEqual(plain(E.ruleInfo(code)), { code, name: want[code][0], url: want[code][1] }, code + ': name and link'));
+  ['', 'p1', 'S6', 'X9', 'toString', 'hasOwnProperty', '__proto__', null, undefined].forEach(code => assert.strictEqual(E.ruleInfo(code), null, 'no rule ' + String(code)));
+  // A caller that changes a result does not change the table.
+  E.ruleInfo('P1').name = 'changed';
+  assert.strictEqual(E.ruleInfo('P1').name, 'Block schedule: start times', 'each call returns a new object');
+  // Every rule the engine returns has a name; the Data Check's detail for S2, S3, L1 and L2 is that name.
+  const names = new Set(Object.values(want).map(w => w[0]));
+  assert.strictEqual(names.size, 17, 'seventeen different names');
+  const src = S('planRules_').toString();
+  const quoted = [...new Set([...src.matchAll(/'([A-Z]\d)'/g)].map(m => m[1]))].sort();
+  assert.deepStrictEqual(quoted, Object.keys(want).sort(), 'the engine quotes these seventeen rule codes, and each has a name');
+  const linked = plain(E.linkedCourses([{ id: 1, quarter: 'AU', y0: 2026, prefix: 'ARCHY', number: '469', joint: 'jointly with ARCHY 481', start: 750, label: 'AU ARCHY 469 A' },
+    { id: 2, quarter: 'AU', y0: 2026, prefix: 'ARCHY', number: '481', joint: '', start: 690, label: 'AU ARCHY 481 A' },
+    { id: 3, quarter: 'WI', y0: 2026, prefix: 'ARCHY', number: '470', joint: 'jointly with ARCHY 482', start: 690, label: 'WI ARCHY 470 A' }], ['ARCHY']));
+  assert.deepStrictEqual(linked.map(r => [r.rule, r.detail]), [['L2', want.L2[0]], ['L1', want.L1[0]]], 'L1 and L2: the Data Check detail is the name');
+  const rep = plain(E.repeats([{ id: 1, quarter: 'AU', y0: 2026, prefix: 'ANTH', number: '101', label: 'AU ANTH 101 A' },
+    { id: 2, quarter: 'WI', y0: 2026, prefix: 'ANTH', number: '101', label: 'WI ANTH 101 A' }]));
+  assert.deepStrictEqual([...new Set(rep.map(r => r.rule + ' ' + r.detail))].sort(), ['S2 ' + want.S2[0]], 'S2: the Data Check detail is the name');
+  const rep3 = plain(E.repeats([{ id: 1, quarter: 'AU', y0: 2026, prefix: 'ANTH', number: '101', label: 'AU ANTH 101 A' },
+    { id: 2, quarter: 'AU', y0: 2027, prefix: 'ANTH', number: '101', label: 'AU ANTH 101 A' }]));
+  assert.deepStrictEqual([...new Set(rep3.map(r => r.rule + ' ' + r.detail))].sort(), ['S3 ' + want.S3[0]], 'S3: the Data Check detail is the name');
+  // The same table in an empty context, as the planner page runs the engine.
+  const fresh = vm.runInContext('(' + src + ')()', vm.createContext({}));
+  Object.keys(want).forEach(code => assert.deepStrictEqual(plain(fresh.ruleInfo(code)), plain(E.ruleInfo(code)), code + ': the same in an empty context'));
+}
+console.log('Rule names and links: all checks pass');
 
 // ---------- Sequence rules S1, S4 and S5 (course-planner/PLAN.md, step 3) ----------
 // tests/fixtures/sequence-golden.json contains what Time Schedule Viz's own code (bookmarklet-time-schedule-viz-generic.js)
@@ -3347,6 +3397,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.el('panelHead').textContent, 'Rules for ARCHY, Autumn 2027');
     const items = g.el('panelBody').all().filter(e => e.tagName === 'li');
     assert.deepStrictEqual(items.map(li => li.className), ['must', 'think'], 'must-fix first' + tag);
+    // Each result names its rule, linked in a new tab to the page that explains it, with no code (Ben, 14 December 2026).
+    const heads = items.map(li => li.children[0]);
+    assert.deepStrictEqual(heads.map(h => [h.tagName, h.className, h.textContent]),
+      [['span', 'rule', 'Must fix · Block schedule: start times'], ['span', 'rule', 'Think about it · Option courses at the same time']], 'rule names' + tag);
+    assert.deepStrictEqual(heads.map(h => h.children.filter(c => c.tagName).map(a => [a.tagName, a.textContent, a.href, a.target, a.rel])),
+      [[['a', 'Block schedule: start times', 'https://registrar.washington.edu/classrooms/learning-spaces-policy/#lsp6', '_blank', 'noopener noreferrer']],
+       [['a', 'Option courses at the same time', 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/course-planner/RULEBOOK.md#overlaps-within-a-quarter', '_blank', 'noopener noreferrer']]],
+      'each name links to its page in a new tab' + tag);
+    assert(!items.some(li => /\b[POSLC]\d\b/.test(li.children[0].textContent)), 'no rule code in the panel' + tag);
     assert.deepStrictEqual(g.buttons('panelBody', /^Move /).map(b => b.textContent).slice(0, 1), ['Move ARCHY 205 to M/W/F at 8:30'], 'fix buttons, nearest first');
 
     // Pick up ARCHY 205: lit, dim and here cells on M, W and F only; the panel has the days and the Move to list.
@@ -3384,7 +3443,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.el('undo').click();
     // Fixes follow the plan: with ARCHY 410 (same instructor) moved to Fri 8:00 to 8:40, a move of ARCHY 205 to 8:30
     // would add a clash (O5), so the first fix becomes 9:30; Undo brings 8:30 back.
-    const firstFix = () => g.el('panelBody').all().filter(e => e.tagName === 'li' && /^Must fix · P1/.test(e.textContent))[0]
+    const firstFix = () => g.el('panelBody').all().filter(e => e.tagName === 'li' && /^Must fix · Block schedule: start times/.test(e.textContent))[0]
       .all().filter(e => e.tagName === 'button').map(b => b.textContent)[0];
     assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 8:30');
     g.boxes(a10.id)[0].click();
@@ -4074,6 +4133,19 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const waiting = runGrid(false, () => {});
   assert.strictEqual(waiting.el('spinner').hidden, false, 'the spinner turns while the server reads the plan');
   assert([noStart, refused, noPlan, runGrid(false, r => r.ok(replyFor(owner)))].every(x => x.el('spinner').hidden === true), 'the spinner stops on every answer');
+  // A rule name stays plain text when its address is not https, and the code shows when the engine has no name for it.
+  let served = 0;
+  const odd = runGrid(false, r => r.ok(replyFor(owner)), (id, t) => {
+    if (id !== 'pl-engine') return t;
+    const p1 = "P1: ['Block schedule: start times', lsp + '#lsp6'],", o2 = "O2: ['Option courses at the same time', overlaps],";
+    assert(t.includes(p1) && t.includes(o2), 'the served engine has the table');
+    served++;
+    return t.replace(p1, "P1: ['Block schedule: start times', 'http:\\u002f\\u002fexample.edu'],").replace(o2, '');
+  });
+  assert.strictEqual(served, 1, 'the engine was changed');
+  const oddHeads = odd.el('panelBody').all().filter(e => e.tagName === 'li').map(li => li.children[0]);
+  assert.deepStrictEqual(oddHeads.map(h => [h.textContent, h.all().filter(e => e.tagName === 'a').length]),
+    [['Must fix · Block schedule: start times', 0], ['Think about it · O2', 0]], 'no link without an https address; the code without a name');
   const pageHtml = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8');
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
