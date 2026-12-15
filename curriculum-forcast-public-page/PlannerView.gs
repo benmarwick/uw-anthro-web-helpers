@@ -505,6 +505,65 @@ function planView_(E) {
     };
   }
 
+  // ---------- Links to the UW course catalog (Ben, 14 December 2026) ----------
+
+  /* The Settings prefix a course key's prefix stands for ("BIOA" -> "BIO A"), or ''. */
+  function settingsPrefix(plan, keyPrefix) {
+    return ((plan && plan.settings && plan.settings.prefixes) || []).map(function(p) { return String(p && p.prefix !== undefined ? p.prefix : p || '').trim(); })
+      .filter(function(p) { return p && p.replace(/\s+/g, '').toUpperCase() === keyPrefix; })[0] || '';
+  }
+
+  /* A course's entry in the UW catalog: its prefix's catalog page on the Settings tab (plan.links.catalog), with any
+     #part dropped, then an anchor of the prefix in lower case without spaces and the number ("#bioa201"), as the
+     catalog pages mark each course. '' when the course is not on Ref_GenEd (which lists every course on those pages),
+     its prefix has no https page, or the number is not three digits. */
+  function courseUrl(plan, prefix, number) {
+    const key = E.courseKey(prefix + ' ' + number), parts = key.split(' ');
+    if (!/^\d{3}$/.test(parts[1] || '')) return '';
+    const pre = settingsPrefix(plan, parts[0]);
+    const pages = (plan && plan.links && plan.links.catalog) || {};
+    const page = pre && Object.prototype.hasOwnProperty.call(pages, pre) ? String(pages[pre]).split('#')[0] : '';
+    if (!/^https:\/\/[^\s"'<>]+$/.test(page)) return '';
+    const listed = ((plan.settings && plan.settings.genEdRows) || []).some(function(r) { return E.courseKey(r[0]) === key; });
+    return listed ? page + '#' + parts[0].toLowerCase() + parts[1] : '';
+  }
+
+  /* A course name in text: a Settings prefix, then a three-digit number, as prefixCoursePattern_ (Settings.gs) matches
+     them. A new pattern on each call, since a global pattern keeps its place between calls; null with no prefixes. */
+  function coursePattern(plan) {
+    const alts = ((plan && plan.settings && plan.settings.prefixes) || []).map(function(p) {
+      return String(p && p.prefix !== undefined ? p.prefix : p || '').trim();
+    }).filter(Boolean).map(function(p) {
+      return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s?');
+    });
+    return alts.length ? new RegExp('\\b(' + alts.join('|') + ')\\s*(\\d{3})(?!\\d)\\b', 'gi') : null;
+  }
+
+  /* The catalog entry for a card's course name ("ARCHY 109"), or '': the whole name must be a prefix and a number, so a
+     placeholder (2xx) or a pair of numbers (469/569) has none. */
+  function catalogUrl(plan, name) {
+    const re = coursePattern(plan), text = String(name == null ? '' : name).trim();
+    const m = re && re.exec(text);
+    return m && m.index === 0 && m[0].length === text.length ? courseUrl(plan, m[1], m[2]) : '';
+  }
+
+  /* Text cut into parts, [{ text, url }], with each course name that has a catalog entry as its own part, written as
+     the text has it, so the parts join back into the text. A name followed by a slash ("ARCHY 469/569") stays text. */
+  function courseParts(plan, text) {
+    const s = String(text == null ? '' : text), re = coursePattern(plan), out = [];
+    let at = 0, m;
+    while (re && (m = re.exec(s))) {
+      const end = m.index + m[0].length;
+      const url = s.charAt(end) === '/' ? '' : courseUrl(plan, m[1], m[2]);
+      if (!url) continue;
+      if (m.index > at) out.push({ text: s.slice(at, m.index), url: '' });
+      out.push({ text: m[0], url: url });
+      at = end;
+    }
+    if (at < s.length) out.push({ text: s.slice(at), url: '' });
+    return out;
+  }
+
   // ---------- New course ----------
 
   /**
@@ -569,6 +628,6 @@ function planView_(E) {
     applyStep: applyStep, record: record, undo: undo, redo: redo,
     offSheet: offSheet, results: results, badges: badges, counts: counts, status: status,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, details: details,
-    catalog: catalog, newCard: newCard
+    catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts
   };
 }

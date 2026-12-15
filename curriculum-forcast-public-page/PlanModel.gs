@@ -103,7 +103,8 @@ function planRefRows_(ss, name) {
  * The plan for the planner page. request: { prefix, year } from the page, both optional and checked here. The year
  * must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet (by default
  * PLANNER_DEFAULT_SHEET_). access: plannerAccess_()'s answer. src: planningSources_(ss), when the
- * caller has it. The reply has no sheet IDs, links or error text from Google, only the notes written here.
+ * caller has it. The reply has no sheet IDs, links to sheets or error text from Google, only the notes written here;
+ * its links are the https pages on the Settings tab (links).
  */
 function buildPlan_(ss, request, access, src) {
   src = src || planningSources_(ss);
@@ -157,8 +158,9 @@ function buildPlan_(ss, request, access, src) {
     year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
     tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
     sections: sections, settings: engineSettings, notes: notes, summary: summary,
-    // The pages the planner links to: each major option's page, by code (Ben, 14 December 2026).
-    links: { options: optionLinks_(s) },
+    // The pages the planner links to (Ben, 14 December 2026): each major option's page, by code, and each prefix's
+    // UW catalog page, by prefix.
+    links: { options: optionLinks_(s), catalog: catalogLinks_(s) },
     // Where the server's time went, in milliseconds.
     ms: { sheets: sheetsRead - started, refs: refsRead - sheetsRead, summary: Date.now() - refsRead }
   };

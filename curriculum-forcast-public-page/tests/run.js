@@ -2155,7 +2155,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const savedApp = ctx.SpreadsheetApp, logged = [];
   ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ss, openById: id => ({ getSheetByName: n => files[id][n] ? tabOf(files[id][n]) : null }) };
   ctx.Logger = { log: m => logged.push(String(m)) };
-  ctx.__plSettings = S('parseSettingsRows_')([['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['ARCHY', ids.ARCHY], ['BIO A', ids['BIO A']],
+  ctx.__plSettings = S('parseSettingsRows_')([['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH, 'https://example.edu/crscat/anthro.html#top'],
+    ['ARCHY', ids.ARCHY, 'http://example.edu/crscat/archeo.html'], ['BIO A', ids['BIO A'], ''],
     ['[Exempt rooms]'], ['Room'], ['DEN 403'], ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'], ['ed.archy@uw.edu', 'ARCHY'],
     ['[Major options]'], ['Code', 'Page'], ['Archaeology', 'https://example.edu/options/archaeology'], ['IA', 'http://example.edu/options/ia'], ['HEB', 'https://example.edu/"heb'], ['GLOB', '']]);
   vm.runInContext('settingsCache_ = __plSettings', ctx);
@@ -2181,7 +2182,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(p.settings.options, [['ARCHY 469', 'Archaeology', 'TRUE', 'FALSE', 'FALSE']]);
   assert.deepStrictEqual(p.settings.genEdRows[0], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']);
   assert.deepStrictEqual(p.settings.movable, ['ANTH', 'ARCHY', 'BIO A'], 'the owner may move every sheet\'s cards');
-  assert.deepStrictEqual(p.links, { options: { Archaeology: 'https://example.edu/options/archaeology' } }, 'the option pages, https only (Ben, 14 December 2026)');
+  assert.deepStrictEqual(p.links, { options: { Archaeology: 'https://example.edu/options/archaeology' }, catalog: { ANTH: 'https://example.edu/crscat/anthro.html#top' } },
+    'the option pages and the catalog pages, https only (Ben, 14 December 2026)');
   const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
   assert.deepStrictEqual(a27.map(c => c.id), ['ARCHY|2027-28!2', 'ARCHY|2027-28!3', 'ARCHY|2027-28!4', 'ARCHY|2027-28!5', 'ARCHY|2027-28!6', 'ARCHY|2027-28!7', 'ARCHY|2027-28!9', 'ARCHY|2027-28!10'],
     'every course row, the blank row left out');
@@ -3344,8 +3346,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const el = id => els[id] || (els[id] = new El('div', id));
     doc.getElementById = el;
     doc.createElement = tag => new El(tag);
-    // The elements Tab can reach, in the page's order: the header, the tray, the grid, the panel, then the box.
-    doc.querySelectorAll = () => ['quarters', 'undo', 'redo', 'trayList', 'newCourse', 'grid', 'otherBox', 'removedBox', 'panelBody', 'tip']
+    // The elements Tab can reach, in the page's order: the header, the note and save lines, the tray and its lists, the
+    // grid, the panel, then the box.
+    doc.querySelectorAll = () => ['quarters', 'undo', 'redo', 'note', 'saveState', 'trayList', 'newCourse', 'newList', 'noMeetList', 'otherBox', 'removedBox', 'grid',
+      'panelHead', 'panelBody', 'tip']
       .flatMap(id => el(id).all()).filter(e => /^(button|a|input|select|textarea|summary)$/.test(e.tagName));
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
       getPlannerData(request) { this.request = plain(request); reply(this); },
@@ -3849,6 +3853,121 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g3.flush();
     assert.deepStrictEqual([g3.el('tip').hidden, g3.el('tip').all().filter(e => e.tagName === 'a').length, g3.press(a1Card, 'Tab')], [false, 1, false],
       'Tab on a card while another card\'s box is open' + tag);
+  }
+
+  // Links to the UW catalog (Ben, 14 December 2026). The view: a course's entry, and text cut into parts.
+  const catalog = { ARCHY: 'https://example.edu/crscat/archeo.html#top', 'BIO A': 'https://example.edu/crscat/bioanth.html', ANTH: 'http://example.edu/crscat/anthro.html' };
+  const catRows = genEdRows.concat([['ARCHY 499', '', '', '', 'Undergraduate Research'], ['ARCHY 300', '', '', '', 'Course 300']]);
+  const catPlan = Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { genEdRows: catRows }), links: { options: {}, catalog } });
+  const arch = n => 'https://example.edu/crscat/archeo.html#archy' + n, bioa201 = 'https://example.edu/crscat/bioanth.html#bioa201';
+  assert.deepStrictEqual([V.coursePattern(catPlan).source, V.coursePattern(catPlan).flags], [S('prefixCoursePattern_')(catPlan.settings.prefixes).source, 'gi'],
+    'the page finds course names as the server does');
+  assert.strictEqual(V.coursePattern({ settings: { prefixes: [] } }), null, 'no prefixes, no pattern');
+  assert.deepStrictEqual(['ARCHY 205', 'BIO A 201', 'BIOA 201', ' ARCHY 317 ', 'ANTH 100', 'ARCHY 269', 'ARCHY 2xx', 'ARCHY 205/305', 'ARCHY 205 A', 'STAT 311', ''].map(n => V.catalogUrl(catPlan, n)),
+    [arch(205), bioa201, bioa201, arch(317), '', '', '', '', '', '', ''],
+    'a catalog course\'s entry, without the page\'s #part; none for an http page, a course not on Ref_GenEd, a placeholder, a pair, a section or another department');
+  assert.strictEqual(V.catalogUrl(plan, 'ARCHY 205'), '', 'no catalog pages, no links');
+  assert.strictEqual(V.catalogUrl(Object.assign({}, catPlan, { links: { catalog: { ARCHY: 'https://example.edu/"x' } } }), 'ARCHY 205'), '', 'an address with a quote mark is not used');
+  assert.strictEqual(V.catalogUrl(Object.assign({}, catPlan, { links: { catalog: { toString: 'https://example.edu/x' } } }), 'ARCHY 205'), '', 'a prefix the catalog list lacks');
+  const said = 'ANTH 215 and ARCHY 205 meet at the same time, as does BIOA 201; the ARCHY 2027-28 tab; ARCHY 205/305; STAT 311; ARCHY 317.';
+  const parts = plain(V.courseParts(catPlan, said));
+  assert.deepStrictEqual(parts, [{ text: 'ANTH 215 and ', url: '' }, { text: 'ARCHY 205', url: arch(205) }, { text: ' meet at the same time, as does ', url: '' },
+    { text: 'BIOA 201', url: bioa201 }, { text: '; the ARCHY 2027-28 tab; ARCHY 205/305; STAT 311; ', url: '' }, { text: 'ARCHY 317', url: arch(317) }, { text: '.', url: '' }],
+    'each catalog course in a sentence, as written; a year, a pair, an http page and another department stay text');
+  assert.deepStrictEqual(plain(V.courseParts(catPlan, said)), parts, 'the same again: the pattern starts afresh');
+  assert.strictEqual(parts.map(x => x.text).join(''), said, 'the parts join into the sentence');
+  assert.deepStrictEqual([plain(V.courseParts(catPlan, '')), plain(V.courseParts(null, 'ARCHY 205')), plain(V.courseParts(catPlan, null)), plain(V.courseParts(catPlan, 'ARCHY 205'))],
+    [[], [{ text: 'ARCHY 205', url: '' }], [], [{ text: 'ARCHY 205', url: arch(205) }]]);
+  // The page: the same text as without links, and no link inside a button.
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner, catPlan)));
+    const base = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, catPlan, { links: { options: {}, catalog: {} } }))));
+    const linksIn = root => root.all().filter(e => e.tagName === 'a').map(e => [e.textContent, e.href, e.target, e.rel]);
+    const link = (text, url) => [text, url, '_blank', 'noopener noreferrer'];
+    const noLinkInButton = gg => ['quarters', 'trayList', 'newList', 'noMeetList', 'otherBox', 'removedBox', 'grid', 'panelBody'].every(id =>
+      gg.el(id).all().filter(e => e.tagName === 'button').every(b => !b.all().some(x => x.tagName === 'a')));
+    const same = what => ['note', 'saveState', 'trayList', 'noMeetList', 'otherBox', 'removedBox', 'grid', 'panelHead', 'panelBody'].forEach(id =>
+      assert.strictEqual(g.el(id).textContent, base.el(id).textContent, id + ': the same text with links as without, ' + what + tag));
+    same('at the start');
+    assert(noLinkInButton(g), 'no link inside a button' + tag);
+    assert.deepStrictEqual(linksIn(g.el('grid')).concat(linksIn(g.el('trayList'))), [], 'cards have no links' + tag);
+    const sentence = g.el('panelBody').all().filter(e => e.tagName === 'p' && /^ARCHY 205 /.test(e.textContent))[0];
+    assert.deepStrictEqual(linksIn(sentence), [link('ARCHY 205', arch(205))], 'a rule\'s sentence links ARCHY 205' + tag);
+    assert.deepStrictEqual(linksIn(g.el('noMeetList')), [link('ARCHY 499 A', arch(499))], 'No meeting time: the name links' + tag);
+    assert.deepStrictEqual([/ARCHY 299 A, row /.test(g.el('otherBox').textContent), linksIn(g.el('otherBox'))], [true, []], 'a course not on Ref_GenEd stays text' + tag);
+    const g299 = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, catPlan, { settings: Object.assign({}, catPlan.settings, { genEdRows: catRows.concat([['ARCHY 299', '', '', '', 'Field School']]) }) }))));
+    assert.deepStrictEqual(linksIn(g299.el('otherBox')), [link('ARCHY 299 A', arch(299))], 'on Ref_GenEd, it links' + tag);
+    // The details' heading is the link.
+    g.fire(g.boxes(a1.id)[0], 'mouseenter');
+    g.flush();
+    const h3 = g.el('tip').all().filter(e => e.tagName === 'h3')[0];
+    assert.deepStrictEqual(linksIn(h3), [link('ARCHY 205 A · Introduction to Archaeology', arch(205))], 'the details\' heading links the catalog entry' + tag);
+    g.fire(g.boxes(a1.id)[0], 'mouseleave');
+    g.flush();
+    const t361 = g.buttons('trayList', /ARCHY 361/)[0];
+    g.fire(t361, 'mouseenter');
+    g.flush();
+    assert.deepStrictEqual(linksIn(g.el('tip')), [link('ARCHY 361 A · Lithic Analysis', arch(361))], 'a tray card\'s details too' + tag);
+    g.fire(t361, 'mouseleave');
+    g.flush();
+    g.fire(g.boxes(a2.id)[0], 'mouseenter');
+    g.flush();
+    assert.deepStrictEqual([g.el('tip').hidden, linksIn(g.el('tip'))], [false, []], 'ARCHY 269 is not on Ref_GenEd: a plain heading' + tag);
+    g.fire(g.boxes(a2.id)[0], 'mouseleave');
+    g.flush();
+    // A picked-up card's heading; then removed, its name in the list, the save line and the note.
+    g.boxes(a1.id)[0].click();
+    assert.deepStrictEqual(linksIn(g.el('panelHead')), [link('ARCHY 205 A', arch(205))], 'the picked-up card\'s heading links its entry' + tag);
+    assert(noLinkInButton(g), 'no link inside a button, a card picked up' + tag);
+    base.boxes(a1.id)[0].click();
+    same('a card picked up');
+    for (const gg of [g, base]) {
+      gg.buttons('panelBody', /^Remove from the plan$/)[0].click();
+      gg.runner.rowSaves[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Removed from the ARCHY planning sheet: ARCHY 205 A, row ' + a1.row + '.', row: null }));
+    }
+    same('a card removed');
+    assert.deepStrictEqual([linksIn(g.el('removedBox')), g.buttons('removedBox', /^Put back$/).length], [[link('ARCHY 205 A', arch(205))], 1], 'Removed from the plan: the name links; Put back stays a button' + tag);
+    assert.deepStrictEqual(linksIn(g.el('saveState')), [link('ARCHY 205', arch(205))], 'the save line links ARCHY 205' + tag);
+    assert(linksIn(g.el('note')).length >= 1 && linksIn(g.el('note')).every(x => x[0] === 'ARCHY 205' && x[1] === arch(205)), 'so does the note' + tag);
+    assert(noLinkInButton(g), 'no link inside a button, a card removed' + tag);
+    // A redraw that leaves the note's text as it was (New course opens) keeps its nodes, so a screen reader has nothing
+    // new to read; the New course choices are buttons with no link.
+    const kept = g.el('note').children.slice();
+    g.el('newCourse').click();
+    assert.deepStrictEqual([g.el('note').children.length === kept.length && g.el('note').children.every((x, i) => x === kept[i]), linksIn(g.el('note')).length > 0],
+      [true, true], 'an unchanged note is left as it is' + tag);
+    assert(g.buttons('newList', /^ARCHY /).length > 0 && noLinkInButton(g), 'New course choices stay plain' + tag);
+    // With a heading link and an option link, Tab goes to the heading first; Shift+Tab on it goes back to the card.
+    const go = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { genEdRows: catRows }),
+      links: Object.assign({}, optPlan.links, { catalog }) }))));
+    const c3 = go.boxes(a3.id)[0], tl = () => go.el('tip').all().filter(e => e.tagName === 'a');
+    go.key('Tab');
+    c3.focus();
+    assert.deepStrictEqual(tl().map(x => x.textContent), ['ARCHY 300 A · Course 300', 'ASCI'], 'the heading, then the option' + tag);
+    const [hl, ol] = tl();
+    go.press(c3, 'Tab');
+    assert.strictEqual(go.doc.activeElement, hl, 'Tab on the card goes to the heading' + tag);
+    assert.strictEqual(go.press(hl, 'Tab'), false, 'Tab on the heading is the browser\'s, to the option' + tag);
+    ol.focus();
+    assert.deepStrictEqual([go.el('tip').hidden, go.press(ol, 'Tab', true)], [false, false], 'Shift+Tab on the option is the browser\'s' + tag);
+    hl.focus();
+    assert.strictEqual(go.press(hl, 'Tab', true), true);
+    assert.deepStrictEqual([go.doc.activeElement === c3, go.el('tip').hidden], [true, false], 'Shift+Tab on the heading: back to the card, the box open' + tag);
+    // The "Major options" block and its C1 sentence link their catalog courses as well as the option.
+    const optLines = go.el('panelBody').all().filter(e => e.tagName === 'p' && /^(ASCI|IA): |a Core course of the/.test(e.textContent));
+    const named = p => (p.textContent.match(/\b(ARCHY|BIO A) \d{3}\b/g) || []).filter(n => catRows.some(r => r[0] === n));
+    optLines.forEach(p => assert.deepStrictEqual(linksIn(p).map(x => x[0]).filter(t => !/^(ASCI|IA)$/.test(t)), named(p), p.textContent + ': its catalog courses link' + tag));
+    assert(optLines.filter(p => /^(ASCI|IA): /.test(p.textContent)).some(p => named(p).length), 'an options line names a catalog course' + tag);
+    assert.deepStrictEqual(linksIn(optLines.filter(p => /a Core course of the/.test(p.textContent))[0]),
+      [link('BIO A 201', bioa201), link('ASCI', 'https://example.edu/options/asci')], 'the C1 sentence links BIO A 201 and ASCI' + tag);
+    // The note while # TAs are saving links the course too.
+    go.key('Escape');
+    go.boxes(a3.id)[0].click();
+    go.el('panelBody').all().filter(e => e.tagName === 'input' && e.id === 'field-tas')[0].value = '2';
+    go.buttons('panelBody', /^Save to the planning sheet$/)[0].click();
+    assert.deepStrictEqual([go.el('note').textContent, linksIn(go.el('note'))], ['Saving ARCHY 300 A to the ARCHY planning sheet\u2026', [link('ARCHY 300', arch(300))]],
+      'the note while saving links ARCHY 300' + tag);
   }
 
   // A viewer: the plan is drawn, nothing moves, and no fix is offered.
@@ -4399,7 +4518,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option links, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between

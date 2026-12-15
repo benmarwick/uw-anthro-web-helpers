@@ -283,6 +283,21 @@
         p.appendChild(make('span', null, '.'));
         return p;
       }
+      // Text in el, which it empties first, with each course name the UW catalog lists as a link to its entry (Ben,
+      // 14 December 2026). Buttons get plain text: a link inside one would take its tap. When el already shows that text
+      // for this plan (the note is drawn again on every redraw, the save line after every change), it is left as it is.
+      function courseText(el, text) {
+        var t = text == null ? '' : String(text);
+        if (el.plText === t && el.plPlan === S.plan && el.textContent === t) return el;
+        el.textContent = '';
+        var parts = S.plan && V ? V.courseParts(S.plan, t) : [{ text: t, url: '' }];
+        parts.forEach(function(x) { el.appendChild(x.url ? linkOr(x.text, x.url) : make('span', null, x.text)); });
+        el.plText = t;
+        el.plPlan = S.plan;
+        return el;
+      }
+      // A card's name ("ARCHY 109 A"), or the text given, linked to the course's catalog entry when it has one.
+      function cardName(c, text) { return linkOr(text == null ? name(c) : text, S.plan && V ? V.catalogUrl(S.plan, c.fullName) : ''); }
       // Moves the focus without opening details (quiet) or closing the box on the way (moving).
       function moveFocus(el, quiet) {
         if (!el || !el.focus) return;
@@ -345,7 +360,9 @@
         var d = V.details(S.plan, c, S.originals[id] || null);
         var box = byId('tip'), links = [];
         box.textContent = '';
-        box.appendChild(make('h3', null, d.name + ' · ' + d.title));
+        // The heading is the link to the course's catalog entry (Ben chose); it comes first, so Tab reaches it first.
+        var head = box.appendChild(make('h3')).appendChild(cardName(c, d.name + ' · ' + d.title));
+        if (head.tagName && head.tagName.toLowerCase() === 'a') links.push(head);
         if (d.sheet) box.appendChild(make('p', null, 'The planning sheet still has ' + d.sheet + '.'));
         box.appendChild(optionsLine(d.options, links));
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
@@ -573,7 +590,7 @@
         body.appendChild(make('p', 'muted', 'Saving writes row ' + orig.row + ' of the ' + orig.tab + ' tab of the ' + orig.sheet +
           ' planning sheet at once, and Undo does not change it back.'));
       }
-      function say(text) { S.note = text; byId('note').textContent = text; }
+      function say(text) { S.note = text; courseText(byId('note'), text); }
       function saveFields(id, inputs, btn) {
         var c = find(id), orig = S.originals[id];
         if (!c || !orig || orig.present === false || !canEdit(c) || S.saving) return;
@@ -676,9 +693,9 @@
       function drawSaveState() {
         var el = byId('saveState'), n = S.stale ? 0 : unsaved().length + rowChanges().length;
         el.className = 'save-state' + (S.stale ? ' stale' : '');
-        el.textContent = S.stale ? 'Changes are not being saved: reload the page.'
+        courseText(el, S.stale ? 'Changes are not being saved: reload the page.'
           : S.saving === 'moves' ? 'Saving to the planning sheet\u2026'
-          : n ? n + (n === 1 ? ' course is' : ' courses are') + ' waiting to be saved\u2026' : S.saveText;
+          : n ? n + (n === 1 ? ' course is' : ' courses are') + ' waiting to be saved\u2026' : S.saveText);
       }
       // One save changes at most 40 rows, as the server allows; any others go in the next.
       function syncMoves() {
@@ -943,14 +960,24 @@
         byId('noMeetHead').textContent = 'No meeting time (' + here.sorted.noMeeting.length + ')';
         var nm = byId('noMeetList');
         nm.textContent = '';
-        here.sorted.noMeeting.forEach(function(c) { nm.appendChild(make('li', null, name(c) + ' ' + c.title)); });
+        here.sorted.noMeeting.forEach(function(c) {
+          var li = make('li');
+          li.appendChild(cardName(c));
+          li.appendChild(make('span', null, ' ' + c.title));
+          nm.appendChild(li);
+        });
 
         var box = byId('otherBox');
         box.textContent = '';
         if (other.length) {
           box.appendChild(make('h3', null, 'Rows the grid cannot show (' + other.length + ')'));
           var ul = make('ul', 'plain');
-          other.forEach(function(o) { ul.appendChild(make('li', null, name(o.card) + ', row ' + o.card.row + ' of the ' + o.card.tab + ' tab. ' + o.reason)); });
+          other.forEach(function(o) {
+            var li = make('li');
+            li.appendChild(cardName(o.card));
+            li.appendChild(make('span', null, ', row ' + o.card.row + ' of the ' + o.card.tab + ' tab. ' + o.reason));
+            ul.appendChild(li);
+          });
           box.appendChild(ul);
         }
 
@@ -962,7 +989,9 @@
           gone.appendChild(make('h3', null, 'Removed from the plan (' + removed.length + ')'));
           var rl = make('ul', 'plain');
           removed.forEach(function(c) {
-            var li = make('li', null, name(c) + ', ' + c.quarter + ' ' + c.year + ' ');
+            var li = make('li');
+            li.appendChild(cardName(c));
+            li.appendChild(make('span', null, ', ' + c.quarter + ' ' + c.year + ' '));
             var b = button('secondary', 'Put back', function() { putBack(c); });
             b.setAttribute('aria-label', 'Put back ' + name(c) + ', ' + c.quarter + ' ' + c.year);
             li.appendChild(remember('back:' + c.id, b));
@@ -1062,7 +1091,7 @@
           var head = make('span', 'rule', (r.level === 'must' ? 'Must fix' : 'Think about it') + ' · ');
           head.appendChild(ruleName(r.rule));
           li.appendChild(head);
-          li.appendChild(make('p', null, r.message));
+          li.appendChild(courseText(make('p'), r.message));
           if (r.level === 'must') {
             fixesFor(r).forEach(function(f) {
               li.appendChild(button('fix', f.message.replace(/\.$/, ''), function() { useFix(f); }));
@@ -1082,7 +1111,7 @@
         list.forEach(function(o) {
           var p = make('p');
           p.appendChild(linkOr(o.option, optionUrl(o.option)));
-          p.appendChild(make('span', null, ': ' + (o.required.length
+          p.appendChild(courseText(make('span'), ': ' + (o.required.length
             ? o.required.length + ' Core or Reqd (' + o.required.join(', ') + ')' : 'no Core or Reqd course') + '; ' + o.approved + ' Aprvd.'));
           body.appendChild(p);
         });
@@ -1090,8 +1119,9 @@
         missing.forEach(function(m) {
           // The option's code in the sentence ("the ASCI option") links to its page.
           var p = make('p', 'think-text'), at = m.option ? m.text.indexOf(m.option + ' option') : -1;
+          // The course it names comes before the option ("BIO A 201, a Core course of the ASCI option, ..."), and links too.
           if (at === -1) { p.textContent = m.text; body.appendChild(p); return; }
-          if (at) p.appendChild(make('span', null, m.text.slice(0, at)));
+          if (at) p.appendChild(courseText(make('span'), m.text.slice(0, at)));
           p.appendChild(linkOr(m.option, optionUrl(m.option)));
           p.appendChild(make('span', null, m.text.slice(at + m.option.length)));
           body.appendChild(p);
@@ -1100,7 +1130,8 @@
       }
 
       function drawHeld(body, c, places) {
-        byId('panelHead').textContent = name(c);
+        byId('panelHead').textContent = '';
+        byId('panelHead').appendChild(cardName(c));
         body.appendChild(make('p', null, c.title));
         body.appendChild(optionsLine(V.cardOptions(S.plan, c)));
         var acts = make('div', 'actions');
@@ -1163,7 +1194,7 @@
         var st = V.status(S.plan, here.t, here.counts, year);
         byId('status').textContent = st.text;
         byId('status').className = 'status' + (st.good ? ' good' : '');
-        byId('note').textContent = S.note;
+        courseText(byId('note'), S.note);
         drawTray(here, other, badge);
         drawGrid(here, held, places, badge);
         drawPanel(here, held, places);
