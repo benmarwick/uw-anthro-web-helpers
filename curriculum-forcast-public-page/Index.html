@@ -180,8 +180,8 @@
         prefixes.forEach(p => {
           // A prefix with no catalog page on the Settings tab is shown without a link.
           const catHref = safeHref(catalogLinks[p]);
-          const label = catHref ? `<a href="${esc(catHref)}" target="_blank" rel="noopener noreferrer">${esc(p)}</a>` : esc(p);
-          html += `<label class="filter-item"><input type="checkbox" value="${esc(p)}" class="filter-cb" data-category="prefix" onchange="applyFilters()"> ${label}</label>`;
+          const label = catHref ? `<a href="${esc(catHref)}" target="_blank" rel="noopener noreferrer">${esc(p)}<\/a>` : esc(p);
+          html += `<label class="filter-item"><input type="checkbox" value="${esc(p)}" class="filter-cb" data-category="prefix" onchange="applyFilters()"> ${label}<\/label>`;
         });
         html += '</div>';
 
@@ -189,28 +189,28 @@
         html += createCheckboxGroup('Year', years, 'year');
         html += createCheckboxGroup('<a href="https://advising.uw.edu/degree-overview/general-education/" target="_blank" rel="noopener noreferrer">Gen Ed</a>', genEdCodes, 'genEd');
         
-        html += `<div class="filter-group"><h3>Options</h3>`;
+        html += `<div class="filter-group"><h3>Options<\/h3>`;
         // The options in the Settings tab's order (optionOrder), then any the list leaves out, such as from a cached
         // bundle made before the list was sent.
         const optionCodes = optionOrder.filter(o => Object.prototype.hasOwnProperty.call(optionLinks, o));
         Object.keys(optionLinks).forEach(o => { if (optionCodes.indexOf(o) === -1) optionCodes.push(o); });
         optionCodes.forEach(opt => {
           const optHref = safeHref(optionLinks[opt]);
-          const optLabel = optHref ? `<a href="${esc(optHref)}" target="_blank" rel="noopener noreferrer">${esc(opt)}</a>` : esc(opt);
-          html += `<label class="filter-item"><input type="checkbox" value="${esc(opt)}" class="filter-cb" data-category="option" onchange="applyFilters()"> ${optLabel}</label>`;
+          const optLabel = optHref ? `<a href="${esc(optHref)}" target="_blank" rel="noopener noreferrer">${esc(opt)}<\/a>` : esc(opt);
+          html += `<label class="filter-item"><input type="checkbox" value="${esc(opt)}" class="filter-cb" data-category="option" onchange="applyFilters()"> ${optLabel}<\/label>`;
         });
-        html += `</div>`;
+        html += `<\/div>`;
         
         html += createCheckboxGroup('Instructor', instructors, 'instructor');
         document.getElementById('sidebar-filters').innerHTML = html;
       }
 
       function createCheckboxGroup(title, items, category) {
-        let html = `<div class="filter-group"><h3>${title}</h3>`;
+        let html = `<div class="filter-group"><h3>${title}<\/h3>`;
         items.forEach(item => {
-          html += `<label class="filter-item"><input type="checkbox" value="${esc(item)}" class="filter-cb" data-category="${category}" onchange="applyFilters()"> ${esc(item)}</label>`;
+          html += `<label class="filter-item"><input type="checkbox" value="${esc(item)}" class="filter-cb" data-category="${category}" onchange="applyFilters()"> ${esc(item)}<\/label>`;
         });
-        return html + `</div>`;
+        return html + `<\/div>`;
       }
 
       function applyFilters() {
@@ -260,21 +260,21 @@
             const label = esc(o.label);
             const inner = o.isBold ? '<b>' + label + '</b>' : label;
             return safeUrl
-              ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="opt-tag">${inner}</a>`
-              : `<span class="opt-tag">${inner}</span>`;
+              ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="opt-tag">${inner}<\/a>`
+              : `<span class="opt-tag">${inner}<\/span>`;
           }).join("");
 
           return `<tr>
-            <td class="nowrap">${esc(c.quarter)} ${esc(c.year)}</td>
-            <td class="nowrap"><a href="${myPlan}" target="_blank" rel="noopener noreferrer"><b>${esc(c.prefix)} ${esc(c.courseNum)}</b></a></td>
+            <td class="nowrap">${esc(c.quarter)} ${esc(c.year)}<\/td>
+            <td class="nowrap"><a href="${myPlan}" target="_blank" rel="noopener noreferrer"><b>${esc(c.prefix)} ${esc(c.courseNum)}<\/b><\/a><\/td>
             <td>
-              <div class="course-title" onclick="toggleDescription(${i})">${esc(c.title)}</div>
-              <div id="desc-${i}" class="course-desc" data-loaded="0"></div>
-            </td>
-            <td class="nowrap">${genEdDisplay}</td>
-            <td>${opts}</td>
-            <td>${esc(c.instructor)}</td>
-          </tr>`;
+              <div class="course-title" onclick="toggleDescription(${i})">${esc(c.title)}<\/div>
+              <div id="desc-${i}" class="course-desc" data-loaded="0"><\/div>
+            <\/td>
+            <td class="nowrap">${genEdDisplay}<\/td>
+            <td>${opts}<\/td>
+            <td>${esc(c.instructor)}<\/td>
+          <\/tr>`;
         }).join("");
       }
 
