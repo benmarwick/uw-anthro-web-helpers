@@ -2196,7 +2196,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // (S, T) is formatted as a time unless set otherwise.
   // The last row is the last with anything in it, and rows past it read as blank, as in Sheets. clearContent empties a
   // range (failClear makes it throw; clearSkips lists columns it leaves); copyTo with formatOnly copies number formats;
-  // maxRows is the tab's size.
+  // setNumberFormats sets them (failFormats makes it throw); maxRows is the tab's size.
   // With parse set, a write of text is read as Sheets reads typing, unless the cell is plain text (@): "205" becomes a
   // number, a leading apostrophe is dropped (the cell keeps text), and "=..." becomes a formula.
   const wtab = rows => ({
@@ -2228,6 +2228,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
         getFormulas: () => grid((r, c) => tab.formulas[r + ',' + c] || ''),
         getNumberFormats: () => grid(fmt), getNumberFormat: () => fmt(row, col),
         setNumberFormat: f => { tab.writes.push([row, col, 'format ' + f]); tab.formats[row + ',' + col] = f; },
+        setNumberFormats: fs => {
+          if (tab.failFormats) throw new Error('Exception: secret-detail ' + ids.ARCHY);
+          tab.writes.push([row, col, 'formats ' + fs.length + 'x' + fs[0].length]);
+          fs.forEach((x, i) => x.forEach((f, j) => { tab.formats[(row + i) + ',' + (col + j)] = f; }));
+        },
         clearContent: () => {
           if (tab.failClear) throw new Error('Exception: secret-detail ' + ids.ARCHY);
           fill();
@@ -2643,6 +2648,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([am().writes, am().rows[1][0], am().rows[1].slice(1).every(v => v === '')], [[[2, 2, 'clear 1x22']], 1, true], 'B to W cleared in one call; A stays');
   let kept = JSON.parse(props[KEY(2)]);
   assert.deepStrictEqual(kept.heads, rhead.slice(1), 'with the headings from B');
+  const fmt2 = rhead.slice(1).map((h, k) => ({ 3: '@', 5: '@', 19: 'h:mm:ss am/pm', 20: 'h:mm:ss am/pm' })[k + 2] || 'General');
+  assert.deepStrictEqual(kept.formats, fmt2, 'and the number formats from B');
   assert.deepStrictEqual([Object.keys(props).length, kept.by, kept.values.slice(0, 7), kept.values[17], kept.shown[17], kept.values[21], typeof kept.at],
     [1, 'owner@uw.edu', ['AU', '2027', 'ARCHY', '205', 'A', '5', 'Title'], { d: tm(9, 0).getTime() }, '12/30/1899', 'Field trip', 'number'], 'the cells are kept, a time as its milliseconds; a row kept 91 days ago is gone, and one so long that this row would not fit');
   assert.deepStrictEqual(logged2(), [['ARCHY', '2027-28', 2, 'AU ARCHY 205 A', 'Row removed', row205, 'blank row']], 'logged with the row in words');
@@ -2652,7 +2659,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   x = rs('owner@uw.edu', rst(2, 205));
   assert.deepStrictEqual(x, rreply(true, 'Put back on the ARCHY planning sheet: ARCHY 205 A, in row 2 of the 2027-28 tab.', { row: 2, days: MWFd, start: 540, end: 590 }), 'Put back');
   assert.deepStrictEqual([plain(am().rows[1]), kinds(am().rows[1])], [was2, kinds2], 'the row is as it was, each cell of the same type');
-  assert.deepStrictEqual(am().writes.slice(1).map(w => w[1]), [2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 16, 18, 19, 20, 21, 23, 7], 'the filled cells in column order, then Credits again');
+  assert.deepStrictEqual(am().writes[1], [2, 2, 'formats 1x22'], 'the kept number formats first');
+  assert.deepStrictEqual(am().writes.slice(2).map(w => w[1]), [2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 16, 18, 19, 20, 21, 23, 7], 'then the filled cells in column order, then Credits again');
   assert.deepStrictEqual(am().writes.slice(-1), [[2, 7, [["'5"]]]], 'after an apostrophe');
   const timeWrites = () => am().writes.filter(w => w[1] === 19 || w[1] === 20).map(w => w[2]);
   assert.deepStrictEqual(timeWrites(), [[[540 / 1440]], [[590 / 1440]]], 'the times as fractions of a day, as a move writes them');
@@ -2669,7 +2677,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/no longer has the cells of ARCHY 205 A/.test(rs('owner@uw.edu', rst(3, 205)).message), 'kept cells with no headings');
   props[KEY(3)] = '{';
   assert(/no longer has the cells of ARCHY 205 A/.test(rs('owner@uw.edu', rst(3, 205)).message), 'kept cells that are not JSON');
-  assert.strictEqual(am().writes.length, 18, 'the refusals wrote nothing');
+  assert.strictEqual(am().writes.length, 19, 'the refusals wrote nothing');
 
   // The last course row removed, a new course added in its place and then removed, then the first put back: each
   // removal keeps its own cells.
@@ -2714,6 +2722,35 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([plain(am().rows[5].slice(1)), kinds(am().rows[5]).slice(1)], [was2.slice(1), kinds2.slice(1)], 'the cells from B, of the same types');
   assert.deepStrictEqual(logged2()[1].slice(0, 6), ['ARCHY', '2027-28', 6, 'AU ARCHY 205 A', 'Row put back', 'blank row (it was row 2)'], 'logged with the old row; by the editor');
   assert.strictEqual(logRows[2][1], 'ed.archy@uw.edu');
+  // The course now in the old row has other number formats (here a start cell with no time format, as a new course
+  // gets from a last course row with no times; seen live on 14 December 2026): the kept formats are set after the
+  // copy and before any value, so the times read back as times.
+  resetR();
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().rows[1] = rrow('AU', '2027', '210', { A: 1 });
+  am().formats['2,19'] = 'General';
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x.ok, x.row, am().writes.slice(1, 4).map(w => w.slice(0, 3)), am().formats['6,19'], kinds(am().rows[5])[18]],
+    [true, { row: 6, days: MWFd, start: 540, end: 590 }, [[2, 2, 'copy formats to 6'], [6, 2, 'formats 1x22'], [6, 2, [['AU']]]], 'h:mm:ss am/pm', 'date'],
+    'the old row\'s formatting, then the kept number formats, then the cells');
+  // Cells kept without number formats (before they were kept), or with one that is not text: the formats copied from
+  // the old row are left as they are.
+  [f => { delete f.formats; }, f => { f.formats[3] = null; }, f => { f.formats = 'General'; }, f => { f.formats = []; }].forEach((change, i) => {
+    resetR();
+    rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+    const f = JSON.parse(props[KEY(2)]);
+    change(f);
+    props[KEY(2)] = JSON.stringify(f);
+    x = rs('owner@uw.edu', rst(2, 205));
+    assert.deepStrictEqual([x.ok, am().writes.filter(w => /^formats/.test(w[2])).length], [true, 0], 'kept cells with no usable formats (' + i + '): put back without setting them');
+  });
+  // Formats that cannot be set: the change is undone; the cells are still kept.
+  resetR();
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().failFormats = true;
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x, Object.keys(props), am().rows[1].slice(1).every(v => v === '')], [rreply(false, left, null), [KEY(2)], true], 'formats that cannot be set: undone, the cells still kept');
+  delete am().failFormats;
   // A row with a formula is not blank, though it shows nothing.
   resetR();
   rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
