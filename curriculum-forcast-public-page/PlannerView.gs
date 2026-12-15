@@ -232,6 +232,122 @@ function planView_(E) {
     return E.dayName(E.meetingDays(days)) + ' ' + timeLabel(start) + (end != null ? ' to ' + timeLabel(end) : '');
   }
 
+  // ---------- Typed times and dragging (PLAN.md, step 6, "Fourth Part") ----------
+
+  /* The words for weekdays a typed time may start with, longest first, so "th" is read as Thursday before "t" as
+     Tuesday: the UW Time Schedule's letters (M, T, W, Th, F), Tu, and the three-letter names. */
+  const DAY_WORDS = [['thurs', 3], ['thur', 3], ['tues', 1], ['thu', 3], ['tue', 1], ['mon', 0], ['wed', 2], ['fri', 4],
+    ['th', 3], ['tu', 1], ['m', 0], ['t', 1], ['w', 2], ['f', 4]];
+
+  /**
+   * A typed day and time, read forgivingly: "TTh 10:30", "T/Th 10.30", "tu th 1030", "10:30" (no days), "1:30-2:50".
+   * Without AM or PM, 7:00 to 12:59 is morning or noon and 1:00 to 6:59 afternoon, as the UW Time Schedule writes times
+   * (and Time Schedule Viz reads them); from 13:00 on, a 24-hour time. An end time without AM or PM is the first such
+   * time after the start; when only the end has AM or PM ("700-920P"), the start is the latest time with its digits
+   * before the end. Returns { days: [0..4] or null, start, end (or null), bare (the start had no AM or PM and no end
+   * fixed it) }, or { error: 'empty' | 'days' | 'time' | 'order' }.
+   */
+  function readTime(text) {
+    const s = String(text == null ? '' : text).toLowerCase().replace(/([ap])\.\s?m\.?/g, '$1m').trim();
+    if (!s) return { error: 'empty' };
+    const at = s.search(/\d/);
+    if (at === -1) return { error: 'time' };
+    const dayText = s.slice(0, at).replace(/[\s\/,&+]+/g, '');
+    let days = null;
+    if (dayText) {
+      days = [];
+      for (let i = 0; i < dayText.length;) {
+        const w = DAY_WORDS.filter(function(x) { return dayText.indexOf(x[0], i) === i; })[0];
+        if (!w) return { error: 'days' };
+        if (days.indexOf(w[1]) === -1) days.push(w[1]);
+        i += w[0].length;
+      }
+      days.sort(function(a, b) { return a - b; });
+    }
+    const m = s.slice(at).match(/^(\d{1,2})(?:[:.\s]?(\d{2}))?\s*(am|pm|a|p)?\s*(?:(?:-|\u2013|to)\s*(\d{1,2})(?:[:.\s]?(\d{2}))?\s*(am|pm|a|p)?)?$/);
+    if (!m) return { error: 'time' };
+    const sh = Number(m[1]), sm = m[2] == null ? 0 : Number(m[2]), ss = m[3] ? m[3].charAt(0) : '';
+    const hasEnd = m[4] != null, eh = hasEnd ? Number(m[4]) : 0, em = m[5] == null ? 0 : Number(m[5]), es = m[6] ? m[6].charAt(0) : '';
+    if (sh > 23 || sm > 59 || eh > 23 || em > 59) return { error: 'time' };
+    // With AM or PM: the hour must be 1 to 12.
+    function marked(h, min, suffix) {
+      if (h < 1 || h > 12) return null;
+      return (h % 12) * 60 + min + (suffix === 'p' ? 720 : 0);
+    }
+    let start = null, end = null, bare = false;
+    if (ss) { start = marked(sh, sm, ss); if (start == null) return { error: 'time' }; }
+    if (hasEnd && es) { end = marked(eh, em, es); if (end == null) return { error: 'time' }; }
+    else if (hasEnd && eh >= 13) end = eh * 60 + em;
+    if (start == null) {
+      if (sh >= 13 || sh === 0) start = sh * 60 + sm;
+      else if (end != null) { const morning = (sh % 12) * 60 + sm; start = morning + 720 < end ? morning + 720 : morning; }
+      else { start = (sh >= 1 && sh <= 6 ? sh + 12 : sh) * 60 + sm; bare = true; }
+    }
+    if (hasEnd && end == null) { end = (eh % 12) * 60 + em; while (end <= start) end += 720; }
+    if (end != null && end <= start) return { error: 'order' };
+    return { days: days, start: start, end: end, bare: bare };
+  }
+
+  function timesText(n) { return n === 1 ? 'once a week' : n === 2 ? 'twice a week' : n + ' times a week'; }
+
+  /**
+   * What a typed day and time does for card, a section with a length and days: places are its placements
+   * (E.placements) and chosen the days picked with the panel's buttons, used when no days are typed. Returns
+   * { state: 'lit', placement } to move it, { state: 'dim', placement, message } (the reason, as for a tap),
+   * { state: 'here', placement, message } when it is there already, or { state: 'error', message }.
+   */
+  function typedPlace(card, places, chosen, text) {
+    const who = card.fullName + (card.section ? ' ' + card.section : '');
+    const example = ', such as TTh 10:30, or a time alone, such as 1:30.';
+    const t = readTime(text);
+    if (t.error === 'empty') return { state: 'error', message: 'Type a day and time' + example };
+    if (t.error === 'days') return { state: 'error', message: 'The days could not be read: write them as M, T, W, Th and F' + example };
+    if (t.error === 'order') return { state: 'error', message: 'The end time comes before the start.' };
+    if (t.error) return { state: 'error', message: 'The time could not be read: write it as 10:30, 10.30 or 1030, with the days first' + example };
+    const shape = E.shapeOf(card);
+    if (!shape) return { state: 'error', message: who + ' has no length or days yet: choose how it meets first.' };
+    if (t.end != null && t.end - t.start !== shape.length) {
+      return { state: 'error', message: who + ' meets for ' + shape.length + ' minutes, so a ' + timeLabel(t.start) + ' start ends at ' + timeLabel(t.start + shape.length) + '.' };
+    }
+    if (t.days && t.days.length !== shape.meetings && shape.meetings <= 3) {
+      const sample = shape.days.length === shape.meetings ? shape.days : defaultPattern(shape, card);
+      return { state: 'error', message: who + ' meets ' + timesText(shape.meetings) + ', so type ' + (shape.meetings === 1 ? 'one day' : shape.meetings + ' days') +
+        ', such as ' + E.dayName(sample) + ' ' + timeLabel(t.start) + '.' };
+    }
+    const days = t.days || (chosen && chosen.length === shape.meetings ? chosen : shape.days);
+    const key = daysKey(days);
+    const p = (places || []).filter(function(x) { return daysKey(E.meetingDays(x.days)) === key && x.start === t.start; })[0];
+    if (!p) {
+      if (shape.meetings > 3 && key !== daysKey(shape.days)) {
+        return { state: 'error', message: who + ' meets ' + timesText(shape.meetings) + ', so it keeps its days (' + E.dayName(shape.days) + ').' };
+      }
+      if (t.bare && t.start >= 420 && t.start < 480) {
+        const pm = t.start + 720;
+        return { state: 'error', message: timeLabel(t.start) + ' is before the first start the planner offers, 8:00 AM. For an evening class, type ' +
+          timeLabel(pm) + ' or ' + Math.floor(t.start / 60) + String(t.start % 60).padStart(2, '0') + 'P.' };
+      }
+      return { state: 'error', message: 'The planner offers starts on the hour and the half hour, from 8:00 AM, ending by 10:00 PM, so ' + who +
+        ' cannot start at ' + timeLabel(t.start) + '.' };
+    }
+    if (key === daysKey(E.meetingDays(card.days)) && p.start === card.start) {
+      return { state: 'here', placement: p, message: who + ' already meets ' + slotLabel(p.days, p.start, p.end) + '.' };
+    }
+    if (!p.lit) return { state: 'dim', placement: p, message: slotLabel(p.days, p.start) + ' is not allowed. ' + p.reason };
+    return { state: 'lit', placement: p };
+  }
+
+  /* The day and start under the pointer while a card is dragged. cols: each day column's box on the screen, Mon to
+     Fri ({ left, right, top }); span: the grid's range. The card's top is dy px above the pointer; at 2 px a minute,
+     its start is rounded to the nearest half hour. Null when the pointer is over no column. */
+  function dropAt(cols, span, x, y, dy) {
+    for (let day = 0; day < cols.length; day++) {
+      const c = cols[day];
+      if (!c || x < c.left || x >= c.right) continue;
+      return { day: day, start: span.from + Math.round((y - (dy || 0) - c.top) / 2 / 30) * 30 };
+    }
+    return null;
+  }
+
   // ---------- History ----------
 
   function byId(sections) {
@@ -623,7 +739,7 @@ function planView_(E) {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards,
     range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
-    moveTo: moveTo, markerText: markerText, slotLabel: slotLabel,
+    moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
     offSheet: offSheet, results: results, badges: badges, counts: counts, status: status,
