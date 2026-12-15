@@ -223,14 +223,20 @@ function optionLinks_(s) {
   return optionLinks;
 }
 
-/* For the web pages: the values they show. No sheet IDs. */
-function getPageSettings() {
-  const s = settings_();
+/* Each prefix's UW catalog page from the Settings tab, by prefix, for the public page and the planner: only https://
+   addresses. */
+function catalogLinks_(s) {
   const catalogLinks = {};
   s.prefixes.forEach(function(p) {
     const safeCat = safeForecastUrl_(p.catalogUrl);
     if (safeCat) catalogLinks[p.prefix] = safeCat;
   });
+  return catalogLinks;
+}
+
+/* For the web pages: the values they show. No sheet IDs. */
+function getPageSettings() {
+  const s = settings_();
   return { department: s.department, subtitle: s.subtitle, prefixes: s.prefixes.map(function(p) { return p.prefix; }),
-           catalogLinks: catalogLinks, optionLinks: optionLinks_(s), genEd: s.genEd };
+           catalogLinks: catalogLinks_(s), optionLinks: optionLinks_(s), genEd: s.genEd };
 }
