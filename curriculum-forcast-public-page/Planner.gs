@@ -605,12 +605,13 @@ function plannerPruneCleared_(props, now, room) {
  * tab's last course row, so no other row moves. One row a call. request: { kind, sheet, tab, ... }:
  *   clear: { row, expect: { quarter, prefix, number, section, days, start, end } }. Under the script lock the row must
  *     still name the course and have those days (X or not) and times, as for a move, and have no formula from column
- *     B. Its cells from column B, with what they show and the headings above them, are kept (PLANNER_CLEARED_); then
- *     their contents are cleared. Column A is never written: one formula in A1 fills the sort key (PlanningRules.gs).
+ *     B. Its cells from column B, with what they show, their number formats and the headings above them, are kept
+ *     (PLANNER_CLEARED_); then their contents are cleared. Column A is never written: one formula in A1 fills the sort
+ *     key (PlanningRules.gs).
  *   restore: { row, expect: { quarter, prefix, number, section } }. If the tab's headings are still those kept, the
- *     cells kept when that row was cleared are written back in column order: to the row if it is still blank, else to
- *     the row after the tab's last filled row, with the old row's formats. Each cell must show what it showed before
- *     and have the same type (text stays text).
+ *     cells kept when that row was cleared are written back in column order, with their number formats: to the row if
+ *     it is still blank, else to the row after the tab's last filled row, with the old row's other formatting. Each
+ *     cell must show what it showed before and have the same type (text stays text).
  *   add: { quarter, number, section, days, start, end }. A new row after the tab's last course row (or, when that row
  *     is not blank, after the tab's last filled row), with formats from the last course row: the quarter, the year
  *     from the tab, the sheet's prefix, the number, the section, the title from Ref_GenEd, TBA as the instructor (Data
@@ -748,7 +749,8 @@ function savePlannerRow(request) {
       if (f !== undefined) {
         return refuse(course + ' has a formula in its ' + (String(headings[f] || '').trim() || 'column ' + colLetter_(f + 1)) + ' cell on the planning sheet, so the planner cannot remove it. Nothing was saved.');
       }
-      const kept = JSON.stringify({ at: Date.now(), by: access.email, heads: trimmed(headings.slice(1)), values: now.values.slice(1).map(plannerCellOut_), shown: now.shown.slice(1) });
+      const kept = JSON.stringify({ at: Date.now(), by: access.email, heads: trimmed(headings.slice(1)), values: now.values.slice(1).map(plannerCellOut_), shown: now.shown.slice(1),
+        formats: sheet.getRange(row, 2, 1, width - 1).getNumberFormats()[0] });
       if (kept.length > PLANNER_CLEARED_SIZE_) return refuse(course + '’s row has more text than the planner can keep for Put back, so it was not removed. Nothing was saved.');
       plannerPruneCleared_(props, Date.now(), key.length + kept.length);
       props.setProperty(key, kept);
@@ -791,6 +793,10 @@ function savePlannerRow(request) {
       undo = function() { sheet.getRange(target, 2, 1, w - 1).clearContent(); SpreadsheetApp.flush(); return blankFromB(read(target, w)); };
       try {
         if (target !== row) sheet.getRange(row, 2, 1, w - 1).copyTo(sheet.getRange(target, 2, 1, w - 1), { formatOnly: true });
+        // The kept number formats, set before any value, so each cell shows what it showed: the old row may now have
+        // another course, with other formats. Cells kept before formats were kept keep the formats copied above.
+        const formats = Array.isArray(snap.formats) && snap.formats.length && snap.formats.every(function(f) { return typeof f === 'string'; }) ? snap.formats : null;
+        if (formats) sheet.getRange(target, 2, 1, formats.length).setNumberFormats([formats]);
         const vals = snap.values.map(plannerCellIn_);
         writeKept(target, vals);
         const back = read(target, w);
