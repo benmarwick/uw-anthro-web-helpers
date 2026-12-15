@@ -234,9 +234,12 @@ function catalogLinks_(s) {
   return catalogLinks;
 }
 
-/* For the web pages: the values they show. No sheet IDs. */
+/* For the web pages: the values they show. No sheet IDs. optionOrder lists optionLinks' codes in the Settings tab's
+   order: an object's keys can come back in another order when google.script.run returns it (seen 14 December 2026),
+   and a list keeps its order. */
 function getPageSettings() {
   const s = settings_();
+  const optionLinks = optionLinks_(s);
   return { department: s.department, subtitle: s.subtitle, prefixes: s.prefixes.map(function(p) { return p.prefix; }),
-           catalogLinks: catalogLinks_(s), optionLinks: optionLinks_(s), genEd: s.genEd };
+           catalogLinks: catalogLinks_(s), optionLinks: optionLinks, optionOrder: Object.keys(optionLinks), genEd: s.genEd };
 }
