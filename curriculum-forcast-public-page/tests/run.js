@@ -392,7 +392,7 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
 // getPlannerData, savePlannerFields and savePlannerMoves check access themselves (plannerAccess_): the planner block at the end tests them.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'savePlannerFields', 'savePlannerMoves'];
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
@@ -2194,23 +2194,52 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // A tab that can be written: writes are recorded; failWrite or failWhen(row, col) makes a write throw, and twist(value)
   // changes what a write stores, as Sheets might. Cells have formulas and number formats by "row,col"; a time column
   // (S, T) is formatted as a time unless set otherwise.
+  // The last row is the last with anything in it, and rows past it read as blank, as in Sheets. clearContent empties a
+  // range (failClear makes it throw; clearSkips lists columns it leaves); copyTo with formatOnly copies number formats;
+  // maxRows is the tab's size.
+  // With parse set, a write of text is read as Sheets reads typing, unless the cell is plain text (@): "205" becomes a
+  // number, a leading apostrophe is dropped (the cell keeps text), and "=..." becomes a formula.
   const wtab = rows => ({
     rows, writes: [], formulas: {}, formats: {},
-    getLastRow() { return rows.length; }, getLastColumn() { return rows[0].length; },
+    getLastRow() { let n = rows.length; while (n > 1 && rows[n - 1].every(x => x === '' || x === null || x === undefined)) n--; return n; },
+    getLastColumn() { return rows[0].length; }, getMaxRows() { return this.maxRows || 1000; },
     getRange(row, col, nr, nc) {
       nr = nr || 1; nc = nc || 1;
       const tab = this;
-      const cut = () => rows.slice(row - 1, row - 1 + nr).map(x => { const y = x.slice(col - 1, col - 1 + nc); while (y.length < nc) y.push(''); return y; });
+      const fill = () => { while (rows.length < row - 1 + nr) rows.push(rows[0].map(() => '')); };
+      const cut = () => { fill(); return rows.slice(row - 1, row - 1 + nr).map(x => { const y = x.slice(col - 1, col - 1 + nc); while (y.length < nc) y.push(''); return y; }); };
       const grid = f => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => f(row + i, col + j)));
+      const fmt = (r, c) => tab.formats[r + ',' + c] || (c === 19 || c === 20 ? 'h:mm:ss am/pm' : 'General');
       const put = vals => {
         if (tab.failWrite || (tab.failWhen && tab.failWhen(row, col))) throw new Error('Exception: secret-detail ' + ids.ARCHY);
+        fill();
         tab.writes.push([row, col, plain(vals)]);
-        vals.forEach((v, i) => v.forEach((x, j) => { rows[row - 1 + i][col - 1 + j] = tab.twist ? tab.twist(x) : x; }));
+        vals.forEach((v, i) => v.forEach((x, j) => { const y = typed(row + i, col + j, x); rows[row - 1 + i][col - 1 + j] = tab.twist ? tab.twist(y) : y; }));
+      };
+      const typed = (r, c, x) => {
+        // A number in a cell formatted as a time reads back as a Date, as getValues gives it.
+        if (tab.parse && typeof x === 'number' && /h/.test(fmt(r, c))) return new Date(1899, 11, 30, 0, Math.round(x * 1440), 0);
+        if (!tab.parse || typeof x !== 'string' || fmt(r, c) === '@') return x;
+        if (x.charAt(0) === "'") return x.slice(1);
+        if (x.charAt(0) === '=') { tab.formulas[r + ',' + c] = x; return '#NAME?'; }
+        return /^\s*-?\d+(\.\d+)?\s*$/.test(x) ? Number(x) : x;
       };
       return { getValues: cut, getDisplayValues: () => cut().map(x => x.map(shownOf)), setValue: v => put([[v]]), setValues: put,
         getFormulas: () => grid((r, c) => tab.formulas[r + ',' + c] || ''),
-        getNumberFormats: () => grid((r, c) => tab.formats[r + ',' + c] || (c === 19 || c === 20 ? 'h:mm:ss am/pm' : 'General')),
-        setNumberFormat: f => { tab.writes.push([row, col, 'format ' + f]); tab.formats[row + ',' + col] = f; } };
+        getNumberFormats: () => grid(fmt), getNumberFormat: () => fmt(row, col),
+        setNumberFormat: f => { tab.writes.push([row, col, 'format ' + f]); tab.formats[row + ',' + col] = f; },
+        clearContent: () => {
+          if (tab.failClear) throw new Error('Exception: secret-detail ' + ids.ARCHY);
+          fill();
+          tab.writes.push([row, col, 'clear ' + nr + 'x' + nc]);
+          for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (!(tab.clearSkips || []).includes(col + j)) { rows[row - 1 + i][col - 1 + j] = ''; delete tab.formulas[(row + i) + ',' + (col + j)]; }
+        },
+        copyTo: (dest, opts) => {
+          assert(opts && opts.formatOnly, 'only formats are copied');
+          tab.writes.push([row, col, 'copy formats to ' + dest.at]);
+          for (let j = 0; j < nc; j++) if (tab.formats[row + ',' + (col + j)]) tab.formats[dest.at + ',' + (col + j)] = tab.formats[row + ',' + (col + j)];
+        },
+        at: row };
     }
   });
   const wrows = () => [planHeads.slice(), course('AU', 2027, 'ARCHY', 205, { K: 1 }), course('WI', 2028, 'ARCHY', 482, { F: 'B' }), course('AU', 2027, 'ARCHY', 469, { L: 2 }),
@@ -2307,7 +2336,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert(!x.ok && x.conflict && !x.sameCourse && x.row === null && /where the planner read .*Nothing was saved\. Reload the page.*and this change\.$/.test(x.message), what + ': ' + x.message);
   });
   assert.strictEqual(save('owner@uw.edu', req({ row: 3 })).message, 'Row 3 of the 2027-28 tab now has WI ARCHY 482 B, where the planner read AU ARCHY 205 A: rows have been added or deleted since. ' +
-    'Nothing was saved. Reload the page to read the planning sheet again. A reload loses what the planner has not saved: courses added or removed in it, and this change.', 'another course: both are named');
+    'Nothing was saved. Reload the page to read the planning sheet again. A reload loses Undo, Redo, the list of removed courses and this change.', 'another course: both are named');
   [[req({ expect: Object.assign({}, exp205, { tas: '2' }) }), 'the # TAs the page read'],
     [req({ expect: Object.assign({}, exp205, { readers: '1' }) }), 'the # Readers the page read']
   ].forEach(([r, what]) => {
@@ -2539,7 +2568,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   am().failWhen = (row, col) => col === 20;
   m = mv('owner@uw.edu', [good()]);
   assert.deepStrictEqual([m.ok, m.stale, m.message], [false, true, 'The move could not be saved, and the planner could not put every cell back as it was. Check the days and times in row 2 of the 2027-28 tab of the ARCHY planning sheet (ARCHY 205 A): ' +
-    'they should be M/W/F 9:00 AM to 9:50 AM. The script owner can see why in the script\u2019s executions log. Reload the page to read the planning sheet again. A reload loses what the planner has not saved: courses added or removed in it, and this change.'],
+    'they should be M/W/F 9:00 AM to 9:50 AM. The script owner can see why in the script\u2019s executions log. Reload the page to read the planning sheet again. A reload loses Undo, Redo, the list of removed courses and this change.'],
     'a cell that cannot be put back: the row is named, and a reload is needed');
   assert.deepStrictEqual(lockCalls.slice(-2), ['try 10000', 'release'], 'the lock is released');
   delete am().failWhen;
@@ -2563,11 +2592,389 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     S('plannerSlotText_')({ days: MWd, start: null, end: null, startText: '', endText: '' }), S('plannerSlotText_')({ days: ['Y', '', '', '', ''], start: null, end: null, startText: '', endText: '' })],
     ['M/W 9:00 AM to 9:50 AM; quiz section F', 'no days, 9:00 AM to 9:50 AM', 'M/W, no times', 'no days or times; "Y" on M'], 'slots in words');
   assert.deepStrictEqual([0, 59, 720, 779, 1320].map(x => S('plannerClock_')(x)), ['12:00 AM', '12:59 AM', '12:00 PM', '12:59 PM', '10:00 PM'], 'a 12-hour clock');
+  // savePlannerRow (step 6, third part): a removed section's row cleared from column B, its cells kept in the script
+  // properties so Put back can write them again; a new course written after the tab's last course row.
+  const keepProps = ctx.PropertiesService;
+  let props = {}, propsFail = false;
+  ctx.PropertiesService = { getScriptProperties: () => ({
+    getProperty: k => Object.prototype.hasOwnProperty.call(props, k) ? props[k] : null,
+    setProperty: (k, v) => { if (propsFail) throw new Error('Exception: secret-detail ' + ids.ARCHY); props[k] = String(v); },
+    deleteProperty: k => { delete props[k]; },
+    getProperties: () => Object.assign({}, props) }) };
+  const rss = Object.assign({}, wss, { getSheetByName: n => n === 'Ref_GenEd'
+    ? tabOf([['Course ID', 'Gen Ed', 'W', 'Description', 'Title'], ['ARCHY 205', 'SSc', '', '', 'Introduction to Archaeology'], ['ARCHY  317', '', '', '', ' Archaeology of Food ']])
+    : wss.getSheetByName(n) });
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => rss, openById: id => ({ getSheetByName: n => (mfiles[id] || {})[n] || null }), flush: () => {} };
+  // Year, Course # and Credits as text, as on the live sheets; Year and Course # of row 2 formatted as plain text. Row 2
+  // has a sort key in A; the other rows have none, as if the formula in A1 left them blank.
+  const rhead = planHeads.concat(['Course Notes']);
+  const rrow = (q, y, n, more, note) => course(q, y, 'ARCHY', n, Object.assign({ G: '5' }, more)).concat([note || '']);
+  const rrows = () => [rhead.slice(),
+    rrow('AU', '2027', '205', { A: 1, N: 'X', P: 'X', R: 'X', S: tm(9, 0), T: tm(9, 50), U: 'DEN 201' }, 'Field trip'),   // 2
+    rrow('AU', '2027', '208', { O: 'X', Q: 'X', S: tm(10, 30), T: tm(11, 50) }),                                          // 3
+    rrow('WI', '2028', '300', { S: 'TBD' }),                                                                               // 4: start TBD
+    rrow('SP', '2028', '361', { N: 'X', P: 'X', S: tm(9, 30), T: tm(10, 20) })];                                           // 5: a formula in Course Notes
+  const resetR = (rows, more) => {
+    resetM();
+    mfiles[ids.ARCHY]['2027-28'] = Object.assign(wtab(rows || rrows()), { parse: true }, more);
+    if (!rows) { Object.assign(am().formats, { '2,3': '@', '2,5': '@' }); Object.assign(am().formulas, { '5,23': '=UPPER("x")' }); }
+    props = {}; propsFail = false; logged.length = 0;
+  };
+  const rs = (who, request) => { asUser(who, 'owner@uw.edu'); const x = S('savePlannerRow')(request); walk(x, 'row reply'); return plain(x); };
+  const KEY = (n, c) => 'plannerCleared|ARCHY|2027-28|' + n + '|' + (c || 'AU|ARCHY|205|A');
+  const clr = (row, n, was, more) => Object.assign({ kind: 'clear', sheet: 'ARCHY', tab: '2027-28', row, expect: ex(n, was[0], was[1], was[2]) }, more);
+  const rst = (row, n, more) => Object.assign({ kind: 'restore', sheet: 'ARCHY', tab: '2027-28', row, expect: { quarter: 'AU', prefix: 'ARCHY', number: String(n), section: 'A' } }, more);
+  const addq = more => Object.assign({ kind: 'add', sheet: 'ARCHY', tab: '2027-28', quarter: 'SP', number: '317', section: 'A', days: MWd, start: 'TBD', end: '' }, more);
+  const rreply = (ok, message, row, more) => Object.assign({ ok, conflict: false, sameCourse: ok, stale: false, busy: false, message, row }, more);
+  const kinds = row => row.map(x => x && typeof x.getTime === 'function' ? 'date' : typeof x);
+  const left = 'The change could not be saved, so the planning sheet was left as it was. The script owner can see why in the script’s executions log.';
+  const notBack = n => 'The change could not be saved, and the planner could not put row ' + n + ' of the 2027-28 tab of the ARCHY planning sheet back as it was. Check that row. ' +
+    'The script owner can see why in the script’s executions log. Reload the page to read the planning sheet again. A reload loses Undo, Redo, the list of removed courses and this change.';
+  const row205 = 'Quarter: AU; Year: 2027; Prefix: ARCHY; Course #: 205; Section: A; Credits: 5; Title: Title; Instructor: TBA; Enrollment: 40; Mon: X; Wed: X; Fri: X; ' +
+    'Time start: 12/30/1899; Time end: 12/30/1899; Assigned Room: DEN 201; Course Notes: Field trip';
+
+  // Remove: the row's cells from column B are kept, then cleared in one call; column A (the sort key) is not written.
+  resetR();
+  const was2 = plain(am().rows[1]), kinds2 = kinds(am().rows[1]);
+  props['plannerCleared|ANTH|2027-28|9'] = JSON.stringify({ at: Date.now() - 91 * 86400000 });
+  props['plannerCleared|ANTH|2027-28|8'] = JSON.stringify({ at: Date.now() - 1000, values: [], shown: ['x'.repeat(399900)] });
+  let x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual(x, rreply(true, 'Removed from the ARCHY planning sheet: ARCHY 205 A, row 2 of the 2027-28 tab, is now a blank row.', { row: 2, days: NO, start: null, end: null }), 'a removal');
+  assert.deepStrictEqual([am().writes, am().rows[1][0], am().rows[1].slice(1).every(v => v === '')], [[[2, 2, 'clear 1x22']], 1, true], 'B to W cleared in one call; A stays');
+  let kept = JSON.parse(props[KEY(2)]);
+  assert.deepStrictEqual(kept.heads, rhead.slice(1), 'with the headings from B');
+  assert.deepStrictEqual([Object.keys(props).length, kept.by, kept.values.slice(0, 7), kept.values[17], kept.shown[17], kept.values[21], typeof kept.at],
+    [1, 'owner@uw.edu', ['AU', '2027', 'ARCHY', '205', 'A', '5', 'Title'], { d: tm(9, 0).getTime() }, '12/30/1899', 'Field trip', 'number'], 'the cells are kept, a time as its milliseconds; a row kept 91 days ago is gone, and one so long that this row would not fit');
+  assert.deepStrictEqual(logged2(), [['ARCHY', '2027-28', 2, 'AU ARCHY 205 A', 'Row removed', row205, 'blank row']], 'logged with the row in words');
+  assert.deepStrictEqual(lockCalls, ['try 10000', 'release'], 'under the script lock');
+  // Put back to the same row, still blank: each kept cell written; text Sheets reads as a number ("5" in a General
+  // cell) is written again after an apostrophe; text in a plain-text cell stays as written.
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual(x, rreply(true, 'Put back on the ARCHY planning sheet: ARCHY 205 A, in row 2 of the 2027-28 tab.', { row: 2, days: MWFd, start: 540, end: 590 }), 'Put back');
+  assert.deepStrictEqual([plain(am().rows[1]), kinds(am().rows[1])], [was2, kinds2], 'the row is as it was, each cell of the same type');
+  assert.deepStrictEqual(am().writes.slice(1).map(w => w[1]), [2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 16, 18, 19, 20, 21, 23, 7], 'the filled cells in column order, then Credits again');
+  assert.deepStrictEqual(am().writes.slice(-1), [[2, 7, [["'5"]]]], 'after an apostrophe');
+  const timeWrites = () => am().writes.filter(w => w[1] === 19 || w[1] === 20).map(w => w[2]);
+  assert.deepStrictEqual(timeWrites(), [[[540 / 1440]], [[590 / 1440]]], 'the times as fractions of a day, as a move writes them');
+  assert.deepStrictEqual([props, logged2()[1]], [{}, ['ARCHY', '2027-28', 2, 'AU ARCHY 205 A', 'Row put back', 'blank row', row205]], 'the kept cells are deleted; logged');
+  // No kept cells: refused. Kept cells that name another course: refused.
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual(x, rreply(false, 'The planner no longer has the cells of ARCHY 205 A, so it cannot put it back. Nothing was saved. The Planner changes tab lists what the row had.', null), 'no kept cells');
+  props[KEY(3)] = JSON.stringify({ at: 1, heads: [], values: [], shown: ['AU', '2027', 'ARCHY', '208', 'A'] });
+  x = rs('owner@uw.edu', rst(3, 205));
+  assert.strictEqual(x.message, 'The cells the planner kept for row 3 of the 2027-28 tab of the ARCHY planning sheet are for AU ARCHY 208 A, so it cannot put ARCHY 205 A back. Nothing was saved.', 'kept cells for another course');
+  props[KEY(3)] = '{"at":1,"heads":[],"shown":[]}';
+  assert(/no longer has the cells of ARCHY 205 A/.test(rs('owner@uw.edu', rst(3, 205)).message), 'kept cells with no values');
+  props[KEY(3)] = '{"at":1,"values":[],"shown":[]}';
+  assert(/no longer has the cells of ARCHY 205 A/.test(rs('owner@uw.edu', rst(3, 205)).message), 'kept cells with no headings');
+  props[KEY(3)] = '{';
+  assert(/no longer has the cells of ARCHY 205 A/.test(rs('owner@uw.edu', rst(3, 205)).message), 'kept cells that are not JSON');
+  assert.strictEqual(am().writes.length, 18, 'the refusals wrote nothing');
+
+  // The last course row removed, a new course added in its place and then removed, then the first put back: each
+  // removal keeps its own cells.
+  resetR();
+  delete am().formulas['5,23'];
+  const wasLast = plain(am().rows[4]);
+  const sp361 = { expect: ex(361, MWd, 570, 620, { quarter: 'SP' }) };
+  assert(rs('owner@uw.edu', clr(5, 361, [MWd, 570, 620], sp361)).ok, 'the last course row removed');
+  assert.strictEqual(rs('owner@uw.edu', addq()).row.row, 5, 'a new course takes its row');
+  assert(rs('owner@uw.edu', clr(5, 317, [MWd, null, null], { expect: ex(317, MWd, null, null, { quarter: 'SP' }) })).ok, 'and is removed');
+  assert.deepStrictEqual(Object.keys(props), [KEY(5, 'SP|ARCHY|361|A'), KEY(5, 'SP|ARCHY|317|A')], 'both rows are kept');
+  x = rs('owner@uw.edu', Object.assign(rst(5, 361), { expect: { quarter: 'SP', prefix: 'ARCHY', number: '361', section: 'A' } }));
+  assert.deepStrictEqual([x.ok, x.message, plain(am().rows[4]), Object.keys(props)], [true, 'Put back on the ARCHY planning sheet: ARCHY 361 A, in row 5 of the 2027-28 tab.', wasLast,
+    [KEY(5, 'SP|ARCHY|317|A')]], 'the first course is put back; the new course\'s cells are still kept');
+  // A date in another column goes back as a date.
+  resetR();
+  const sept = new Date(2027, 8, 1);
+  am().rows[2][22] = sept;
+  assert(rs('owner@uw.edu', clr(3, 208, [TTHd, 630, 710])).ok && rs('owner@uw.edu', rst(3, 208)).ok, 'a row with a date in Course Notes, removed and put back');
+  assert.deepStrictEqual([kinds(am().rows[2])[22], am().rows[2][22].getTime(), am().writes.filter(w => w[1] === 23).map(w => w[2])], ['date', sept.getTime(), [[[sept.toISOString()]]]],
+    'the date written as a date (writes are recorded as JSON)');
+  // Put back when a column was added, deleted or renamed since the removal: refused, the cells still kept.
+  resetR();
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().rows[0][12] = 'Seats';
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x, am().writes.length, Object.keys(props)], [rreply(false, 'The columns of the 2027-28 tab of the ARCHY planning sheet have changed since ARCHY 205 A was removed (column M was "Enrollment" and is now "Seats"), ' +
+    'so the planner cannot put it back. Nothing was saved. The Planner changes tab lists what the row had.', null), 1, [KEY(2)]], 'a column renamed');
+  am().rows[0][12] = 'Enrollment';
+  am().rows.forEach(r => r.pop());
+  assert(/column W was "Course Notes" and is now ""/.test(rs('owner@uw.edu', rst(2, 205)).message), 'a column deleted');
+  am().rows.forEach((r, i) => r.push(i ? '' : 'Course Notes', i ? '' : 'Room Notes'));
+  am().rows[0][12] = ' Enrollment ';
+  assert(rs('owner@uw.edu', rst(2, 205)).ok, 'a column added after the last, and spaces around a heading: put back');
+  // Put back when the row is no longer blank: after the tab's last filled row, with the old row's formats.
+  resetR();
+  rs('ed.archy@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().rows[1] = rrow('AU', '2027', '210', { A: 1 });
+  x = rs('ed.archy@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x.ok, x.message, x.row], [true, 'Put back on the ARCHY planning sheet: ARCHY 205 A, in row 6 of the 2027-28 tab, since row 2 is no longer blank.', { row: 6, days: MWFd, start: 540, end: 590 }], 'put back at the end');
+  assert.deepStrictEqual([am().writes[1], am().formats['6,3'], am().writes.filter(w => w[1] === 7).length], [[2, 2, 'copy formats to 6'], '@', 2], 'the old row\'s formats first');
+  assert.deepStrictEqual([plain(am().rows[5].slice(1)), kinds(am().rows[5]).slice(1)], [was2.slice(1), kinds2.slice(1)], 'the cells from B, of the same types');
+  assert.deepStrictEqual(logged2()[1].slice(0, 6), ['ARCHY', '2027-28', 6, 'AU ARCHY 205 A', 'Row put back', 'blank row (it was row 2)'], 'logged with the old row; by the editor');
+  assert.strictEqual(logRows[2][1], 'ed.archy@uw.edu');
+  // A row with a formula is not blank, though it shows nothing.
+  resetR();
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().formulas['2,10'] = '=""';
+  assert.strictEqual(rs('owner@uw.edu', rst(2, 205)).row.row, 6, 'a formula in the cleared row: put back at the end');
+  // The last row, once cleared, is past the tab's last filled row: it is put back where it was.
+  resetR();
+  delete am().formulas['5,23'];
+  const was5 = plain(am().rows[4]);
+  assert(rs('owner@uw.edu', clr(5, 361, [MWd, 570, 620], { expect: ex(361, MWd, 570, 620, { quarter: 'SP' }) })).ok && am().getLastRow() === 4, 'the last row removed');
+  x = rs('owner@uw.edu', Object.assign(rst(5, 361), { expect: { quarter: 'SP', prefix: 'ARCHY', number: '361', section: 'A' } }));
+  assert.deepStrictEqual([x.ok, x.row.row, plain(am().rows[4])], [true, 5, was5], 'and put back in its row');
+  // A row with start TBD: the page reads its start as none; Put back writes TBD again.
+  resetR();
+  x = rs('owner@uw.edu', clr(4, 300, [NO, null, null], { expect: ex(300, NO, null, null, { quarter: 'WI' }) }));
+  assert(x.ok, 'start TBD: ' + x.message);
+  x = rs('owner@uw.edu', Object.assign(rst(4, 300), { expect: { quarter: 'WI', prefix: 'ARCHY', number: '300', section: 'A' } }));
+  assert.deepStrictEqual([x.ok, am().rows[3][18]], [true, 'TBD'], 'TBD put back');
+  // Text that starts with = is put back as text, not a formula; a formula in column A is not the planner's to refuse.
+  resetR();
+  am().rows[2][22] = '=not a formula';
+  am().formulas['3,1'] = '=ROW()';
+  assert(rs('owner@uw.edu', clr(3, 208, [TTHd, 630, 710])).ok, 'a formula in A');
+  x = rs('owner@uw.edu', rst(3, 208));
+  assert.deepStrictEqual([x.ok, am().rows[2][22], am().formulas['3,23'], am().writes.filter(w => w[1] === 23)], [true, '=not a formula', undefined, [[3, 23, [["'=not a formula"]]]]], 'text that starts with =');
+  // A clear that leaves a cell: the row is written again.
+  resetR();
+  am().clearSkips = [9];
+  x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual([x, plain(am().rows[1]), props], [rreply(false, left, null), was2, {}], 'a cell left after the clear');
+  assert(logged.some(m => /ARCHY 205 A was not blank after clearing/.test(m)), 'logged');
+  // A tab on the layout before # Readers.
+  resetR([oldLayout[0].concat(['Course Notes']), rrow('AU', '2027', '205', {}).slice(0, 11).concat(rrow('AU', '2027', '205', {}).slice(12))]);
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x.message, am().writes.length], ['ARCHY 2027-28: column L is not # Readers. Run Admin Tools > Add # Readers column first. Nothing was saved.', 0], 'the old layout');
+
+  // Refusals under the lock: another course, other days or times, a formula, a row past the end or with no course, a
+  // row too long to keep. Nothing is written or kept.
+  resetR(rrows().concat([r({ B: 'AU', C: '2027' }).concat(['']), rrow('AU', '2027', '209', { A: 1 }, 'n'.repeat(4000))]));
+  Object.assign(am().formulas, { '5,23': '=UPPER("x")' });
+  [[clr(3, 209, [TTHd, 630, 710]), { conflict: true, stale: true }, /^Row 3 of the 2027-28 tab of the ARCHY planning sheet now has AU ARCHY 208 A, where the planner read AU ARCHY 209 A: rows have been added or deleted since\. Nothing was saved\. Reload the page/, 'another course'],
+    [clr(3, 208, [TTHd, 630, 710], { expect: ex(208, TTHd, 630, 710, { section: 'B' }) }), { conflict: true, stale: true }, /now has AU ARCHY 208 A, where the planner read AU ARCHY 208 B/, 'another section'],
+    [clr(40, 208, [TTHd, 630, 710]), { stale: true }, /^Row 40 is past the end of the 2027-28 tab of the ARCHY planning sheet, so rows have been deleted since the planner read it\. Nothing was saved\. Reload/, 'past the end'],
+    [clr(6, 208, [TTHd, 630, 710]), { stale: true }, /^Row 6 of the 2027-28 tab of the ARCHY planning sheet is not a course row, so nothing was saved\. Reload/, 'no course'],
+    [clr(5, 361, [MWd, 570, 620], { expect: ex(361, MWd, 570, 620, { quarter: 'SP' }) }), {}, /^ARCHY 361 A has a formula in its Course Notes cell on the planning sheet, so the planner cannot remove it\. Nothing was saved\.$/, 'a formula'],
+    [clr(7, 209, [NO, null, null]), {}, /^ARCHY 209 A’s row has more text than the planner can keep for Put back, so it was not removed\. Nothing was saved\.$/, 'too long to keep']
+  ].forEach(([request, more, re, what]) => {
+    x = rs('owner@uw.edu', request);
+    assert(!x.ok && !x.busy && x.row === null && x.conflict === !!more.conflict && x.stale === !!more.stale && re.test(x.message), what + ': ' + x.message);
+  });
+  [[TTHd, 630, 680], [MWd, 630, 710], [['X', 'X', '', 'X', ''], 630, 710], [TTHd, null, 710]].forEach(was => {
+    x = rs('owner@uw.edu', clr(3, 208, was));
+    assert.deepStrictEqual(x, rreply(false, 'The planning sheet’s days and times for ARCHY 208 A changed since the planner read them: it now has T/Th 10:30 AM to 11:50 AM. Nothing was removed. ' +
+      'The planner shows it again as the planning sheet has it; remove it again if you still want to.', { row: 3, days: TTHd, start: 630, end: 710 }, { conflict: true, sameCourse: true }), 'other days or times: ' + JSON.stringify(was));
+  });
+  assert(rs('owner@uw.edu', clr(3, 208, [['', 'x', '', 'X', ''], 630, 710])).ok, 'a lowercase x counts as X');
+  assert.deepStrictEqual([am().writes.length, Object.keys(props), logged2().length], [1, [KEY(3, 'AU|ARCHY|208|A')], 1], 'only that removal wrote or kept anything');
+  // Before the lock: nothing written, no lock taken.
+  resetR();
+  const rowRefusals = [
+    ['owner@uw.edu', undefined, /^The page asked for a change the planner cannot make/, 'no request'],
+    ['owner@uw.edu', { kind: 'move' }, /^The page asked for a change the planner cannot make/, 'another kind'],
+    ['', clr(2, 205, [MWFd, 540, 590]), /cannot see which account/, 'a hidden email'],
+    ['student@uw.edu', clr(2, 205, [MWFd, 540, 590]), /view this plan but not change it\. To change ARCHY courses/, 'a viewer'],
+    ['ed.archy@uw.edu', addq({ sheet: 'ANTH' }), /view this plan but not change it\. To change ANTH courses/, 'an editor of another sheet'],
+    ['owner@uw.edu', clr(2, 205, [MWFd, 540, 590], { sheet: ids.ARCHY }), /No planning sheet has that name/, 'a sheet ID'],
+    ['owner@uw.edu', addq({ tab: 'Settings' }), /tabs of the academic years/, 'another tab'],
+    ['owner@uw.edu', clr(1, 205, [MWFd, 540, 590]), /^That is not a course row/, 'the headings'],
+    ['owner@uw.edu', clr('2', 205, [MWFd, 540, 590]), /^That is not a course row/, 'a row as text'],
+    ['owner@uw.edu', rst(2.5, 205), /^That is not a course row/, 'a row that is not whole'],
+    ['owner@uw.edu', clr(2, 205, [MWFd, 540, 590], { expect: null }), /did not say which course/, 'no expect'],
+    ['owner@uw.edu', rst(2, 205, { expect: { quarter: 'AU', prefix: 'ARCHY', number: '205' } }), /did not say which course/, 'no section'],
+    ['owner@uw.edu', clr(2, 205, [MWFd, 540, 590], { expect: { quarter: 'AU', prefix: 'ARCHY', number: '205', section: 'A' } }), /did not say which course/, 'a removal with no days'],
+    ['owner@uw.edu', clr(2, 205, [MWFd, -1, 590]), /did not say which course/, 'an expected start that is not a time'],
+    ['owner@uw.edu', clr(2, 205, [MWFd, 540, '590']), /did not say which course/, 'an expected end as text'],
+    ['owner@uw.edu', addq({ quarter: 'SU' }), /quarter of AU, WI or SP/, 'summer'],
+    ['owner@uw.edu', addq({ number: '31' }), /three-digit course number/, 'two digits'],
+    ['owner@uw.edu', addq({ number: '3xx' }), /three-digit course number/, 'a number with letters'],
+    ['owner@uw.edu', addq({ section: 'a' }), /section must be blank or one or two capital letters/, 'a lowercase section'],
+    ['owner@uw.edu', addq({ section: 'ABC' }), /section must be blank or one or two capital letters/, 'three letters'],
+    ['owner@uw.edu', addq({ section: null }), /section must be blank or one or two capital letters/, 'no section'],
+    ['owner@uw.edu', addq({ days: ['X', '', 'X', ''] }), /sent days the planner cannot save/, 'four days'],
+    ['owner@uw.edu', addq({ start: 419, end: 500 }), /^A start or end time must be blank, or TBD for a start not known yet, or from 7:00 AM to 10:00 PM/, 'a start before 7:00 AM'],
+    ['owner@uw.edu', addq({ start: 600, end: 1321 }), /^A start or end time must be blank/, 'an end after 10:00 PM'],
+    ['owner@uw.edu', addq({ start: 600, end: 600 }), /^A start or end time must be blank/, 'an end at the start'],
+    ['owner@uw.edu', addq({ start: 600, end: '' }), /^A start or end time must be blank/, 'a start with no end'],
+    ['owner@uw.edu', addq({ start: 'TBD', end: 600 }), /^A start or end time must be blank/, 'an end beside a TBD start'],
+    ['owner@uw.edu', addq({ start: '600', end: 680 }), /^A start or end time must be blank/, 'a start as text'],
+    ['owner@uw.edu', addq({ number: '999' }), /^ARCHY 999 is not on the forecast’s catalog list \(the Ref_GenEd tab\), so the planner cannot add it\. Nothing was saved\.$/, 'a course not in the catalog']
+  ];
+  rowRefusals.forEach(([who, request, re, what]) => {
+    x = rs(who, request);
+    assert(x.ok === false && !x.conflict && !x.stale && !x.busy && x.row === null && re.test(x.message), what + ': ' + x.message);
+  });
+  assert(!am().writes.length && !Object.keys(props).length && !logRows.length && !lockCalls.length, 'the refusals wrote nothing and took no lock');
+
+  // Add: after the last course row, with its formats; Year and Course # as text, as the tab has them; the title from
+  // Ref_GenEd; TBA as the instructor; X on the days; TBD for a start not known yet.
+  resetR();
+  am().formats['5,7'] = '0';
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual(x, rreply(true, 'Added to the ARCHY planning sheet: SP ARCHY 317 A, in row 6 of the 2027-28 tab, with M/W, start TBD, end blank.', { row: 6, days: MWd, start: null, end: null }), 'a new course');
+  assert.deepStrictEqual(am().writes, [[5, 2, 'copy formats to 6'], [6, 2, [['SP']]], [6, 3, 'format @'], [6, 3, [['2028']]], [6, 4, [['ARCHY']]], [6, 5, 'format @'], [6, 5, [['317']]], [6, 6, [['A']]],
+    [6, 8, [['Archaeology of Food']]], [6, 9, [['TBA']]], [6, 14, [['X']]], [6, 16, [['X']]], [6, 19, [['TBD']]]], 'the cells written');
+  assert.deepStrictEqual([am().formats['6,7'], am().rows[5][0], kinds(am().rows[5]).slice(2, 5)], ['0', '', ['string', 'string', 'string']], 'formats copied; A not written; text kept');
+  assert.deepStrictEqual(logged2(), [['ARCHY', '2027-28', 6, 'SP ARCHY 317 A', 'Row added', 'blank row', 'Quarter: SP; Year: 2028; Prefix: ARCHY; Course #: 317; Section: A; Title: Archaeology of Food; Instructor: TBA; Mon: X; Wed: X; Time start: TBD']], 'logged');
+  // Times, in AU (the first year of the tab), as fractions of a day; another section of a course the tab has.
+  x = rs('owner@uw.edu', addq({ quarter: 'AU', number: '205', section: 'B', days: TTHd, start: 600, end: 680 }));
+  assert.deepStrictEqual([x.message, x.row], ['Added to the ARCHY planning sheet: AU ARCHY 205 B, in row 7 of the 2027-28 tab, with T/Th 10:00 AM to 11:20 AM.', { row: 7, days: TTHd, start: 600, end: 680 }], 'times');
+  assert.deepStrictEqual([am().rows[6][2], am().rows[6][7], am().writes.slice(-2)], ['2027', 'Introduction to Archaeology', [[7, 19, [[600 / 1440]]], [7, 20, [[680 / 1440]]]]], 'the year from the tab; the start, then the end');
+  assert.deepStrictEqual(rs('owner@uw.edu', addq({ quarter: 'AU', number: '205', section: 'B', days: NO, start: '', end: '' })), rreply(false,
+    'The 2027-28 tab of the ARCHY planning sheet already has AU ARCHY 205 B, so the planner did not add it again. Nothing was saved. Reload the page to see it.', null), 'a course the tab has');
+  x = rs('owner@uw.edu', addq({ number: '205', section: '', days: NO, start: '', end: '' }));
+  assert.deepStrictEqual([x.message, am().rows[7][5], am().writes.filter(w => w[0] === 8).map(w => w[1])], ['Added to the ARCHY planning sheet: SP ARCHY 205, in row 8 of the 2027-28 tab, with no days or times.', '', [2, 3, 3, 4, 5, 5, 8, 9]],
+    'no section, no days, no times');
+  // A time cell with no time format gets one first.
+  resetR();
+  am().formats['5,19'] = 'General';
+  rs('owner@uw.edu', addq({ start: 600, end: 680 }));
+  assert.deepStrictEqual(am().writes.slice(-3), [[6, 19, 'format h:mm am/pm'], [6, 19, [[600 / 1440]]], [6, 20, [[680 / 1440]]]], 'a time format where the copied format had none');
+  // Numbers, where most of the tab's rows have numbers; text on a tie and on an empty tab.
+  resetR([rhead.slice(), rrow('AU', 2027, 205, {}), rrow('AU', 2027, 208, {}), rrow('WI', '2028', 300, {})]);
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x.ok, am().writes.filter(w => w[1] === 3 || w[1] === 5), kinds(am().rows[4]).slice(2, 5)], [true, [[5, 3, [[2028]]], [5, 5, [[317]]]], ['number', 'string', 'number']], 'numbers');
+  const note = rhead.map((h, i) => i === 22 ? 'A note' : '');
+  resetR([rhead.slice(), rrow('AU', 2027, 205, {}), rrow('AU', 2027, 208, {}), note, note.slice(), note.slice()]);
+  assert.deepStrictEqual([rs('owner@uw.edu', addq()).row.row, kinds(am().rows[6]).slice(2, 5)], [7, ['number', 'string', 'number']], 'blank cells are not counted as text');
+  resetR([rhead.slice(), rrow('AU', 2027, 205, {}), rrow('AU', '2027', '208', {})]);
+  rs('owner@uw.edu', addq());
+  assert.deepStrictEqual(am().writes.filter(w => w[1] === 3), [[4, 3, 'format @'], [4, 3, [['2028']]]], 'text on a tie');
+  resetR([rhead.slice()]);
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x.row.row, am().writes.slice(0, 3)], [2, [[2, 2, [['SP']]], [2, 3, 'format @'], [2, 3, [['2028']]]]], 'an empty tab: row 2, text, no formats to copy');
+  // The row after the last course when it is blank, even with filled rows below; else after the last filled row.
+  resetR(rrows().concat([rhead.map(() => ''), rhead.map((h, i) => i === 22 ? 'A note' : '')]));
+  assert.strictEqual(rs('owner@uw.edu', addq()).row.row, 6, 'the blank row after the last course');
+  resetR(rrows().concat([rhead.map((h, i) => i === 22 ? 'A note' : '')]));
+  assert.strictEqual(rs('owner@uw.edu', addq()).row.row, 7, 'after the last filled row');
+  // Not past row 200, which the forecast reads to; not past the tab's last row.
+  resetR([rhead.slice()].concat(Array.from({ length: 198 }, () => rrow('AU', '2027', '205', {}))));
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x.ok, x.row.row], [true, 200], 'row 200');
+  const writes200 = am().writes.length;
+  x = rs('owner@uw.edu', addq({ number: '205', section: 'C' }));
+  assert.deepStrictEqual([x, am().writes.length], [rreply(false, 'ARCHY 205 C was not added: it would be row 201 of the 2027-28 tab of the ARCHY planning sheet, past row 200, the last row the forecast reads. Nothing was saved.', null), writes200], 'row 201');
+  resetR(null, { maxRows: 5 });
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x.message, am().writes.length], ['ARCHY 317 A was not added: the 2027-28 tab of the ARCHY planning sheet has no empty row after its last course. Nothing was saved.', 0], 'a full tab');
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().rows[1] = rrow('AU', '2027', '210', { A: 1 });
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x.message, am().writes.length, Object.keys(props)], ['ARCHY 205 A cannot be put back: row 2 is no longer blank, and the 2027-28 tab of the ARCHY planning sheet has no empty row after its last course. Nothing was saved.',
+    1, [KEY(2)]], 'Put back into a full tab: refused; the cells are still kept');
+
+  // A write that fails or reads back wrong is undone; the kept cells go only once the row is as it was.
+  resetR();
+  am().failClear = true;
+  x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual([x, plain(am().rows[1]), kinds(am().rows[1]), props, timeWrites()], [rreply(false, left, null), was2, kinds2, {}, [[[540 / 1440]], [[590 / 1440]]]],
+    'a clear that fails: the row is written again, of the same types, its times as fractions of a day, and nothing is kept');
+  assert(!JSON.stringify(x).includes('secret-detail') && logged.some(m => /secret-detail/.test(m)) && !logRows.length, 'Google\'s text only in the executions log; nothing on Planner changes');
+  am().failWhen = () => true;
+  x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual([x, Object.keys(props)], [rreply(false, notBack(2), null, { stale: true }), [KEY(2)]], 'a row that cannot be written again: named, a reload needed, the cells still kept');
+  delete am().failWhen; delete am().failClear;
+  resetR();
+  rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  am().twist = v => v === 'Field trip' ? 'Field Trip' : v;
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert.deepStrictEqual([x, am().rows[1].slice(1).every(v => v === ''), Object.keys(props)], [rreply(false, left, null), true, [KEY(2)]], 'a cell that reads back wrong: cleared again; the cells still kept');
+  assert(logged.some(m => /reads back with "Field Trip" \(string\) where it had "Field trip" \(string\) in column W/.test(m)), 'the reason is logged');
+  am().twist = v => v === '5' ? 5 : v;
+  x = rs('owner@uw.edu', rst(2, 205));
+  assert(!x.ok && logged.some(m => /reads back with "5" \(number\) where it had "5" \(string\) in column G/.test(m)), 'text that stays a number is not put back');
+  am().twist = v => v === 'Field trip' ? 'Field Trip' : v;
+  am().failClear = true;
+  assert.deepStrictEqual(rs('owner@uw.edu', rst(2, 205)), rreply(false, notBack(2), null, { stale: true }), 'and when it cannot be cleared again');
+  delete am().failClear;
+  am().rows[1] = rrow('AU', '2027', '210', {});
+  am().failClear = true;
+  assert.deepStrictEqual(rs('owner@uw.edu', rst(2, 205)), rreply(false, notBack(6), null, { stale: true }), 'the row named is the one written: row 6');
+  resetR();
+  am().failClear = true;
+  am().twist = v => v === 'Field trip' ? 'Field Trip' : v;
+  assert.deepStrictEqual([rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590])), Object.keys(props)], [rreply(false, notBack(2), null, { stale: true }), [KEY(2)]],
+    'a clear whose row is written again but reads back wrong: named; the cells still kept');
+  resetR();
+  am().twist = v => v === '317' ? '318' : v;
+  x = rs('owner@uw.edu', addq());
+  assert.deepStrictEqual([x, am().rows[5].every(v => v === ''), logRows.length], [rreply(false, left, null), true, 0], 'an add that reads back wrong is cleared');
+  assert(logged.some(m => /ARCHY 317 A reads back as SP ARCHY 318 A, M\/W, start TBD, end blank, Year and Course # as string and string$/.test(m)), 'the reason is logged');
+  am().twist = v => v === '2028' ? 2028 : v;
+  assert(!rs('owner@uw.edu', addq()).ok && logged.some(m => /Year and Course # as number and string/.test(m)), 'a Year that comes back a number');
+  am().twist = v => v === '317' ? 317 : v;
+  assert(!rs('owner@uw.edu', addq()).ok && logged.some(m => /Year and Course # as string and number/.test(m)), 'a Course # that comes back a number');
+  // A time cell that reads back a minute after m (a number written to a time cell reads back as a Date).
+  const offAt = m => v => v && typeof v.getTime === 'function' && v.getHours() * 60 + v.getMinutes() === m ? new Date(1899, 11, 30, 0, m + 1, 0) : v;
+  [[v => v === 'TBD' ? 'TBA' : v, {}, 'TBD that reads back as TBA'], [v => v === 'X' ? '' : v, {}, 'a day that reads back blank'],
+    [offAt(600), { start: 600, end: 680 }, 'a start a minute off'], [offAt(680), { start: 600, end: 680 }, 'an end a minute off'],
+    [v => v === 'A' ? 'B' : v, {}, 'another section'], [v => v === 'SP' ? 'WI' : v, {}, 'another quarter'], [v => v === 'ARCHY' ? 'ANTH' : v, {}, 'another prefix']
+  ].forEach(([tw, more, what]) => {
+    am().twist = tw;
+    x = rs('owner@uw.edu', addq(more));
+    assert.deepStrictEqual([x, am().rows[5].every(v => v === '')], [rreply(false, left, null), true], what);
+  });
+  delete am().twist;
+  am().failWhen = (row, col) => col === 8;
+  assert.deepStrictEqual([rs('owner@uw.edu', addq()), am().rows[5].every(v => v === '')], [rreply(false, left, null), true], 'a write that fails');
+  am().failClear = true;
+  assert.deepStrictEqual(rs('owner@uw.edu', addq()), rreply(false, notBack(6), null, { stale: true }), 'and cannot be cleared');
+  // A busy lock; a failure while reading; kept cells that cannot be saved; a tab that is missing.
+  resetR();
+  lockFree = false;
+  x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual([x, am().writes.length], [rreply(false, 'Another change is being saved. Try again in a moment.', null, { busy: true }), 0], 'a busy lock');
+  lockFree = true;
+  propsFail = true;
+  x = rs('owner@uw.edu', clr(2, 205, [MWFd, 540, 590]));
+  assert.deepStrictEqual([x, am().writes.length, lockCalls.slice(-1)], [rreply(false, 'The change could not be saved. The script owner can see why in the script’s executions log.', null), 0, ['release']],
+    'cells that cannot be kept: nothing cleared');
+  propsFail = false;
+  const keepRowApp = ctx.SpreadsheetApp;
+  ctx.SpreadsheetApp = Object.assign({}, keepRowApp, { openById: () => { throw new Error('Exception: secret-detail ' + ids.ARCHY); } });
+  x = rs('owner@uw.edu', addq());
+  ctx.SpreadsheetApp = keepRowApp;
+  assert(!x.ok && !x.stale && !JSON.stringify(x).includes('secret-detail') && lockCalls.slice(-1)[0] === 'release', 'a failure while reading');
+  assert.strictEqual(rs('owner@uw.edu', addq({ tab: '2026-27' })).message, 'The ARCHY planning sheet has no tab named 2026-27, so nothing was saved.', 'a tab that is missing');
+  logTab = null;
+  rs('owner@uw.edu', addq());
+  logTab.fail = true;
+  x = rs('owner@uw.edu', clr(6, 317, [MWd, null, null], { expect: ex(317, MWd, null, null, { quarter: 'SP' }) }));
+  assert(x.ok && /is now a blank row\. It was not recorded on the Planner changes tab/.test(x.message), 'a removal the log missed is said: ' + x.message);
+
+  // Kept cells: those older than 90 days go, then the oldest, so at most 150 are kept; other properties stay.
+  const pp = {}, day = 86400000, now0 = Date.UTC(2026, 11, 14);
+  const fakeProps = { getProperties: () => Object.assign({}, pp), deleteProperty: k => { delete pp[k]; } };
+  Object.assign(pp, { other: 'x', 'plannerCleared|old': JSON.stringify({ at: now0 - 90 * day - 1 }), 'plannerCleared|edge': JSON.stringify({ at: now0 - 90 * day }), 'plannerCleared|bad': '{' });
+  S('plannerPruneCleared_')(fakeProps, now0, 100);
+  assert.deepStrictEqual(Object.keys(pp).sort(), ['other', 'plannerCleared|edge'], 'older than 90 days, or unreadable: deleted');
+  for (let i = 0; i < 150; i++) pp['plannerCleared|r' + i] = JSON.stringify({ at: now0 - i * 1000 });
+  S('plannerPruneCleared_')(fakeProps, now0, 100);
+  assert.deepStrictEqual([Object.keys(pp).length, 'other' in pp, 'plannerCleared|edge' in pp, 'plannerCleared|r149' in pp, 'plannerCleared|r148' in pp], [150, true, false, false, true], 'the oldest go, so one more fits under 150');
+  // And the oldest go until the new row fits under 400,000 characters; the size counts the key too.
+  Object.keys(pp).forEach(k => delete pp[k]);
+  const big = n => JSON.stringify({ at: now0 - n * 1000, v: 'x'.repeat(149980) });
+  Object.assign(pp, { 'plannerCleared|a': big(3), 'plannerCleared|b': big(2), 'plannerCleared|c': big(1) });
+  const sizeOf = k => k.length + pp[k].length;
+  const room = 400000 - sizeOf('plannerCleared|b') - sizeOf('plannerCleared|c');
+  S('plannerPruneCleared_')(fakeProps, now0, room);
+  assert.deepStrictEqual(Object.keys(pp), ['plannerCleared|b', 'plannerCleared|c'], 'the oldest goes so the new row fits exactly');
+  S('plannerPruneCleared_')(fakeProps, now0, room + 1);
+  assert.deepStrictEqual(Object.keys(pp), ['plannerCleared|c'], 'one character more: the next oldest goes too');
+  assert.deepStrictEqual([S('plannerRowText_')(['Sort', 'Quarter', ' ', 'Notes'], ['1', ' AU ', '2027', '']), S('plannerRowText_')(['Sort', 'Quarter'], ['1', ' '])],
+    ['Quarter: AU; Column C: 2027', 'blank row'], 'a row in words');
+  assert.deepStrictEqual(plain([S('plannerCellOut_')(tm(9, 0)), S('plannerCellOut_')('x'), S('plannerCellIn_')({ d: 5 }).getTime(), S('plannerCellIn_')(5)]), [{ d: tm(9, 0).getTime() }, 'x', 5, 5], 'a time kept as milliseconds');
+  ctx.PropertiesService = keepProps;
   delete ctx.LockService;
 
   ctx.SpreadsheetApp = savedApp;
   vm.runInContext('settingsCache_ = null', ctx);
-  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners): all checks pass');
+  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells): all checks pass');
 }
 
 // ---------- Course planner, step 4: the grid (PlannerView.gs, PlannerPage.html) ----------
@@ -2754,6 +3161,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { days: NONE, start: null, end: null }), optA3)).now, 'no days or times yet', 'sent to the tray');
   const newDetails = plain(V.details(optPlan, c317, null));
   assert.deepStrictEqual([newDetails.source, newDetails.rows, newDetails.sheet], ['Added in the planner; not on the planning sheet', [], ''], 'a new card');
+  assert.strictEqual(plain(V.details(optPlan, c317, Object.assign({}, c317, { row: 60 }))).source, 'Row 60 of the 2027-28 tab, ARCHY planning sheet', 'a new card once its row is written: the row from the sheet');
+  assert.strictEqual(plain(V.details(optPlan, optA3, Object.assign({}, optA3, { row: 70 }))).source, 'Row 70 of the 2027-28 tab, ARCHY planning sheet', 'a card put back after the last row');
+  const clearedDetails = plain(V.details(optPlan, Object.assign({}, optA3, { start: 630, end: 710 }), Object.assign({}, optA3, { present: false })));
+  assert.deepStrictEqual([clearedDetails.source, clearedDetails.sheet, clearedDetails.rows, a3Row.length > 0],
+    ['Removed from the planning sheet; the planner is writing its row again', '', [], true], 'a cleared row being written again: no sheet slot or sheet row');
 
   // Remove and Back to the tray: Undo gives back the same sections; removedCards lists what is gone.
   const rm = V.removeStep(secs, a3.id, 'remove ARCHY 300 A from the plan');
@@ -2839,7 +3251,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       // A save waits for the test to answer it with runner.ok or runner.fail.
       savePlannerFields(request) { (this.saves = this.saves || []).push(plain(request)); },
       // So does a save of moves; each keeps its own handlers, so a test can answer an older one.
-      savePlannerMoves(request) { (this.moves = this.moves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); } };
+      savePlannerMoves(request) { (this.moves = this.moves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
+      // And a save of a whole row (removed, put back or added).
+      savePlannerRow(request) { (this.rowSaves = this.rowSaves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); } };
     // Timers wait in a queue until the test runs them (flush), so a delay can be checked step by step.
     const timers = new Map();
     let timerId = 0;
@@ -3094,7 +3508,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual(g.buttons('panelBody', /^(Put down|Back to the tray|Remove from the plan)$/).map(b => b.textContent), ['Put down', 'Back to the tray', 'Remove from the plan'], 'the held card\'s actions' + tag);
     g.buttons('panelBody', /^Remove from the plan$/)[0].click();
     assert.deepStrictEqual([g.boxes(a3.id).length, g.el('grid').className], [0, 'grid'], 'removed from the grid' + tag);
-    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 300 A from the plan. Undo or Put back returns it. The planning sheet is unchanged: removals are not saved yet.');
+    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 300 A from the plan. Undo or Put back returns it.');
     assert.strictEqual(g.el('removedBox').textContent, 'Removed from the plan (1)ARCHY 300 A, AU 2027 Put back');
     assert.deepStrictEqual([g.doc.activeElement === g.el('undo'), g.el('undo').getAttribute('aria-label')], [true, 'Undo: remove ARCHY 300 A from the plan'], 'the focus goes to Undo');
     assert.deepStrictEqual(texts('panelBody').slice(-3, -1), ['ASCI: 1 Core or Reqd (ARCHY 482); 0 Aprvd.', 'IA: 2 Core or Reqd (ANTH 486, ARCHY 482); 0 Aprvd.'], 'the options block follows');
@@ -3134,7 +3548,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     // Removing a card whose partner is on another sheet says the partner stays.
     box(a5.id).click();
     g.buttons('panelBody', /^Remove from the plan$/)[0].click();
-    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 486 A from the plan. Undo or Put back returns it. The planning sheet is unchanged: removals are not saved yet. Its partner ANTH 486 A (ANTH sheet) stays in the plan.', 'a partner left in the plan is named' + tag);
+    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 486 A from the plan. Undo or Put back returns it. Its partner ANTH 486 A (ANTH sheet) stays in the plan.', 'a partner left in the plan is named' + tag);
     g.el('undo').click();
     assert.strictEqual(g.boxes(a5.id).length, 2);
   }
@@ -3222,9 +3636,13 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.fire(field('tas'), 'input');
     g.buttons('panelBody', /starts?$/)[0].click();
     assert.strictEqual(field('tas').value, '7', 'choosing days keeps what was typed' + tag);
-    // Copies kept for Undo and Put back take the saved numbers: remove, put back, save, then undo both.
+    // Copies kept for Undo and Put back take the saved numbers: remove, put back, save, then undo both. The row is
+    // cleared and written back first (savePlannerRow), and the TA Save waits for those saves.
+    const rowOk = x => g.runner.rowSaves[g.runner.rowSaves.length - 1].ok(dropNulls(Object.assign({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', row: null }, x)));
     g.buttons('panelBody', /^Remove from the plan$/)[0].click();
+    rowOk({ row: { row: a3.row, days: NONE, start: null, end: null } });
     g.buttons('removedBox', /^Put back$/)[0].click();
+    rowOk({ row: { row: a3.row, days: a3.days, start: a3.start, end: a3.end } });
     box(a3.id).click();
     field('readers').value = '';
     field('tas').value = '3';
@@ -3240,7 +3658,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.el('newCourse').click();
     g.type('newQuery', 'food');
     g.buttons('newList', /317/)[0].click();
-    assert(texts('panelBody').includes('A course added in the planner is not on the planning sheet yet, so its TAs and readers cannot be saved.') && !field('tas'), 'a new card: no fields' + tag);
+    assert(texts('panelBody').includes('This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.') && !field('tas'), 'a new card: no fields until its row is written' + tag);
   }
 
   // Moves (step 6, second part): after each change, the cards whose days or times differ from their rows go to the
@@ -3310,13 +3728,24 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual(calls()[6].request, calls()[5].request, 'then goes again' + tag);
     answer(calls()[6], true, [{ days: NONE, start: null, end: null }]);
     assert.strictEqual(state()[0], 'Saved.', 'saved after the wait' + tag);
-    // A card added in the planner moves in the page only, and the note says so.
+    // A course added in the planner gets its row at once (savePlannerRow), with TBD for its start. Placing it while
+    // that save is on its way waits; then the move goes, to the new row.
     g.el('newCourse').click();
     g.type('newQuery', 'food');
     g.buttons('newList', /317/)[0].click();
+    const adds = () => g.runner.rowSaves || [];
+    const n317 = adds()[0].request;
+    assert.deepStrictEqual(Object.assign({}, n317, { days: null }), { kind: 'add', sheet: 'ARCHY', tab: '2027-28', quarter: 'AU', number: '317', section: 'A', days: null, start: 'TBD', end: '' },
+      'a new course is added to the sheet at once' + tag);
+    assert(n317.days.length === 5 && n317.days.every(d => d === 'X' || d === ''), 'with X days only' + tag);
+    assert.deepStrictEqual([state()[0], g.leave()], ['Saving to the planning sheet…', true], 'saving; leaving asks' + tag);
     g.cells().filter(c => c.className === 'cell lit')[0].click();
-    assert(/^Moved ARCHY 317 A to .*\. ARCHY 317 A was added in the planner, so where it meets is not saved\.$/.test(g.el('note').textContent), 'a new card: ' + g.el('note').textContent + tag);
-    assert.strictEqual(calls().length, 7, 'and nothing is sent' + tag);
+    assert(/^Moved ARCHY 317 A to [^.]*\.$/.test(g.el('note').textContent) && calls().length === 7, 'placed while the add is on its way: the move waits: ' + g.el('note').textContent + tag);
+    adds()[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Added.', row: { row: 60, days: n317.days, start: null, end: null } }));
+    const moved317 = calls()[7].request.rows[0];
+    assert.deepStrictEqual([moved317.row, moved317.expect, typeof moved317.start, typeof moved317.end, adds().length],
+      [60, { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: n317.days, start: '', end: '' }, 'number', 'number', 1], 'then the move goes to the new row' + tag);
+    answer(calls()[7], true, [{ days: moved317.days, start: moved317.start, end: moved317.end }]);
     // At most 40 rows in one save; the rest go in the next.
     const extra = Array.from({ length: 42 }, (_, i) => Object.assign({}, a2, { id: 'ARCHY|2027-28!' + (100 + i), row: 100 + i, section: 'Z' + i }));
     const many = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, plan, { sections: secs.concat(extra) }))));
@@ -3329,15 +3758,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     // Another course in a row: the card goes back, and nothing more is changed or saved until a reload.
     box(a2.id).click();
     g.cell(1, 960).click();
-    assert.deepStrictEqual(calls()[7].request.rows, [want(a2, TTH, 960, 1040, [TTH, 600, 680])], 'a move of ARCHY 269' + tag);
+    assert.deepStrictEqual(calls()[8].request.rows, [want(a2, TTH, 960, 1040, [TTH, 600, 680])], 'a move of ARCHY 269' + tag);
     const moved = 'Row ' + a2.row + ' of the 2027-28 tab of the ARCHY planning sheet now has AU ARCHY 270 A, where the planner read AU ARCHY 269 A: rows have been added or deleted since. Nothing was saved. Reload the page.';
-    answer(calls()[7], false, null, { conflict: true, stale: true, message: moved });
+    answer(calls()[8], false, null, { conflict: true, stale: true, message: moved });
     assert.deepStrictEqual([box(a2.id).style.top, g.el('note').textContent, state()],
       [top(600), moved + ' ARCHY 269 A is back where the planning sheet has it. Undo and Redo no longer include those moves.', ['Changes are not being saved: reload the page.', 'save-state stale']], 'a reload is needed' + tag);
     box(a4.id).click();
     assert.deepStrictEqual([g.el('grid').className, g.el('note').textContent], ['grid', moved], 'a card cannot be picked up' + tag);
     g.el('undo').click();
-    assert.deepStrictEqual([g.el('note').textContent, calls().length, g.leave()], [moved, 8, false], 'nor can Undo change anything; leaving does not ask' + tag);
+    assert.deepStrictEqual([g.el('note').textContent, calls().length, g.leave()], [moved, 9, false], 'nor can Undo change anything; leaving does not ask' + tag);
     // A reload needed while a card is held: it is put down, and a fix button moves nothing.
     const z = runGrid(strip, r => r.ok(replyFor(owner)));
     z.boxes(a10.id)[0].click();
@@ -3402,6 +3831,202 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([undone.days, undone.start, undone.end, undone.expect.start], [['', '', '', '', ''], 'TBD', '', 960], 'Undo asks for TBD where the sheet had it' + tag);
   }
 
+  // Whole rows (step 6, third part): a removed card's row is cleared, a card put back has its row written again, and a
+  // course added in the planner gets a row. One save at a time, rows before moves; the answer's row becomes what the
+  // page knows of the sheet.
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const grid = () => runGrid(strip, r => r.ok(replyFor(owner)));
+    const kit = g => ({
+      box: id => g.boxes(id)[0],
+      rows: () => g.runner.rowSaves || [],
+      moves: () => g.runner.moves || [],
+      state: () => g.el('saveState').textContent,
+      note: () => g.el('note').textContent,
+      paras: () => g.el('panelBody').all().filter(e => e.tagName === 'p').map(e => e.textContent),
+      remove: id => { g.boxes(id)[0].click(); g.buttons('panelBody', /^Remove from the plan$/)[0].click(); },
+      addFood: () => { g.el('newCourse').click(); g.type('newQuery', 'food'); g.buttons('newList', /317/)[0].click(); }
+    });
+    // As google.script.run gives it: fields whose value is null are left out.
+    const answer = (call, x) => call.ok(dropNulls(Object.assign({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', row: null }, x)));
+    const refuse = (call, x) => answer(call, Object.assign({ ok: false, sameCourse: false }, x));
+    const who = c => ({ quarter: c.quarter, prefix: c.prefix, number: c.number, section: c.section });
+    const clearOf = (c, days, start, end, row) => ({ kind: 'clear', sheet: c.sheet, tab: c.tab, row: row || c.row, expect: Object.assign(who(c), { days, start, end }) });
+    const restoreOf = (c, row) => ({ kind: 'restore', sheet: c.sheet, tab: c.tab, row: row || c.row, expect: who(c) });
+    const blankRow = c => ({ row: { row: c.row, days: NONE, start: null, end: null } });
+    const notYet = 'This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.';
+
+    // Remove: the row is cleared at once, expecting what the page read; leaving asks until the answer.
+    let g = grid(), k = kit(g);
+    k.remove(a1.id);
+    assert.deepStrictEqual([k.rows().map(x => x.request), k.state(), g.leave(), k.note()],
+      [[clearOf(a1, MWF, 540, 590)], 'Saving to the planning sheet…', true, 'Removed ARCHY 205 A from the plan. Undo or Put back returns it.'], 'a removal clears its row' + tag);
+    const cleared = 'Removed from the ARCHY planning sheet: ARCHY 205 A, row 2 of the 2027-28 tab, is now a blank row.';
+    answer(k.rows()[0], Object.assign({ message: cleared }, blankRow(a1)));
+    assert.deepStrictEqual([k.state(), g.leave(), k.rows().length, k.moves().length], [cleared, false, 1, 0], 'cleared: the server\'s sentence; nothing waits' + tag);
+    // Undo writes the row back; until the answer, the card's TAs cannot be saved.
+    g.el('undo').click();
+    assert.deepStrictEqual([k.rows()[1].request, g.leave()], [restoreOf(a1), true], 'Undo puts the row back' + tag);
+    k.box(a1.id).click();
+    assert(k.paras().includes(notYet), 'no TA fields while the row is blank' + tag);
+    g.key('Escape');
+    answer(k.rows()[1], { message: 'Put back on the ARCHY planning sheet: ARCHY 205 A, in row 2 of the 2027-28 tab.', row: { row: a1.row, days: MWF, start: 540, end: 590 } });
+    k.box(a1.id).click();
+    assert(!k.paras().includes(notYet) && /^Saving writes row 2 of the 2027-28 tab/.test(k.paras().filter(p => /^Saving writes/.test(p))[0]), 'the fields are back, for row 2' + tag);
+    g.key('Escape');
+    // Redo clears it again; Put back writes it back, and the server put it after the last row (row 70), since row 2
+    // was no longer blank: a move then goes to row 70, and so does the next removal.
+    g.el('redo').click();
+    assert.deepStrictEqual(k.rows()[2].request, clearOf(a1, MWF, 540, 590), 'Redo clears it again' + tag);
+    answer(k.rows()[2], blankRow(a1));
+    g.buttons('removedBox', /^Put back$/)[0].click();
+    assert.deepStrictEqual(k.rows()[3].request, restoreOf(a1), 'Put back' + tag);
+    answer(k.rows()[3], { message: 'Put back on the ARCHY planning sheet: ARCHY 205 A, in row 70 of the 2027-28 tab, since row 2 is no longer blank.', row: { row: 70, days: MWF, start: 540, end: 590 } });
+    k.box(a1.id).click();
+    g.cell(2, 630).click();
+    assert.deepStrictEqual([k.moves().length, k.moves()[0].request.rows[0].row, k.moves()[0].request.rows[0].expect], [1, 70, Object.assign(who(a1), { days: MWF, start: 540, end: 590 })], 'a move goes to row 70' + tag);
+    k.moves()[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: MWF, start: 630, end: 680 }] }));
+    k.remove(a1.id);
+    assert.deepStrictEqual(k.rows()[4].request, clearOf(a1, MWF, 630, 680, 70), 'and a removal clears row 70, as moved' + tag);
+    answer(k.rows()[4], blankRow(Object.assign({}, a1, { row: 70 })));
+
+    // Rows go before moves, one save at a time: a removal made while a move is on its way waits, and a move made while
+    // a row is on its way waits.
+    k.box(a2.id).click();
+    g.cell(1, 960).click();
+    k.remove(a3.id);
+    assert.deepStrictEqual([k.moves().length, k.rows().length, k.state()], [2, 5, 'Saving to the planning sheet…'], 'the removal waits for the move' + tag);
+    k.moves()[1].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: TTH, start: 960, end: 1040 }] }));
+    assert.deepStrictEqual(k.rows()[5].request, clearOf(a3, MW, 600, 680), 'then goes' + tag);
+    k.box(a4.id).click();
+    g.cell(0, 960).click();
+    assert.strictEqual(k.moves().length, 2, 'a move waits for the row' + tag);
+    answer(k.rows()[5], blankRow(a3));
+    assert.deepStrictEqual(k.moves()[2].request.rows.map(x => x.row), [a4.row], 'then goes' + tag);
+    // While # TAs are being saved, rows and moves wait, and the status line counts them.
+    k.moves()[2].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: MW, start: 960, end: 1040 }] }));
+    k.box(a2.id).click();
+    g.el('panelBody').all().filter(e => e.tagName === 'input' && e.id === 'field-tas')[0].value = '2';
+    g.buttons('panelBody', /^Save to the planning sheet$/)[0].click();
+    g.key('Escape');
+    k.box(a10.id).click();
+    g.cells().filter(c => c.className === 'cell lit')[0].click();
+    k.remove(a4.id);
+    assert.deepStrictEqual([k.state(), k.rows().length, k.moves().length], ['2 courses are waiting to be saved…', 6, 3], 'a row and a move waiting' + tag);
+    g.runner.ok({ ok: true, conflict: false, message: 'Saved to the ARCHY planning sheet: ARCHY 269 A now has 2 TAs.', row: { tas: '2', readers: '', sheetRow: [] } });
+    assert.deepStrictEqual([k.rows()[6].request, k.moves().length], [clearOf(a4, MW, 960, 1040), 3], 'the row first' + tag);
+
+    // A removal the server refuses: the card comes back as the sheet has it, and Undo and Redo forget its steps.
+    g = grid(); k = kit(g);
+    k.remove(a3.id);
+    const other = 'The planning sheet’s days and times for ARCHY 300 A changed since the planner read them: it now has T/Th 10:00 AM to 11:20 AM. Nothing was removed.';
+    refuse(k.rows()[0], { conflict: true, sameCourse: true, message: other, row: { row: a3.row, days: TTH, start: 600, end: 680 } });
+    assert.deepStrictEqual([g.boxes(a3.id).length, k.box(a3.id).style.top, k.note(), g.el('undo').disabled, g.el('removedBox').textContent, k.state(), g.leave()],
+      [2, '240px', other + ' ARCHY 300 A is back in the plan. Undo and Redo no longer include its changes.', true, '', '', false], 'a refused removal: the card is back, at the sheet\'s time' + tag);
+    k.box(a3.id).click();
+    g.cell(1, 960).click();
+    assert.deepStrictEqual(k.moves()[0].request.rows[0].expect, Object.assign(who(a3), { days: TTH, start: 600, end: 680 }), 'a move then expects the sheet\'s time' + tag);
+    k.moves()[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: TTH, start: 960, end: 1040 }] }));
+    // Put back the server refuses (it no longer has the cells): the card leaves the plan again, and nothing more is sent.
+    k.remove(a4.id);
+    answer(k.rows()[1], blankRow(a4));
+    g.buttons('removedBox', /^Put back$/)[0].click();
+    const lost = 'The planner no longer has the cells of ARCHY 482 A, so it cannot put it back. Nothing was saved. The Planner changes tab lists what the row had.';
+    refuse(k.rows()[2], { message: lost });
+    assert.deepStrictEqual([g.boxes(a4.id).length, k.note(), g.el('removedBox').textContent, k.rows().length, k.state(), g.leave()],
+      [0, lost + ' ARCHY 482 A is not in the plan. Undo and Redo no longer include its changes.', '', 3, '', false], 'a refused Put back: the card stays out' + tag);
+    // A removal refused because the row has another course: a reload is needed, and the card is back; a removal
+    // waiting behind it is not sent.
+    k.remove(a2.id);
+    k.remove(a10.id);
+    const rowsMoved = 'Row 3 of the 2027-28 tab of the ARCHY planning sheet now has AU ARCHY 270 A, where the planner read AU ARCHY 269 A: rows have been added or deleted since. Nothing was saved. Reload the page.';
+    refuse(k.rows()[3], { conflict: true, stale: true, message: rowsMoved });
+    assert.deepStrictEqual([g.boxes(a2.id).length, k.note(), k.state()], [2, rowsMoved + ' ARCHY 269 A is back in the plan. Undo and Redo no longer include its changes.', 'Changes are not being saved: reload the page.'], 'stale' + tag);
+    k.box(a1.id).click();
+    assert.deepStrictEqual([g.buttons('panelBody', /^Remove from the plan$/).length, g.boxes(a1.id).length, k.rows().length], [0, 3, 4], 'nothing more is changed or sent' + tag);
+
+    // A card moved while its row is being written back: one course waits; its row goes first, then the move, to the row
+    // written. The server refuses the move: Undo and Redo forget the move only, and Undo still takes back Put back.
+    g = grid(); k = kit(g);
+    k.remove(a1.id);
+    answer(k.rows()[0], blankRow(a1));
+    g.buttons('removedBox', /^Put back$/)[0].click();
+    k.box(a1.id).click();
+    g.cell(2, 630).click();
+    refuse(k.rows()[1], { busy: true, message: 'Another change is being saved. Try again in a moment.' });
+    assert.deepStrictEqual([k.state(), k.moves().length], ['1 course is waiting to be saved…', 0], 'one course waiting, its row first' + tag);
+    g.flush();
+    answer(k.rows()[2], { row: { row: 71, days: MWF, start: 540, end: 590 } });
+    assert.deepStrictEqual([k.moves()[0].request.rows[0].row, k.moves()[0].request.rows[0].start], [71, 630], 'then the move, to row 71' + tag);
+    k.moves()[0].ok(dropNulls({ ok: false, conflict: true, sameCourse: true, stale: false, busy: false, message: 'Other times.', rows: [{ days: MWF, start: 540, end: 590 }] }));
+    assert.deepStrictEqual([k.note(), g.el('undo').disabled, g.el('undo').getAttribute('aria-label')],
+      ['Other times. ARCHY 205 A is back where the planning sheet has it. Undo and Redo no longer include those moves.', false, 'Undo: put back ARCHY 205 A'], 'a refused move keeps Put back in Undo' + tag);
+
+    // A new course: added at once. Refused (here, already on the sheet): it leaves the plan.
+    g = grid(); k = kit(g);
+    k.addFood();
+    const add317 = { kind: 'add', sheet: 'ARCHY', tab: '2027-28', quarter: 'AU', number: '317', section: 'A', days: TTH, start: 'TBD', end: '' };
+    assert.deepStrictEqual(k.rows()[0].request, add317, 'a new course' + tag);
+    const dup = 'The 2027-28 tab of the ARCHY planning sheet already has AU ARCHY 317 A, so the planner did not add it again. Nothing was saved. Reload the page to see it.';
+    g.cells().filter(c => c.className === 'cell lit')[0].click();
+    refuse(k.rows()[0], { message: dup });
+    assert.deepStrictEqual([g.boxes('new|ARCHY|2027-28|1').length, k.note(), g.el('undo').disabled, g.el('redo').disabled, k.moves().length, k.state()],
+      [0, dup + ' ARCHY 317 A is not in the plan. Undo and Redo no longer include its changes.', true, true, 0, ''], 'a refused add: the card and its steps go; its move is not sent' + tag);
+    // Undone while the add is on its way: once the row exists, it is cleared, expecting what the server wrote.
+    k.addFood();
+    assert.deepStrictEqual(k.rows()[1].request, add317, 'added again' + tag);
+    g.key('Escape');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.boxes('new|ARCHY|2027-28|2').length, k.rows().length, k.state()], [0, 2, 'Saving to the planning sheet…'], 'undone: the add is still on its way' + tag);
+    answer(k.rows()[1], { message: 'Added.', row: { row: 60, days: TTH, start: null, end: null } });
+    assert.deepStrictEqual(k.rows()[2].request, { kind: 'clear', sheet: 'ARCHY', tab: '2027-28', row: 60, expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: TTH, start: '', end: '' } },
+      'then its row is cleared' + tag);
+    answer(k.rows()[2], { row: { row: 60, days: NONE, start: null, end: null } });
+    // Redo brings it back: its row is written again.
+    g.el('redo').click();
+    assert.deepStrictEqual(k.rows()[3].request, { kind: 'restore', sheet: 'ARCHY', tab: '2027-28', row: 60, expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A' } }, 'Redo writes it back' + tag);
+    answer(k.rows()[3], { row: { row: 60, days: TTH, start: null, end: null } });
+    assert.deepStrictEqual([k.rows().length, k.state(), g.leave()], [4, 'Saved.', false], 'nothing more to save' + tag);
+
+    // A removed course's row taken by a new course, which is then removed too: each Put back names its own course, so
+    // the server writes back the cells it kept for that course.
+    g = grid(); k = kit(g);
+    k.remove(a1.id);
+    answer(k.rows()[0], blankRow(a1));
+    k.addFood();
+    g.cells().filter(c => c.className === 'cell lit')[0].click();
+    answer(k.rows()[1], { message: 'Added.', row: { row: a1.row, days: TTH, start: null, end: null } });
+    const placed = k.moves()[0].request.rows[0];
+    assert.strictEqual(placed.row, a1.row, 'the new course is placed in its row' + tag);
+    k.moves()[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: placed.days, start: placed.start, end: placed.end }] }));
+    k.remove('new|ARCHY|2027-28|1');
+    assert.deepStrictEqual(k.rows()[2].request, { kind: 'clear', sheet: 'ARCHY', tab: '2027-28', row: a1.row, expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: placed.days, start: placed.start, end: placed.end } },
+      'the new course\'s row cleared' + tag);
+    answer(k.rows()[2], blankRow(a1));
+    const backOf = n => g.buttons('removedBox', /^Put back$/).filter(b => new RegExp('^Put back ARCHY ' + n + ' A,').test(b.getAttribute('aria-label')))[0];
+    backOf(205).click();
+    assert.deepStrictEqual(k.rows()[3].request, restoreOf(a1), 'Put back ARCHY 205 A names it' + tag);
+    answer(k.rows()[3], { row: { row: a1.row, days: MWF, start: 540, end: 590 } });
+    backOf(317).click();
+    assert.deepStrictEqual(k.rows()[4].request, { kind: 'restore', sheet: 'ARCHY', tab: '2027-28', row: a1.row, expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A' } },
+      'Put back ARCHY 317 A names it' + tag);
+
+    // A busy lock: the same row goes again after a wait. A failure, or no answer: a reload is needed.
+    g = grid(); k = kit(g);
+    k.remove(a1.id);
+    refuse(k.rows()[0], { busy: true, message: 'Another change is being saved. Try again in a moment.' });
+    assert.deepStrictEqual([k.rows().length, k.state(), g.boxes(a1.id).length, g.leave()], [1, '1 course is waiting to be saved…', 0, true], 'busy: the removal waits; leaving asks' + tag);
+    g.flush();
+    assert.deepStrictEqual(k.rows()[1].request, k.rows()[0].request, 'then goes again' + tag);
+    k.rows()[1].fail(new Error('Authorization is required.'));
+    assert.deepStrictEqual([k.note(), k.state(), g.boxes(a1.id).length],
+      ['The server refused or failed, so the planner cannot tell whether the change was saved: Authorization is required. Reload the page to see the planning sheet.', 'Changes are not being saved: reload the page.', 0], 'a failure' + tag);
+    g = grid(); k = kit(g);
+    k.addFood();
+    k.rows()[0].ok(null);
+    assert.deepStrictEqual([k.note(), k.state()], ['No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.', 'Changes are not being saved: reload the page.'], 'no answer' + tag);
+  }
+
   // Failures are said in the status line, and the spinner stops whatever the outcome.
   const noStart = runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t);
   assert(/^The planner could not start in this page: /.test(noStart.el('status').textContent));
@@ -3416,7 +4041,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between

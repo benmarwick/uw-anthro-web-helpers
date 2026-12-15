@@ -4,9 +4,9 @@
  * function, which the page receives as JSON text (Planner.gs) and calls with the engine: planView_(planRules_()). It
  * uses no Apps Script service and no page document, and changes none of its arguments.
  *
- * A card is a section of the focus sheet's plan-year tab. Its moves stay in the browser; nothing is written to a sheet
- * in step 4. History is a list of steps, each { label, changes: [{ id, before, after }] }, { label, added: card } or
- * { label, removed: card, index }, so Undo and Redo apply a step backwards or forwards.
+ * A card is a section of the focus sheet's plan-year tab. The view writes nothing to a sheet; the page saves each change
+ * through Planner.gs (step 6). History is a list of steps, each { label, changes: [{ id, before, after }] },
+ * { label, added: card } or { label, removed: card, index }, so Undo and Redo apply a step backwards or forwards.
  */
 function planView_(E) {
   const QUARTERS = ['AU', 'WI', 'SP'];
@@ -478,7 +478,9 @@ function planView_(E) {
    * What the details box shows for card c: { name, title, now (where the planner has it), sheet (where the planning
    * sheet has it, when the planner has moved it; else ''), options (cardOptions), source, rows (the sheet row's filled
    * cells, [[heading, text]]), history (enrollment history: null until step 3's history store exists) }. original:
-   * the card as the server sent it, or null for a card added in the planner.
+   * the row as the planning sheet has it (the page's S.originals: present false once the planner has cleared it), or
+   * null for a card added in the planner whose row is not written yet. The row number is the original's, since Put back
+   * can write a row elsewhere and a new card has none.
    */
   function details(plan, c, original) {
     const where = function(x) {
@@ -487,12 +489,14 @@ function planView_(E) {
       return why.charAt(0).toLowerCase() + why.slice(1);
     };
     const same = function(a, b) { return daysKey(E.meetingDays(a.days)) === daysKey(E.meetingDays(b.days)) && a.start === b.start && a.end === b.end; };
+    const onSheet = !!original && original.present !== false;
     return {
       name: c.fullName + (c.section ? ' ' + c.section : ''), title: c.title || 'No title',
-      now: where(c), sheet: original && !same(original, c) ? where(original) : '',
+      now: where(c), sheet: onSheet && !same(original, c) ? where(original) : '',
       options: cardOptions(plan, c),
-      source: original ? 'Row ' + c.row + ' of the ' + c.tab + ' tab, ' + c.sheet + ' planning sheet' : 'Added in the planner; not on the planning sheet',
-      rows: ((original && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
+      source: onSheet ? 'Row ' + original.row + ' of the ' + original.tab + ' tab, ' + original.sheet + ' planning sheet'
+        : original ? 'Removed from the planning sheet; the planner is writing its row again' : 'Added in the planner; not on the planning sheet',
+      rows: ((onSheet && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
       history: null
     };
   }
@@ -522,8 +526,9 @@ function planView_(E) {
 
   /**
    * A new card for a catalog course in quarter q (PLAN.md, "What a tap does"): section A, or the first letter the
-   * course does not use in that quarter; instructor TBA; no time; and the length and days of the latest planning tab
-   * that had the course with a time, which from names ("AU 2026"), else no shape (the page then offers SHAPES).
+   * course does not use in that quarter; instructor TBA; no time, with TBD for its start (tbd), as its new row on the
+   * planning sheet has it (savePlannerRow); and the length and days of the latest planning tab that had the course
+   * with a time, which from names ("AU 2026"), else no shape (the page then offers SHAPES).
    * n makes the id unique within the session.
    */
   function newCard(plan, sections, course, q, n) {
@@ -545,7 +550,7 @@ function planView_(E) {
       fullName: course.fullName, label: [q, course.fullName, letter].join(' '), title: course.title, instructor: 'TBA',
       credits: '', tas: '', readers: '', enrollment: '', seats: null,
       days: [0, 1, 2, 3, 4].map(function(i) { return on.indexOf(i) !== -1 ? 'X' : ''; }),
-      start: null, end: null, joint: '', room: '', rooms: [], roomRequested: false, exempt: false,
+      start: null, end: null, tbd: [true, false], joint: '', room: '', rooms: [], roomRequested: false, exempt: false,
       length: last ? last.end - last.start : null, meetings: last ? on.length : null,
       added: true, from: last ? last.quarter + ' ' + last.year : ''
     };

@@ -11,7 +11,8 @@
  * list cannot say who should edit through the planner.
  * doGet in Code.gs serves the page at ?page=planner. getPlannerData returns the plan (PlanModel.gs). savePlannerFields
  * writes a section's # TAs and # Readers to its planning sheet (step 6, first part), and savePlannerMoves writes days and
- * times as the planner's cards move (step 6, second part). Removals and courses added in the planner are not written.
+ * times as the planner's cards move (step 6, second part), and savePlannerRow clears a removed section's row, writes it
+ * back, or adds a row for a new course (step 6, third part).
  */
 
 /* The planner page for doGet's parameters: the grid, or with check=1 the page check. */
@@ -136,7 +137,7 @@ const PLANNER_LOG_TAB_ = 'Planner changes';
 const PLANNER_LOG_HEADINGS_ = ['When', 'Who', 'Sheet', 'Tab', 'Row', 'Course', 'Field', 'Was', 'Now'];
 
 /* The end of a message that asks for a reload, when the page's row numbers or its picture of a row are out of date. */
-const PLANNER_RELOAD_ = ' Reload the page to read the planning sheet again. A reload loses what the planner has not saved: courses added or removed in it, and this change.';
+const PLANNER_RELOAD_ = ' Reload the page to read the planning sheet again. A reload loses Undo, Redo, the list of removed courses and this change.';
 
 /* Adds rows to PLANNER_LOG_TAB_, making the tab with its headings first if it is missing: each row is [sheet, tab, row,
    course, field, was, now], logged with the time and email. Text that would start a formula is written as text. Returns
@@ -297,7 +298,8 @@ function plannerRowSlot_(values, shown) {
 }
 
 /* A slot in words, for messages and the log: "T/Th 9:30 AM to 10:50 AM", "no days or times", "M/W, no times",
-   "no days, start TBD, end blank", with any other mark after it: "T/Th 9:30 AM to 10:50 AM; quiz section F". */
+   "M/W, start TBD, end blank", "no days, start TBD, end blank", with any other mark after it: "T/Th 9:30 AM to
+   10:50 AM; quiz section F". */
 function plannerSlotText_(slot) {
   const names = ['M', 'T', 'W', 'Th', 'F'];
   const on = [0, 1, 2, 3, 4].filter(function(i) { return slot.days[i].toUpperCase() === 'X'; });
@@ -306,7 +308,8 @@ function plannerSlotText_(slot) {
   const one = function(k) { return slot[k] !== null ? plannerClock_(slot[k]) : slot[k + 'Text'] || 'blank'; };
   const times = slot.start !== null && slot.end !== null ? plannerClock_(slot.start) + ' to ' + plannerClock_(slot.end)
     : slot.start !== null || slot.end !== null || slot.startText || slot.endText ? 'start ' + one('start') + ', end ' + one('end') : '';
-  const out = days && times ? days + ' ' + times : days ? days + ', no times' : times ? 'no days, ' + times : 'no days or times';
+  const whole = slot.start !== null && slot.end !== null;
+  const out = days && times ? days + (whole ? ' ' : ', ') + times : days ? days + ', no times' : times ? 'no days, ' + times : 'no days or times';
   return out + (marks.length ? '; ' + marks.map(function(i) {
     return (slot.days[i].toUpperCase() === 'Q' ? 'quiz section ' : '"' + slot.days[i] + '" on ') + names[i];
   }).join(', ') : '');
@@ -542,6 +545,345 @@ function savePlannerMoves(request) {
   } catch (e) {
     Logger.log('Planner: a move was not saved: ' + (e && e.stack ? e.stack : e));
     return refuse('The move could not be saved. The script owner can see why in the script\u2019s executions log.', { stale: written.length > 0 });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- Rows removed, put back and added (step 6, third part; Ben, 14 December 2026) ----------
+
+/* The last row the forecast reads from a planning tab: Dashboard B25 and C19 end at row 200, as do the Reader needs
+   import (READER_RANGE_) and the Conflict Report. A row the planner added below it would never reach the forecast. */
+const PLANNER_LAST_ROW_ = 200;
+/* A removed row's cells, kept in the script properties so Put back and Undo can write them again. The key names the
+   sheet, tab, row and course, since a new course can take a removed course's row and be removed in turn. A row is
+   kept for PLANNER_CLEARED_DAYS_ days, and at most PLANNER_CLEARED_MAX_ rows and PLANNER_CLEARED_TOTAL_ characters
+   (keys and values) are kept. Apps Script allows 9 KB a value and 500 KB in a script's properties
+   (developers.google.com/apps-script/guides/services/quotas). */
+const PLANNER_CLEARED_ = 'plannerCleared|';
+const PLANNER_CLEARED_DAYS_ = 90, PLANNER_CLEARED_MAX_ = 150, PLANNER_CLEARED_SIZE_ = 8000, PLANNER_CLEARED_TOTAL_ = 400000;
+
+/* A row's filled cells from column B, as the sheet shows them, after their headings: "Quarter: AU; Year: 2027; ...". */
+function plannerRowText_(headings, shown) {
+  const out = [];
+  for (let k = 1; k < shown.length; k++) {
+    const t = String(shown[k] == null ? '' : shown[k]).trim();
+    if (t) out.push((String(headings[k] == null ? '' : headings[k]).trim() || 'Column ' + colLetter_(k + 1)) + ': ' + t);
+  }
+  return out.join('; ') || 'blank row';
+}
+
+/* A cell's value as kept in the script properties, and back: a date or time as { d: milliseconds }. */
+function plannerCellOut_(v) { return v && typeof v.getTime === 'function' ? { d: v.getTime() } : v; }
+function plannerCellIn_(v) { return v && typeof v === 'object' && typeof v.d === 'number' ? new Date(v.d) : v; }
+
+/* Deletes kept rows older than PLANNER_CLEARED_DAYS_ days, then the oldest, so one more of room characters (key and
+   value) fits under PLANNER_CLEARED_MAX_ rows and PLANNER_CLEARED_TOTAL_ characters. */
+function plannerPruneCleared_(props, now, room) {
+  const all = props.getProperties(), keep = [];
+  let total = 0;
+  Object.keys(all).forEach(function(k) {
+    if (k.indexOf(PLANNER_CLEARED_) !== 0) return;
+    let at = 0;
+    try { at = Number(JSON.parse(all[k]).at) || 0; } catch (e) { at = 0; }
+    if (now - at > PLANNER_CLEARED_DAYS_ * 86400000) { props.deleteProperty(k); return; }
+    const size = k.length + String(all[k]).length;
+    keep.push({ k: k, at: at, size: size });
+    total += size;
+  });
+  keep.sort(function(a, b) { return a.at - b.at; });
+  while (keep.length && (keep.length >= PLANNER_CLEARED_MAX_ || total + room > PLANNER_CLEARED_TOTAL_)) {
+    const x = keep.shift();
+    total -= x.size;
+    props.deleteProperty(x.k);
+  }
+}
+
+/**
+ * Called by the planner page to remove a section from its planning sheet, put a removed one back, or add a course
+ * (step 6, third part). Ben chose on 14 December 2026 that a removal clears the row and a new course goes after the
+ * tab's last course row, so no other row moves. One row a call. request: { kind, sheet, tab, ... }:
+ *   clear: { row, expect: { quarter, prefix, number, section, days, start, end } }. Under the script lock the row must
+ *     still name the course and have those days (X or not) and times, as for a move, and have no formula from column
+ *     B. Its cells from column B, with what they show and the headings above them, are kept (PLANNER_CLEARED_); then
+ *     their contents are cleared. Column A is never written: one formula in A1 fills the sort key (PlanningRules.gs).
+ *   restore: { row, expect: { quarter, prefix, number, section } }. If the tab's headings are still those kept, the
+ *     cells kept when that row was cleared are written back in column order: to the row if it is still blank, else to
+ *     the row after the tab's last filled row, with the old row's formats. Each cell must show what it showed before
+ *     and have the same type (text stays text).
+ *   add: { quarter, number, section, days, start, end }. A new row after the tab's last course row (or, when that row
+ *     is not blank, after the tab's last filled row), with formats from the last course row: the quarter, the year
+ *     from the tab, the sheet's prefix, the number, the section, the title from Ref_GenEd, TBA as the instructor (Data
+ *     Check's advice for an unknown instructor), and the days (X only) and times as for a move, with TBD for a start
+ *     not known yet. Year and Course # are written as text or as numbers, as most of the tab's rows have them, since
+ *     the forecast's QUERY imports read a column's less common type as empty. It refuses a course not in Ref_GenEd and
+ *     a quarter, number and section the tab already has.
+ * Rows past PLANNER_LAST_ROW_ or past the end of the tab are never written. A write that fails or reads back wrong is
+ * undone. Each change is recorded on PLANNER_LOG_TAB_ with the row in words, so the owner can rebuild a row by hand.
+ * Returns { ok, conflict, sameCourse, stale, busy, message, row: null or { row, days, start, end } }: after a clear, the
+ * row (blank); after a restore or an add, the row written; when a clear finds other days or times, the row as it is.
+ */
+function savePlannerRow(request) {
+  const refuse = function(message, more) {
+    return Object.assign({ ok: false, conflict: false, sameCourse: false, stale: false, busy: false, message: message, row: null }, more || {});
+  };
+  const q = request && typeof request === 'object' ? request : {};
+  const kind = q.kind;
+  if (['clear', 'restore', 'add'].indexOf(kind) === -1) return refuse('The page asked for a change the planner cannot make, so nothing was saved.');
+  const access = plannerAccess_();
+  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const src = planningSources_(ss);
+  const label = typeof q.sheet === 'string' ? q.sheet : '';
+  const source = src.sheets.filter(function(s) { return s.label === label; })[0];
+  if (!source) return refuse('No planning sheet has that name, so nothing was saved.');
+  if (access.sheets.indexOf(label) === -1) {
+    return refuse('You can view this plan but not change it. To change ' + label + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.');
+  }
+  const tab = typeof q.tab === 'string' ? q.tab : '';
+  if (src.years.indexOf(tab) === -1) return refuse('The planner changes only the tabs of the academic years on the Dashboard, so nothing was saved.');
+  const C = PLAN_COLS_;
+  const word = function(x) { return typeof x === 'string' ? x.trim() : typeof x === 'number' && isFinite(x) ? String(x) : null; };
+  const five = function(d) { return Array.isArray(d) && d.length === 5 && d.every(function(t) { return typeof t === 'string'; }); };
+  const named = function(f) { return [f.prefix, f.number, f.section].filter(String).join(' '); };
+  const badTimes = 'A start or end time must be blank, or TBD for a start not known yet, or from 7:00 AM to 10:00 PM with the end after the start, as the planning sheets’ entry rules require, so nothing was saved.';
+  let row = null, e = null, add = null;
+  if (kind === 'add') {
+    const quarter = word(q.quarter), number = word(q.number), section = word(q.section);
+    if (['AU', 'WI', 'SP'].indexOf(quarter) === -1) return refuse('A new course needs a quarter of AU, WI or SP, so nothing was saved.');
+    if (!/^\d{3}$/.test(number || '')) return refuse('A new course needs a three-digit course number, so nothing was saved.');
+    if (section === null || !/^[A-Z]{0,2}$/.test(section)) return refuse('A new course’s section must be blank or one or two capital letters, so nothing was saved.');
+    if (!five(q.days)) return refuse('The page sent days the planner cannot save, so nothing was saved.');
+    const startTbd = isTbd_(q.start);
+    const start = startTbd ? null : plannerTimeIn_(q.start, 420, 1320), end = plannerTimeIn_(q.end, 420, 1320);
+    if (start === undefined || end === undefined || (start === null) !== (end === null) || (start !== null && end <= start)) return refuse(badTimes);
+    const want = (label + number).replace(/\s+/g, '').toUpperCase();
+    const hit = planRefRows_(ss, 'Ref_GenEd').filter(function(r) { return String(r[0] == null ? '' : r[0]).replace(/\s+/g, '').toUpperCase() === want; })[0];
+    if (!hit) return refuse(label + ' ' + number + ' is not on the forecast’s catalog list (the Ref_GenEd tab), so the planner cannot add it. Nothing was saved.');
+    add = { quarter: quarter, number: number, section: section, x: plannerXDays_(q.days), start: start, end: end, startTbd: startTbd, title: String(hit[4] == null ? '' : hit[4]).trim() };
+  } else {
+    row = q.row;
+    if (typeof row !== 'number' || row !== Math.floor(row) || row < 2) return refuse('That is not a course row, so nothing was saved.');
+    e = q.expect && typeof q.expect === 'object' ? q.expect : null;
+    if (!e || ['quarter', 'prefix', 'number', 'section'].some(function(k) { return word(e[k]) === null; })) return refuse('The page did not say which course it read, so nothing was saved.');
+    if (kind === 'clear') {
+      e = Object.assign({}, e, { had: five(e.days) ? { x: plannerXDays_(e.days), start: plannerTimeIn_(e.start, 0, 1439), end: plannerTimeIn_(e.end, 0, 1439) } : null });
+      if (!e.had || e.had.start === undefined || e.had.end === undefined) return refuse('The page did not say which course it read, so nothing was saved.');
+    }
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.', { busy: true });
+  let undo = null;   // puts back what this call wrote; returns true when the row is as it was
+  try {
+    const sheet = SpreadsheetApp.openById(source.id).getSheetByName(tab);
+    if (!sheet) return refuse('The ' + label + ' planning sheet has no tab named ' + tab + ', so nothing was saved.');
+    const width = Math.max(PLAN_WIDTH_, sheet.getLastColumn());
+    const headings = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    if (!hasReadersColumn_(headings)) return refuse(noReadersColumnMessage_(label, tab) + ' Nothing was saved.');
+    const last = sheet.getLastRow();
+    const where = function(r) { return 'row ' + r + ' of the ' + tab + ' tab of the ' + label + ' planning sheet'; };
+    const read = function(r, w) {
+      const range = sheet.getRange(r, 1, 1, w || width);
+      return { values: range.getValues()[0], shown: range.getDisplayValues()[0], formulas: range.getFormulas()[0] };
+    };
+    const blankFromB = function(x) {
+      return x.values.slice(1).every(function(v) { return v === '' || v === null; }) && x.formulas.slice(1).every(function(f) { return !f; });
+    };
+    const clearFromB = function(r) { sheet.getRange(r, 2, 1, width - 1).clearContent(); SpreadsheetApp.flush(); return blankFromB(read(r)); };
+    /* Writes kept cells (column B first) into row r. Sheets reads a text cell's "205" as a number, and the forecast's
+       QUERY imports read a column's less common type as empty, so text that comes back as anything else is written
+       again after an apostrophe, as one typed in the sheet; so is text that starts with =, which would be a formula. A
+       start or end time is written as a fraction of a day, as a move writes it: on the live sheets, that form read back
+       as the same minutes. */
+    const writeKept = function(r, vals) {
+      const text = function(v) { return typeof v === 'string' && v !== ''; };
+      const cell = function(v, k) {
+        if (text(v) && v.charAt(0) === '=') return '\'' + v;
+        const m = (k + 1 === C.start || k + 1 === C.end) && v && typeof v.getTime === 'function' ? getMinutesFromMidnight_(v) : null;
+        return typeof m === 'number' && isFinite(m) ? m / 1440 : v;
+      };
+      vals.forEach(function(v, k) { if (v !== '' && v !== null) sheet.getRange(r, k + 2).setValue(cell(v, k)); });
+      SpreadsheetApp.flush();
+      const got = sheet.getRange(r, 2, 1, vals.length).getValues()[0];
+      const again = vals.map(function(v, k) { return text(v) && typeof got[k] !== 'string' ? k : -1; }).filter(function(k) { return k >= 0; });
+      again.forEach(function(k) { sheet.getRange(r, k + 2).setValue('\'' + vals[k]); });
+      if (again.length) SpreadsheetApp.flush();
+    };
+    /* The first cell from column B (0 is B) where x does not show what shown has, or has another type than values. */
+    const kindOf = function(v) { return v && typeof v.getTime === 'function' ? 'date' : typeof v; };
+    const firstDiff = function(x, values, shown) {
+      return shown.map(function(s, k) { return String(x.shown[k + 1]) === String(s) && kindOf(x.values[k + 1]) === kindOf(values[k]) ? -1 : k; })
+        .filter(function(k) { return k >= 0; })[0];
+    };
+    const slotOf = function(x) { const s = plannerRowSlot_(x.values, x.shown); return { slot: s, out: { days: s.days.slice(), start: s.start, end: s.end } }; };
+    const room = function(r) {
+      if (r > PLANNER_LAST_ROW_) return 'it would be ' + where(r) + ', past row ' + PLANNER_LAST_ROW_ + ', the last row the forecast reads';
+      if (r > sheet.getMaxRows()) return 'the ' + tab + ' tab of the ' + label + ' planning sheet has no empty row after its last course';
+      return '';
+    };
+    const props = PropertiesService.getScriptProperties();
+    const key = e ? PLANNER_CLEARED_ + [label, tab, row].concat(['quarter', 'prefix', 'number', 'section'].map(function(k) { return word(e[k]); })).join('|') : '';
+    const trimmed = function(list) { return list.map(function(h) { return String(h == null ? '' : h).trim(); }); };
+    let problem = '';
+
+    if (kind === 'clear') {
+      if (row > last) return refuse('Row ' + row + ' is past the end of the ' + tab + ' tab of the ' + label + ' planning sheet, so rows have been deleted since the planner read it. Nothing was saved.' + PLANNER_RELOAD_, { stale: true });
+      const now = read(row);
+      const facts = plannerRowFacts_(now.shown);
+      if (!facts.prefix && !facts.number && !String(now.shown[C.title] == null ? '' : now.shown[C.title]).trim()) {
+        return refuse('Row ' + row + ' of the ' + tab + ' tab of the ' + label + ' planning sheet is not a course row, so nothing was saved.' + PLANNER_RELOAD_, { stale: true });
+      }
+      const expected = function(k) { return String(e[k] == null ? '' : e[k]).trim(); };
+      if (!['quarter', 'prefix', 'number', 'section'].every(function(k) { return facts[k] === expected(k); })) {
+        return refuse('Row ' + row + ' of the ' + tab + ' tab of the ' + label + ' planning sheet now has ' + facts.quarter + ' ' + named(facts) +
+          ', where the planner read ' + expected('quarter') + ' ' + named({ prefix: expected('prefix'), number: expected('number'), section: expected('section') }) +
+          ': rows have been added or deleted since. Nothing was saved.' + PLANNER_RELOAD_, { conflict: true, stale: true });
+      }
+      const course = named(facts), had = slotOf(now);
+      if (plannerXDays_(had.slot.days).join() !== e.had.x.join() || had.slot.start !== e.had.start || had.slot.end !== e.had.end) {
+        return refuse('The planning sheet’s days and times for ' + course + ' changed since the planner read them: it now has ' + plannerSlotText_(had.slot) +
+          '. Nothing was removed. The planner shows it again as the planning sheet has it; remove it again if you still want to.', { conflict: true, sameCourse: true, row: Object.assign({ row: row }, had.out) });
+      }
+      const f = now.formulas.map(function(x, k) { return k >= 1 && x ? k : -1; }).filter(function(k) { return k >= 0; })[0];
+      if (f !== undefined) {
+        return refuse(course + ' has a formula in its ' + (String(headings[f] || '').trim() || 'column ' + colLetter_(f + 1)) + ' cell on the planning sheet, so the planner cannot remove it. Nothing was saved.');
+      }
+      const kept = JSON.stringify({ at: Date.now(), by: access.email, heads: trimmed(headings.slice(1)), values: now.values.slice(1).map(plannerCellOut_), shown: now.shown.slice(1) });
+      if (kept.length > PLANNER_CLEARED_SIZE_) return refuse(course + '’s row has more text than the planner can keep for Put back, so it was not removed. Nothing was saved.');
+      plannerPruneCleared_(props, Date.now(), key.length + kept.length);
+      props.setProperty(key, kept);
+      undo = function() {
+        writeKept(row, now.values.slice(1));
+        if (firstDiff(read(row), now.values.slice(1), now.shown.slice(1)) !== undefined) return false;
+        try { props.deleteProperty(key); } catch (x) { Logger.log('Planner: a kept row was not deleted: ' + (x && x.stack ? x.stack : x)); }
+        return true;
+      };
+      try { if (!clearFromB(row)) problem = course + ' was not blank after clearing'; } catch (x) { problem = String(x && x.stack ? x.stack : x); }
+      if (!problem) {
+        const message = 'Removed from the ' + label + ' planning sheet: ' + course + ', ' + where(row).replace(' of the ' + label + ' planning sheet', '') + ', is now a blank row.' +
+          plannerLog_(ss, access.email, [[label, tab, row, courseLabel_(now.shown), 'Row removed', plannerRowText_(headings, now.shown), 'blank row']]);
+        return { ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: message, row: { row: row, days: ['', '', '', '', ''], start: null, end: null } };
+      }
+    } else if (kind === 'restore') {
+      let snap = null;
+      try { snap = JSON.parse(props.getProperty(key) || 'null'); } catch (x) { snap = null; }
+      const wanted = { quarter: word(e.quarter), prefix: word(e.prefix), number: word(e.number), section: word(e.section) };
+      if (!snap || !Array.isArray(snap.values) || !Array.isArray(snap.shown) || !Array.isArray(snap.heads)) {
+        return refuse('The planner no longer has the cells of ' + named(wanted) + ', so it cannot put it back. Nothing was saved. The Planner changes tab lists what the row had.');
+      }
+      const keptFacts = plannerRowFacts_([''].concat(snap.shown));
+      if (!['quarter', 'prefix', 'number', 'section'].every(function(k) { return keptFacts[k] === wanted[k]; })) {
+        return refuse('The cells the planner kept for ' + where(row) + ' are for ' + keptFacts.quarter + ' ' + named(keptFacts) + ', so it cannot put ' + named(wanted) + ' back. Nothing was saved.');
+      }
+      const w = Math.max(width, snap.values.length + 1);
+      const course = named(keptFacts);
+      // A column added, deleted or renamed since the row was cleared would put the kept cells under other headings.
+      const headsNow = trimmed(sheet.getRange(1, 2, 1, w - 1).getDisplayValues()[0]);
+      const moved = snap.heads.map(function(h, k) { return String(h) === headsNow[k] ? -1 : k; }).filter(function(k) { return k >= 0; })[0];
+      if (moved !== undefined) {
+        return refuse('The columns of the ' + tab + ' tab of the ' + label + ' planning sheet have changed since ' + course + ' was removed (column ' + colLetter_(moved + 2) +
+          ' was "' + snap.heads[moved] + '" and is now "' + headsNow[moved] + '"), so the planner cannot put it back. Nothing was saved. The Planner changes tab lists what the row had.');
+      }
+      let target = row;
+      if (row <= last && !blankFromB(read(row, w))) target = last + 1;
+      const full = room(target);
+      if (full) return refuse(course + ' cannot be put back: ' + (target !== row ? 'row ' + row + ' is no longer blank, and ' : '') + full + '. Nothing was saved.');
+      undo = function() { sheet.getRange(target, 2, 1, w - 1).clearContent(); SpreadsheetApp.flush(); return blankFromB(read(target, w)); };
+      try {
+        if (target !== row) sheet.getRange(row, 2, 1, w - 1).copyTo(sheet.getRange(target, 2, 1, w - 1), { formatOnly: true });
+        const vals = snap.values.map(plannerCellIn_);
+        writeKept(target, vals);
+        const back = read(target, w);
+        const differs = firstDiff(back, vals, snap.shown);
+        if (differs !== undefined) {
+          problem = course + ' reads back with "' + back.shown[differs + 1] + '" (' + kindOf(back.values[differs + 1]) + ') where it had "' + snap.shown[differs] + '" (' + kindOf(vals[differs]) + ') in column ' + colLetter_(differs + 2);
+        }
+        else {
+          try { props.deleteProperty(key); } catch (x) { Logger.log('Planner: a kept row was not deleted: ' + (x && x.stack ? x.stack : x)); }
+          const shown = back.shown.slice(0, w);
+          const message = 'Put back on the ' + label + ' planning sheet: ' + course + ', in ' + where(target).replace(' of the ' + label + ' planning sheet', '') +
+            (target !== row ? ', since row ' + row + ' is no longer blank' : '') + '.' +
+            plannerLog_(ss, access.email, [[label, tab, target, courseLabel_(shown), 'Row put back', target !== row ? 'blank row (it was row ' + row + ')' : 'blank row', plannerRowText_(headings, shown)]]);
+          return { ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: message, row: Object.assign({ row: target }, slotOf(back).out) };
+        }
+      } catch (x) { problem = String(x && x.stack ? x.stack : x); }
+      row = target;
+    } else {
+      const course = named({ prefix: label, number: add.number, section: add.section });
+      // The row after the last course row, if it is blank; else the row after the tab's last filled row.
+      let lastCourse = 1;
+      if (last >= 2) {
+        const all = sheet.getRange(2, 1, last - 1, width).getDisplayValues();
+        let dup = false;
+        all.forEach(function(s, i) {
+          const f = plannerRowFacts_(s);
+          if (f.prefix || f.number || String(s[C.title] == null ? '' : s[C.title]).trim()) lastCourse = i + 2;
+          if (f.quarter === add.quarter && f.prefix === label && f.number === add.number && f.section === add.section) dup = true;
+        });
+        if (dup) return refuse('The ' + tab + ' tab of the ' + label + ' planning sheet already has ' + add.quarter + ' ' + course + ', so the planner did not add it again. Nothing was saved. Reload the page to see it.');
+      }
+      const target = lastCourse + 1 <= last && !blankFromB(read(lastCourse + 1)) ? last + 1 : lastCourse + 1;
+      const full = room(target);
+      if (full) return refuse(course + ' was not added: ' + full + '. Nothing was saved.');
+      // Text or numbers in Year and Course #, as most of the tab's course rows have them; text when there are none.
+      const kinds = function(k) {
+        if (last < 2) return 'text';
+        let text = 0, num = 0;
+        sheet.getRange(2, k + 1, last - 1, 1).getValues().forEach(function(r) { if (typeof r[0] === 'number') num++; else if (String(r[0]).trim() !== '') text++; });
+        return num > text ? 'number' : 'text';
+      };
+      const yearKind = kinds(C.year), numberKind = kinds(C.course);
+      const y0 = Number(tab.slice(0, 4));
+      const year = String(add.quarter === 'AU' ? y0 : y0 + 1);
+      undo = function() { return clearFromB(target); };
+      row = target;
+      try {
+        if (lastCourse >= 2) sheet.getRange(lastCourse, 2, 1, width - 1).copyTo(sheet.getRange(target, 2, 1, width - 1), { formatOnly: true });
+        const put = function(k, v, type) {
+          const cell = sheet.getRange(target, k + 1);
+          if (type === 'text') cell.setNumberFormat('@');
+          if (typeof v === 'number' && (k === C.start || k === C.end) && !/h/i.test(String(cell.getNumberFormat() || ''))) cell.setNumberFormat('h:mm am/pm');
+          cell.setValue(type === 'number' ? Number(v) : v);
+        };
+        put(C.quarter, add.quarter);
+        put(C.year, year, yearKind);
+        put(C.prefix, label);
+        put(C.course, add.number, numberKind);
+        if (add.section) put(C.section, add.section);
+        if (add.title) put(C.title, add.title);
+        put(C.instructor, 'TBA');
+        [C.mon, C.tue, C.wed, C.thu, C.fri].forEach(function(k, d) { if (add.x[d]) put(k, 'X'); });
+        if (add.startTbd) put(C.start, 'TBD');
+        if (add.start !== null) { put(C.start, add.start / 1440); put(C.end, add.end / 1440); }
+        SpreadsheetApp.flush();
+        const back = read(target);
+        const facts = plannerRowFacts_(back.shown), got = slotOf(back);
+        const sameType = function(k, type) { return (typeof back.values[k] === 'number') === (type === 'number'); };
+        if (facts.quarter !== add.quarter || facts.prefix !== label || facts.number !== add.number || facts.section !== add.section ||
+            plannerXDays_(got.slot.days).join() !== add.x.join() || got.slot.start !== add.start || got.slot.end !== add.end ||
+            (add.startTbd && got.slot.startText.toUpperCase() !== 'TBD') || !sameType(C.year, yearKind) || !sameType(C.course, numberKind)) {
+          problem = course + ' reads back as ' + courseLabel_(back.shown) + ', ' + plannerSlotText_(got.slot) + ', Year and Course # as ' + typeof back.values[C.year] + ' and ' + typeof back.values[C.course];
+        } else {
+          const message = 'Added to the ' + label + ' planning sheet: ' + add.quarter + ' ' + course + ', in ' + where(target).replace(' of the ' + label + ' planning sheet', '') +
+            ', with ' + plannerSlotText_(got.slot) + '.' +
+            plannerLog_(ss, access.email, [[label, tab, target, courseLabel_(back.shown), 'Row added', 'blank row', plannerRowText_(headings, back.shown)]]);
+          return { ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: message, row: Object.assign({ row: target }, got.out) };
+        }
+      } catch (x) { problem = String(x && x.stack ? x.stack : x); }
+    }
+    // A write failed or read back wrong: undo it.
+    Logger.log('Planner: a row change (' + kind + ') was not saved, so it was undone: ' + problem);
+    let back = false;
+    try { back = undo(); } catch (x) { Logger.log('Planner: the row change was not undone: ' + (x && x.stack ? x.stack : x)); }
+    if (!back) {
+      return refuse('The change could not be saved, and the planner could not put ' + where(row) + ' back as it was. Check that row. The script owner can see why in the script’s executions log.' + PLANNER_RELOAD_, { stale: true });
+    }
+    return refuse('The change could not be saved, so the planning sheet was left as it was. The script owner can see why in the script’s executions log.');
+  } catch (x) {
+    Logger.log('Planner: a row change was not saved: ' + (x && x.stack ? x.stack : x));
+    let back = !undo;
+    try { if (undo) back = undo(); } catch (y) { back = false; }
+    return refuse('The change could not be saved. The script owner can see why in the script’s executions log.' + (back ? '' : PLANNER_RELOAD_), { stale: !back });
   } finally {
     lock.releaseLock();
   }
