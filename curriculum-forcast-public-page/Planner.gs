@@ -125,11 +125,19 @@ function getPlannerData(request) {
   return out;
 }
 
-// ---------- Writing to the planning sheets (step 6, first part) ----------
+// ---------- Writing to the planning sheets (step 6, first and fifth parts) ----------
 
-/* The planning-sheet fields the planner may change, with their headings: # TAs and # Readers first (Ben, 14 December
-   2026). Each is blank or a whole number of 0 or more, as the planning sheets' entry rules allow (PlanningRules.gs). */
-const PLANNER_FIELDS_ = { tas: '# TAs', readers: '# Readers' };
+/* The planning-sheet fields the planner may change, with their headings, in column order. Ben chose # TAs and # Readers
+   on 14 December 2026, and Instructor, Enrollment and Room Request on 15 December 2026. Each is checked as the planning
+   sheets' entry rules check it (PlanningRules.gs): plannerFieldIn_. */
+const PLANNER_FIELDS_ = { instructor: 'Instructor', tas: '# TAs', readers: '# Readers', enrollment: 'Enrollment', roomRequest: 'Room Request' };
+
+/* The fields a save may write only when the page says what the cell had (expect). A page made before the fifth part
+   sends # TAs and # Readers and none of these, and a missing # TAs or # Readers counts as blank. */
+const PLANNER_EXPECTED_ = ['instructor', 'enrollment', 'roomRequest'];
+
+/* The longest Instructor and Room Request the planner writes. */
+const PLANNER_TEXT_MAX_ = { instructor: 100, roomRequest: 60 };
 
 /* The forecast spreadsheet's tab that records every change made through the planner, with the email of the person who
    made it. The script runs as its owner, so a planning sheet's version history shows every such change as the owner's. */
@@ -173,19 +181,80 @@ function plannerCountText_(field, text) {
   return text + ' ' + one + (text === '1' ? '' : 's');
 }
 
+/* Any field's value in a sentence: "2 TAs", "instructor TBA", "an enrollment limit of 30/15", "no room request". */
+function plannerFieldText_(field, text) {
+  if (field === 'tas' || field === 'readers') return plannerCountText_(field, text);
+  if (field === 'instructor') return text ? 'instructor ' + text : 'no instructor';
+  if (field === 'enrollment') return text ? 'an enrollment limit of ' + text : 'no enrollment limit';
+  return text ? 'a room request for ' + text : 'no room request';
+}
+
+/* "a", "a and b", "a, b and c". */
+function plannerList_(parts) {
+  return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+}
+
+/* A field's value as the page sent it, checked as the planning sheets' entry rules check it (PlanningRules.gs), or
+   null when the planner refuses it: { text (as the cell should show it), value (what is written), split (an
+   enrollment such as 30/15, written as text) }.
+   # TAs and # Readers: blank or a whole number of up to three digits. Enrollment: blank, a whole number up to 2000, or
+   two such numbers with a slash, written without spaces ("30 / 15" is 30/15). Instructor and Room Request: one line of
+   text, at most PLANNER_TEXT_MAX_ characters, that does not start with =, +, - or @, which Sheets would read as a
+   formula. Instructor and Room Request must be text; the others may also be sent as numbers. */
+function plannerFieldIn_(field, v) {
+  const text = typeof v === 'string' ? v.trim() : typeof v === 'number' && isFinite(v) && !PLANNER_TEXT_MAX_[field] ? String(v) : null;
+  if (text === null) return null;
+  if (field === 'tas' || field === 'readers') return text === '' || /^\d{1,3}$/.test(text) ? { text: text, value: text === '' ? '' : Number(text), split: false } : null;
+  if (field === 'enrollment') {
+    if (text === '') return { text: '', value: '', split: false };
+    const whole = /^\d{1,4}$/.test(text) ? Number(text) : null;
+    if (whole !== null) return whole <= 2000 ? { text: String(whole), value: whole, split: false } : null;
+    const m = /^(\d{1,4}) ?\/ ?(\d{1,4})$/.exec(text);
+    if (!m || Number(m[1]) > 2000 || Number(m[2]) > 2000) return null;
+    const both = Number(m[1]) + '/' + Number(m[2]);
+    return { text: both, value: both, split: true };
+  }
+  if (text.length > PLANNER_TEXT_MAX_[field] || /[\u0000-\u001f\u007f]/.test(text) || /^[=+\-@]/.test(text)) return null;
+  return { text: text, value: text, split: false };
+}
+
+/* Why plannerFieldIn_ refused a field's value. */
+function plannerFieldProblem_(field) {
+  if (field === 'tas' || field === 'readers') return PLANNER_FIELDS_[field] + ' must be blank or a whole number such as 2, so nothing was saved.';
+  if (field === 'enrollment') return 'Enrollment must be blank, a whole number up to 2000 such as 40, or a split such as 30/15, so nothing was saved.';
+  return PLANNER_FIELDS_[field] + ' must be one line of at most ' + PLANNER_TEXT_MAX_[field] + ' characters that does not start with =, +, - or @, so nothing was saved.';
+}
+
+/* A row as the page keeps it for a card, built as PlanModel.gs builds the plan: the cells savePlannerFields can change,
+   what the rules read from them (seats, room, rooms, roomRequested, exempt), and the details' sheet row. */
+function plannerFieldsRow_(label, tab, headings, values, shown) {
+  const c = planTabSections_(label, tab, [headings, values], [headings, shown], settings_().exemptRooms || [], true)[0] || {};
+  const out = {};
+  ['instructor', 'tas', 'readers', 'enrollment', 'seats', 'room', 'rooms', 'roomRequested', 'exempt', 'roomRequest', 'assignedRoom', 'sheetRow'].forEach(function(k) {
+    if (c[k] !== undefined) out[k] = c[k];
+  });
+  return out;
+}
+
 /**
- * Called by the planner page to change # TAs or # Readers of one row of a planning sheet. request: { sheet (a planning
- * sheet's label, such as ARCHY), tab (one of the Dashboard's academic years, such as 2027-28), row (2 or more), expect:
- * { quarter, prefix, number, section, tas, readers } (the row as the page read it), values: { tas, readers } (one or
- * both: blank, or a whole number of 0 or more) }. The sheet is found by its label; the page never sends an ID.
+ * Called by the planner page to change fields of one row of a planning sheet (PLANNER_FIELDS_). request: { sheet (a
+ * planning sheet's label, such as ARCHY), tab (one of the Dashboard's academic years, such as 2027-28), row (2 or more),
+ * expect: { quarter, prefix, number, section, tas, readers, instructor, enrollment, roomRequest } (the row as the page
+ * read it; each of PLANNER_EXPECTED_ is needed only when it is written), values: { one or more of PLANNER_FIELDS_ } }.
+ * The sheet is found by its label; the page never sends an ID.
  * It refuses unless plannerAccess_ lets the signed-in email change that sheet, and refuses a row past the end of the tab
  * or with no prefix, number or title. Holding the script lock, it reads the row again and writes only if the row still
- * names the same course and still has the # TAs and # Readers the page read: row numbers change when rows are added or
- * deleted, so this check stops a write to the wrong course. Otherwise it writes nothing (conflict). When only the numbers
- * differ (sameCourse), the reply has them, so the page can take them and save again without a reload, which would lose
- * what the page has not saved. Each change is recorded on PLANNER_LOG_TAB_.
- * Returns { ok, conflict, sameCourse, message, row: null or { tas, readers, sheetRow } }, with no sheet ID or Google
- * error text; those go to the executions log.
+ * names the same course and still has the # TAs and # Readers the page read, and every other field expect gives: row
+ * numbers change when rows are added or deleted, so this check stops a write to the wrong course. Otherwise it writes
+ * nothing (conflict). When only the fields differ (sameCourse), the reply has the row as it is, so the page can take it
+ * and save again without a reload, which would lose what the page has not saved.
+ * A cell with a formula is not written. A number goes in a cell that is not plain text, since the forecast's QUERY
+ * imports read a column's less common type as empty; a split enrollment goes in a plain-text cell, so Sheets cannot read
+ * 10/10 as a date; other text that Sheets reads as something else is written again after an apostrophe, as one typed in
+ * the sheet. Then the row is read back: when a field does not have what was written, with its type, every cell written
+ * goes back to its old value and number format, and nothing is saved. Each change is recorded on PLANNER_LOG_TAB_.
+ * Returns { ok, conflict, sameCourse, message, row: null or plannerFieldsRow_ }, with no sheet ID or Google error text;
+ * those go to the executions log.
  */
 function savePlannerFields(request) {
   const refuse = function(message) { return { ok: false, conflict: false, sameCourse: false, message: message, row: null }; };
@@ -204,39 +273,54 @@ function savePlannerFields(request) {
   if (src.years.indexOf(tab) === -1) return refuse('The planner changes only the tabs of the academic years on the Dashboard, so nothing was saved.');
   const row = q.row;
   if (typeof row !== 'number' || row !== Math.floor(row) || row < 2) return refuse('That is not a course row, so nothing was saved.');
+  const has = function(o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   const values = q.values && typeof q.values === 'object' ? q.values : {};
-  const fields = Object.keys(values);
-  if (!fields.length) return refuse('There was nothing to save.');
+  const given = Object.keys(values);
+  if (!given.length) return refuse('There was nothing to save.');
+  if (!given.every(function(f) { return has(PLANNER_FIELDS_, f); })) return refuse('The planner cannot change that field yet, so nothing was saved.');
+  // In column order, for the writes, the message and the log.
+  const fields = Object.keys(PLANNER_FIELDS_).filter(function(f) { return has(values, f); });
   const wanted = {};
   for (let i = 0; i < fields.length; i++) {
-    const f = fields[i];
-    if (!Object.prototype.hasOwnProperty.call(PLANNER_FIELDS_, f)) return refuse('The planner cannot change that field yet, so nothing was saved.');
-    const v = values[f];
-    const text = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : null;
-    if (text === null || !(text === '' || /^\d{1,3}$/.test(text))) return refuse(PLANNER_FIELDS_[f] + ' must be blank or a whole number such as 2, so nothing was saved.');
-    wanted[f] = text === '' ? '' : Number(text);
+    wanted[fields[i]] = plannerFieldIn_(fields[i], values[fields[i]]);
+    if (!wanted[fields[i]]) return refuse(plannerFieldProblem_(fields[i]));
   }
   const expect = q.expect && typeof q.expect === 'object' ? q.expect : null;
   if (!expect) return refuse('The page did not say which course it read, so nothing was saved.');
+  const unread = fields.filter(function(f) {
+    return PLANNER_EXPECTED_.indexOf(f) > -1 && !(has(expect, f) && (typeof expect[f] === 'string' || typeof expect[f] === 'number'));
+  })[0];
+  if (unread) return refuse('The page did not say what the row\u2019s ' + PLANNER_FIELDS_[unread] + ' cell had, so nothing was saved.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.');
+  let undo = null;   // puts back what this call wrote; returns true when every cell it wrote is as it was
   try {
     const sheet = SpreadsheetApp.openById(source.id).getSheetByName(tab);
     if (!sheet) return refuse('The ' + label + ' planning sheet has no tab named ' + tab + ', so nothing was saved.');
     const width = Math.max(PLAN_WIDTH_ + 1, sheet.getLastColumn());
     const headings = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
     if (!hasReadersColumn_(headings)) return refuse(noReadersColumnMessage_(label, tab) + ' Nothing was saved.');
+    const C = PLAN_COLS_;
+    const col = { instructor: C.instructor, tas: C.tas, readers: C.readers, enrollment: C.enroll, roomRequest: planRequestColumn_(headings) };
+    if (wanted.roomRequest && col.roomRequest === -1) return refuse('The ' + tab + ' tab of the ' + label + ' planning sheet has no Room Request column, so nothing was saved.');
     const reload = PLANNER_RELOAD_;
     if (row > sheet.getLastRow()) return refuse('Row ' + row + ' is past the end of the ' + tab + ' tab, so rows have been deleted since the planner read it. Nothing was saved.' + reload);
     const rowNow = function() {
-      const shown = sheet.getRange(row, 1, 1, width).getDisplayValues()[0];
+      const range = sheet.getRange(row, 1, 1, width);
+      const vals = range.getValues()[0], shown = range.getDisplayValues()[0];
       const facts = plannerRowFacts_(shown);
-      return { shown: shown, facts: facts, reply: { tas: facts.tas, readers: facts.readers, sheetRow: planSheetRow_(headings, shown) } };
+      const cell = function(k) { return k > -1 ? String(shown[k] == null ? '' : shown[k]).trim() : ''; };
+      // The instructor as PlanModel.gs reads it, so it is what the page sends: the value, or for a date what it shows.
+      const value = vals[C.instructor];
+      facts.instructor = value && typeof value.getTime === 'function' ? cell(C.instructor) : String(value == null ? '' : value).trim();
+      facts.enrollment = cell(C.enroll);
+      facts.roomRequest = cell(col.roomRequest);
+      return { values: vals, shown: shown, facts: facts, reply: plannerFieldsRow_(label, tab, headings, vals, shown) };
     };
     const before = rowNow();
     const now = before.facts;
     // A row with no prefix, number or title is not a course row (PlanModel.gs skips it), whatever the page expected.
-    if (!now.prefix && !now.number && !String(before.shown[PLAN_COLS_.title] == null ? '' : before.shown[PLAN_COLS_.title]).trim()) {
+    if (!now.prefix && !now.number && !String(before.shown[C.title] == null ? '' : before.shown[C.title]).trim()) {
       return refuse('Row ' + row + ' of the ' + tab + ' tab is not a course row, so nothing was saved.' + reload);
     }
     const expected = function(k) { return String(expect[k] == null ? '' : expect[k]).trim(); };
@@ -247,22 +331,98 @@ function savePlannerFields(request) {
         message: 'Row ' + row + ' of the ' + tab + ' tab now has ' + now.quarter + ' ' + course + ', where the planner read ' + expected('quarter') + ' ' + named(expected) +
           ': rows have been added or deleted since. Nothing was saved.' + reload };
     }
-    if (!['tas', 'readers'].every(function(k) { return now[k] === expected(k); })) {
+    const changed = Object.keys(PLANNER_FIELDS_).filter(function(k) {
+      return (k === 'tas' || k === 'readers' || has(expect, k)) && now[k] !== expected(k);
+    });
+    if (changed.length) {
       return { ok: false, conflict: true, sameCourse: true, row: before.reply,
-        message: 'The planning sheet\u2019s numbers for ' + course + ' changed since the planner read them: it now has ' + plannerCountText_('tas', now.tas) +
-          ' and ' + plannerCountText_('readers', now.readers) + '. Nothing was saved. The planner now has those numbers; save again to replace them with yours.' };
+        message: 'The planning sheet\u2019s row for ' + course + ' changed since the planner read it: it now has ' +
+          plannerList_(changed.map(function(k) { return plannerFieldText_(k, now[k]); })) +
+          '. Nothing was saved. The panel now shows what the sheet has, except where you typed a change; save again to write your changes.' };
     }
-    // # TAs and # Readers are next to each other: both go in one write.
-    const C = PLAN_COLS_;
-    if (fields.length === 2) sheet.getRange(row, C.tas + 1, 1, 2).setValues([[wanted.tas, wanted.readers]]);
-    else sheet.getRange(row, C[fields[0]] + 1).setValue(wanted[fields[0]]);
-    SpreadsheetApp.flush();
-    const after = rowNow();
-    const logCourse = courseLabel_(after.shown);
-    const said = fields.map(function(f) { return plannerCountText_(f, after.facts[f]); }).join(' and ');
-    const message = 'Saved to the ' + label + ' planning sheet: ' + [after.facts.prefix, after.facts.number, after.facts.section].filter(String).join(' ') + ' now has ' + said + '.' +
-      plannerLog_(ss, access.email, fields.map(function(f) { return [label, tab, row, logCourse, PLANNER_FIELDS_[f], before.facts[f], after.facts[f]]; }));
-    return { ok: true, conflict: false, sameCourse: true, message: message, row: after.reply };
+    const formulas = sheet.getRange(row, 1, 1, width).getFormulas()[0];
+    const withFormula = fields.filter(function(f) { return formulas[col[f]]; })[0];
+    if (withFormula) {
+      return refuse(course + ' has a formula in its ' + PLANNER_FIELDS_[withFormula] + ' cell on the planning sheet, so the planner cannot change it. Nothing was saved.');
+    }
+    const formats = sheet.getRange(row, 1, 1, width).getNumberFormats()[0];
+    const cellAt = function(k) { return sheet.getRange(row, k + 1); };
+    const written = [], reformatted = {};
+    const kindOf = function(v) { return v && typeof v.getTime === 'function' ? 'date' : typeof v; };
+    // A date or time format ("M/d/yyyy", "h:mm am/pm"), which Sheets gives a cell when it reads 3/15 as a date.
+    const dated = function(f) { return /[dmyh]/i.test(String(f == null ? '' : f).replace(/"[^"]*"/g, '').replace(/^general$/i, '')); };
+    const startsFormula = function(v) { return typeof v === 'string' && /^[=+\-@]/.test(v); };
+    // Text that came back as another type (a number, a date) is written again after an apostrophe, as one typed in
+    // the sheet; so is text that would start a formula.
+    const putText = function(list) {
+      const got = sheet.getRange(row, 1, 1, width).getValues()[0];
+      const again = list.filter(function(x) { return typeof x.v === 'string' && x.v !== '' && typeof got[x.k] !== 'string'; });
+      again.forEach(function(x) { cellAt(x.k).setValue('\'' + x.v); });
+      if (again.length) SpreadsheetApp.flush();
+    };
+    undo = function() {
+      Object.keys(reformatted).forEach(function(k) { cellAt(Number(k)).setNumberFormat(reformatted[k]); });
+      written.forEach(function(k) { const v = before.values[k]; cellAt(k).setValue(startsFormula(v) ? '\'' + v : v); });
+      SpreadsheetApp.flush();
+      putText(written.map(function(k) { return { k: k, v: before.values[k] }; }));
+      const back = rowNow();
+      return written.every(function(k) { return String(back.shown[k]) === String(before.shown[k]) && kindOf(back.values[k]) === kindOf(before.values[k]); });
+    };
+    let problem = '';
+    try {
+      // A number goes in a cell that is neither plain text nor a date; a split enrollment in a plain-text cell.
+      fields.forEach(function(f) {
+        const k = col[f], w = wanted[f];
+        const number = typeof w.value === 'number' && (formats[k] === '@' || dated(formats[k]) || kindOf(before.values[k]) === 'date');
+        const to = number ? 'General' : w.split && formats[k] !== '@' ? '@' : '';
+        if (!to) return;
+        reformatted[k] = formats[k];
+        cellAt(k).setNumberFormat(to);
+      });
+      // # TAs and # Readers are next to each other: when both change, they go in one write.
+      const both = !!(wanted.tas && wanted.readers);
+      fields.forEach(function(f) {
+        if (both && f === 'readers') return;
+        if (both && f === 'tas') {
+          sheet.getRange(row, C.tas + 1, 1, 2).setValues([[wanted.tas.value, wanted.readers.value]]);
+          written.push(C.tas, C.readers);
+          return;
+        }
+        cellAt(col[f]).setValue(wanted[f].value);
+        written.push(col[f]);
+      });
+      SpreadsheetApp.flush();
+      putText(fields.map(function(f) { return { k: col[f], v: wanted[f].value }; }));
+      const after = rowNow();
+      const wrong = fields.filter(function(f) {
+        const w = wanted[f].value, v = after.values[col[f]];
+        if (w === '') return v !== '' && v !== null;
+        if (typeof w === 'number') return v !== w;
+        return typeof v !== 'string' || v.trim() !== w;
+      })[0];
+      if (wrong) {
+        const v = after.values[col[wrong]];
+        problem = PLANNER_FIELDS_[wrong] + ' of ' + courseLabel_(after.shown) + ' reads back as "' + after.shown[col[wrong]] + '" (' + kindOf(v) + ') where "' + wanted[wrong].value + '" was written';
+      } else {
+        const assigned = after.reply.assignedRoom || '';
+        const roomNote = wanted.roomRequest && assigned && assigned.toUpperCase() !== after.facts.roomRequest.toUpperCase()
+          ? ' The rules check its assigned room, ' + assigned + ', while that cell is filled in.' : '';
+        const logCourse = courseLabel_(after.shown);
+        const message = 'Saved to the ' + label + ' planning sheet: ' + named(function(k) { return after.facts[k]; }) + ' now has ' +
+          plannerList_(fields.map(function(f) { return plannerFieldText_(f, after.facts[f]); })) + '.' + roomNote +
+          plannerLog_(ss, access.email, fields.map(function(f) { return [label, tab, row, logCourse, PLANNER_FIELDS_[f], before.facts[f], after.facts[f]]; }));
+        return { ok: true, conflict: false, sameCourse: true, message: message, row: after.reply };
+      }
+    } catch (x) { problem = String(x && x.stack ? x.stack : x); }
+    // A write failed or read back wrong: undo it.
+    Logger.log('Planner: a change to row ' + row + ' was not saved, so it was undone: ' + problem);
+    let back = false;
+    try { back = undo(); } catch (x) { Logger.log('Planner: the change was not undone: ' + (x && x.stack ? x.stack : x)); }
+    if (!back) {
+      return refuse('The change could not be saved, and the planner could not put row ' + row + ' of the ' + tab + ' tab of the ' + label +
+        ' planning sheet back as it was. Check that row. The script owner can see why in the script\u2019s executions log.' + reload);
+    }
+    return refuse('The change could not be saved, so the planning sheet was left as it was. The script owner can see why in the script\u2019s executions log.');
   } catch (e) {
     Logger.log('Planner: a change was not saved: ' + (e && e.stack ? e.stack : e));
     return refuse('The change could not be saved. The script owner can see why in the script\u2019s executions log.');

@@ -384,7 +384,7 @@
           d.rows.forEach(function(r) { dl.appendChild(make('dt', null, r[0])); dl.appendChild(make('dd', null, r[1])); });
           box.appendChild(dl);
         }
-        box.appendChild(make('p', 'muted', canEdit(c) ? 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'
+        box.appendChild(make('p', 'muted', canEdit(c) ? 'Tap the card to move it, send it back to the tray, change its instructor, enrollment, TAs, readers and room request, or remove it from the plan.'
           : 'You can view this course but not change it. To change ' + c.sheet + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.'));
         links.forEach(function(a) {
           a.addEventListener('keydown', function(e) { tipLinkKey(a, e); });
@@ -456,7 +456,7 @@
         var shape = E.shapeOf(c);
         S.chosen = shape ? V.defaultPattern(shape, c) : null;
         S.note = shape
-          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel; the panel can also change its TAs and readers or remove it from the plan. Tap the card again or press Escape to put it down.'
+          ? 'Picked up ' + name(c) + '. Tap a lit slot on the grid or a time in the panel; the panel can also change its instructor, enrollment, TAs, readers and room request, or remove it from the plan. Tap the card again or press Escape to put it down.'
           : name(c) + ' has no length or days yet. Choose how it meets in the panel, or remove it from the plan there.';
         render();
       }
@@ -567,32 +567,76 @@
         apply(V.addStep(c, 'put back ' + name(c)), 'Put back ' + name(c) + '.');
         render();
       }
-      // ---------- # TAs and # Readers, saved to the planning sheet (step 6, first part; Ben, 14 December 2026) ----------
+      // ---------- Fields saved to the planning sheet: # TAs and # Readers (step 6, first part; Ben, 14 December 2026), then
+      // Instructor, Enrollment and Room Request (fifth part; Ben, 15 December 2026) ----------
 
       // A save writes the planning sheet at once, and Undo does not change it back. The server writes only when the row
-      // still names the course and still has the numbers the page read.
-      var FIELDS = [['tas', '# TAs'], ['readers', '# Readers']];
+      // still names the course and still has what the page read.
+      // [field, label, width in ems, example]: in column order, as the server names them in its messages.
+      var FIELDS = [['instructor', 'Instructor', 12, 'Name or TBA'], ['tas', '# TAs', 5, ''], ['readers', '# Readers', 5, ''],
+        ['enrollment', 'Enrollment', 7, '40 or 30/15'], ['roomRequest', 'Room request', 8, 'DEN 403']];
+      var TEXT_MAX = { instructor: 100, roomRequest: 60 };
       function cellText(x) { return String(x == null ? '' : x).trim(); }
+      // A cell as its text box shows it: a box's value cannot have a line break, so each becomes a space.
+      function boxText(x) { return cellText(x).replace(/\s*[\r\n]+\s*/g, ' '); }
+      // What the planning sheets' entry rules accept, checked as the server checks it (Planner.gs, plannerFieldIn_): the
+      // text to send, or null. An enrollment split is sent without spaces (30/15), a whole number without leading zeros.
+      function fieldIn(f, text) {
+        if (f === 'tas' || f === 'readers') return text === '' || /^\d{1,3}$/.test(text) ? text : null;
+        if (f === 'enrollment') {
+          if (text === '' || /^\d{1,4}$/.test(text)) return text === '' ? '' : Number(text) <= 2000 ? String(Number(text)) : null;
+          var m = /^(\d{1,4}) ?\/ ?(\d{1,4})$/.exec(text);
+          return m && Number(m[1]) <= 2000 && Number(m[2]) <= 2000 ? Number(m[1]) + '/' + Number(m[2]) : null;
+        }
+        return text.length <= TEXT_MAX[f] && !/[\u0000-\u001f\u007f]/.test(text) && !/^[=+\-@]/.test(text) ? text : null;
+      }
+      function fieldProblem(f, label) {
+        if (f === 'tas' || f === 'readers') return label + ' must be blank or a whole number such as 2.';
+        if (f === 'enrollment') return 'Enrollment must be blank, a whole number up to 2000 such as 40, or a split such as 30/15.';
+        return label + ' must be at most ' + TEXT_MAX[f] + ' characters and not start with =, +, - or @.';
+      }
+      // The instructor cells of the sections the planner read, once each, for the Instructor box's suggestions.
+      function instructorNames() {
+        var seen = {}, out = [];
+        var add = function(x) { var t = cellText(x), k = t.toLowerCase(); if (t && !seen[k]) { seen[k] = true; out.push(t); } };
+        S.sections.forEach(function(s) { add(s.instructor); });
+        Object.keys(S.originals).forEach(function(id) { add(S.originals[id].instructor); });
+        return out.sort(function(a, b) { return a.localeCompare(b, 'en', { sensitivity: 'base' }); });
+      }
       function drawFields(body, c) {
         var orig = S.originals[c.id];
-        body.appendChild(make('h3', null, 'TAs and readers'));
+        body.appendChild(make('h3', null, 'Planning sheet fields'));
         if (!orig || orig.present === false) {
-          body.appendChild(make('p', 'muted', 'This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.'));
+          body.appendChild(make('p', 'muted', 'This course is not on the planning sheet yet, so its instructor, enrollment, TAs, readers and room request cannot be saved until the planner has written its row.'));
           return;
         }
         var row = make('div', 'field-row'), inputs = {};
         var save = button('secondary', S.saving === c.id ? 'Saving\u2026' : 'Save to the planning sheet', function() { saveFields(c.id, inputs, save); });
+        var keep = function() { var d = { id: c.id }; Object.keys(inputs).forEach(function(k) { d[k] = inputs[k].value; }); S.draft = d; };
         FIELDS.forEach(function(f) {
+          // A tab with no Room Request column has no box for it.
+          if (f[0] === 'roomRequest' && typeof orig.roomRequest !== 'string') return;
           var label = make('label', null, f[1]);
           var input = make('input');
           input.type = 'text';
           input.id = 'field-' + f[0];
-          input.setAttribute('inputmode', 'numeric');
+          input.style.width = f[2] + 'em';
+          if (f[0] === 'tas' || f[0] === 'readers') input.setAttribute('inputmode', 'numeric');
+          if (f[3]) input.setAttribute('placeholder', f[3]);
           input.setAttribute('autocomplete', 'off');
-          input.value = S.draft && S.draft.id === c.id ? S.draft[f[0]] : cellText(c[f[0]]);
-          input.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !save.disabled) saveFields(c.id, inputs, save); });
+          input.value = S.draft && S.draft.id === c.id && f[0] in S.draft ? S.draft[f[0]] : boxText(c[f[0]]);
+          // Enter saves, except in the Instructor box, where a browser may use Enter to choose a suggestion.
+          input.addEventListener('keydown', function(e) { if (e.key === 'Enter' && f[0] !== 'instructor' && !save.disabled) saveFields(c.id, inputs, save); });
           // What is typed survives a redraw (choosing days, say) while the card stays held.
-          input.addEventListener('input', function() { S.draft = { id: c.id, tas: inputs.tas.value, readers: inputs.readers.value }; });
+          input.addEventListener('input', keep);
+          if (f[0] === 'instructor') {
+            var list = make('datalist');
+            list.id = 'instructorNames';
+            instructorNames().forEach(function(n) { var o = make('option'); o.value = n; list.appendChild(o); });
+            input.setAttribute('list', list.id);
+            // Outside the label, so the suggestions are not part of the box's name.
+            body.appendChild(list);
+          }
           label.appendChild(input);
           row.appendChild(label);
           inputs[f[0]] = input;
@@ -600,27 +644,40 @@
         save.disabled = !!S.saving;
         row.appendChild(remember('save', save));
         body.appendChild(row);
+        // The rules read the assigned room before the request (rowRoom_ in the Conflict Report script).
+        if (cellText(orig.assignedRoom)) {
+          body.appendChild(make('p', 'muted', 'Assigned room: ' + cellText(orig.assignedRoom) + '. The rules check the assigned room while that cell is filled in.'));
+        }
         body.appendChild(make('p', 'muted', 'Saving writes row ' + orig.row + ' of the ' + orig.tab + ' tab of the ' + orig.sheet +
           ' planning sheet at once, and Undo does not change it back.'));
       }
       function say(text) { S.note = text; courseText(byId('note'), text); }
+      // Only the boxes whose text differs from the cell as a box shows it are checked and sent: a cell the sheet has in
+      // another form (a date in Enrollment, say) does not stop a save of the others, and a cell with a line break is not
+      // written again with a space in its place. What the page read goes in expect as the cell has it.
       function saveFields(id, inputs, btn) {
         var c = find(id), orig = S.originals[id];
         if (!c || !orig || orig.present === false || !canEdit(c) || S.saving) return;
         var values = {}, typed = { id: id }, problem = '';
         FIELDS.forEach(function(f) {
-          var text = cellText(inputs[f[0]].value);
+          if (!inputs[f[0]]) return;
+          var text = cellText(inputs[f[0]].value), was = boxText(orig[f[0]]);
           typed[f[0]] = text;
-          if (text !== '' && !/^\d{1,3}$/.test(text)) problem = problem || f[1] + ' must be blank or a whole number such as 2.';
-          else if (text !== cellText(orig[f[0]])) values[f[0]] = text;
+          if (text === was) return;
+          var v = fieldIn(f[0], text);
+          if (v === null) problem = problem || fieldProblem(f[0], f[1]);
+          else if (v !== fieldIn(f[0], was)) values[f[0]] = v;
         });
         if (problem) { say(problem + ' Nothing was saved.'); return; }
-        if (!Object.keys(values).length) { say('Nothing to save: the planning sheet already has these numbers for ' + name(c) + '.'); return; }
+        if (!Object.keys(values).length) { say('Nothing to save: the planning sheet already has what the panel shows for ' + name(c) + '.'); return; }
         S.saving = id;
         S.draft = typed;
         btn.disabled = true;
         btn.textContent = 'Saving\u2026';
         say('Saving ' + name(c) + ' to the ' + orig.sheet + ' planning sheet\u2026');
+        var expect = { quarter: orig.quarter, prefix: orig.prefix, number: orig.number, section: orig.section, tas: cellText(orig.tas), readers: cellText(orig.readers),
+          instructor: cellText(orig.instructor), enrollment: cellText(orig.enrollment) };
+        if (typeof orig.roomRequest === 'string') expect.roomRequest = cellText(orig.roomRequest);
         google.script.run
           .withSuccessHandler(function(r) { saved(id, r); })
           .withFailureHandler(function(err) {
@@ -630,24 +687,36 @@
             render();
             syncMoves();
           })
-          .savePlannerFields({ sheet: orig.sheet, tab: orig.tab, row: orig.row, values: values,
-            expect: { quarter: orig.quarter, prefix: orig.prefix, number: orig.number, section: orig.section, tas: cellText(orig.tas), readers: cellText(orig.readers) } });
+          .savePlannerFields({ sheet: orig.sheet, tab: orig.tab, row: orig.row, values: values, expect: expect });
       }
-      // The server's answer. After a save, or a conflict over the numbers only (sameCourse), the card, the details' sheet
-      // row, and any copy of the card kept for Undo or Put back take the row's numbers as the sheet has them now. A save
-      // clears what was typed; a conflict or refusal keeps it, so Save can try again.
+      // What a save's answer gives the card: the cells the panel changes and what the rules read from them. The row,
+      // days and times are not taken from it, since a move may be on its way.
+      var FIELD_KEYS = ['instructor', 'tas', 'readers', 'enrollment', 'seats', 'room', 'rooms', 'roomRequested', 'exempt', 'roomRequest', 'assignedRoom'];
+      // The server's answer. After a save, or a conflict with the same course (sameCourse), the card, the details' sheet
+      // row, and any copy of the card kept for Undo or Put back take the row as the sheet has it now, and the rules run
+      // again (version). A save clears what was typed. After a conflict a box the person did not change shows the
+      // sheet's value, and one they changed keeps what they typed, so Save writes only their changes; a refusal keeps all.
       function saved(id, r) {
         S.saving = null;
         var orig = S.originals[id];
         if (r && r.row && (r.ok || (r.conflict && r.sameCourse)) && orig) {
-          var now = { tas: cellText(r.row.tas), readers: cellText(r.row.readers) };
+          var x = r.row, now = {};
+          FIELD_KEYS.forEach(function(k) { if (k in x) now[k] = x[k]; });
+          // google.script.run leaves out fields whose value is null: an enrollment with no seats.
+          if ('enrollment' in x && !('seats' in x)) now.seats = null;
+          if (S.draft && S.draft.id === id) {
+            FIELDS.forEach(function(f) {
+              if (f[0] in now && f[0] in S.draft && cellText(S.draft[f[0]]) === boxText(orig[f[0]])) S.draft[f[0]] = cellText(now[f[0]]);
+            });
+          }
           Object.assign(orig, now);
-          orig.sheetRow = r.row.sheetRow || [];
-          S.sections = S.sections.map(function(x) { return x.id === id ? Object.assign({}, x, now) : x; });
+          orig.sheetRow = x.sheetRow || [];
+          S.sections = S.sections.map(function(s) { return s.id === id ? Object.assign({}, s, now) : s; });
           S.history.past.concat(S.history.future).forEach(function(s) {
             if (s.added && s.added.id === id) Object.assign(s.added, now);
             if (s.removed && s.removed.id === id) Object.assign(s.removed, now);
           });
+          S.version++;
         }
         if (r && r.ok) S.draft = null;
         S.note = (r && r.message) || 'No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.';
