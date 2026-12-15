@@ -89,11 +89,11 @@ function runScheduleChecks() {
 
   // ==========================================
   // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3).
-  // The engine also checks O3 to O5, which only the course planner will show (Ben, 13 December 2026); see CONFLICT_REPORT_TYPES_.
+  // The engine also checks O3 to O5, which only the course planner will show (Ben, 13 December 2026); see CONFLICT_REPORT_RULES_.
   // ==========================================
   // Ref_GenEd's catalog titles pair undergraduate and graduate courses taught together, such as ARCHY 450 and 550.
   rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options"), genEdRows: refTabRows_(ss, "Ref_GenEd") }).forEach(function(r) {
-    if (CONFLICT_REPORT_TYPES_[r.rule]) report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
+    if (CONFLICT_REPORT_RULES_.indexOf(r.rule) !== -1) report.push([rules_().ruleInfo(r.rule).name, r.quarter, r.subject, r.detail]);
   });
 
   // ==========================================
@@ -128,9 +128,10 @@ function refTabRows_(ss, name) {
   return sh ? sh.getDataRange().getValues().slice(1) : [];
 }
 
-/* The Conflict Report's name for each rule's rows. Rules not named here are not listed in the report. */
-const CONFLICT_REPORT_TYPES_ = { P1: "Block Policy Violation", P2: "Day Pattern Violation", O1: "200-Level Conflict",
-  O2: "Upper-Level Overlap", P3: "Hour Distribution Over Cap" };
+/* The rules the Conflict Report lists; the other rules wait for the planner. Each row is named as the planner names
+   its rule (ruleInfo in Rules.gs; Ben, 14 December 2026). Until then the report said "Block Policy Violation" (P1),
+   "Day Pattern Violation" (P2), "Hour Distribution Over Cap" (P3), "200-Level Conflict" (O1) and "Upper-Level Overlap" (O2). */
+const CONFLICT_REPORT_RULES_ = ['P1', 'P2', 'P3', 'O1', 'O2'];
 
 // ==========================================
 // HELPER FUNCTIONS

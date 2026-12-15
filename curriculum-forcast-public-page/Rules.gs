@@ -293,6 +293,39 @@ function planRules_() {
       subject: subject, message: message, detail: detail, value: value, sections: ids, fixes: [] };
   }
 
+  /**
+   * A rule's name, as the planner, the Conflict Report and the Data Check show it, and the page that explains it
+   * (Ben, 14 December 2026; course-planner/PLAN.md, "Links and Rule Names"): { code, name, url }, or null for an
+   * unknown code. url is '' where the page depends on the result: S1 links to the course's catalog entry and C1 to the
+   * option's page, which come later. The registrar's #lsp6 and #lsp9 open those questions of the policy's FAQ.
+   */
+  function ruleInfo(code) {
+    const lsp = 'https://registrar.washington.edu/classrooms/learning-spaces-policy/';
+    const book = 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/course-planner/RULEBOOK.md';
+    const overlaps = book + '#overlaps-within-a-quarter', sequence = book + '#sequence-and-rotation-across-quarters-and-years',
+      linked = book + '#linked-courses';
+    const table = {
+      P1: ['Block schedule: start times', lsp + '#lsp6'],
+      P2: ['Block schedule: days', lsp + '#lsp6'],
+      P3: ['12% hour limit', lsp + '#lsp9'],
+      O1: ['200-level courses at the same time', overlaps],
+      O2: ['Option courses at the same time', overlaps],
+      O3: ['Large courses at the same time', overlaps],
+      O4: ['Room booked twice', overlaps],
+      O5: ['Instructor booked twice', overlaps],
+      S1: ['Prerequisite not offered before', ''],
+      S2: ['Also planned the quarter before or after', sequence],
+      S3: ['Also planned the academic year before or after', sequence],
+      S4: ['Rotation overdue', sequence],
+      S5: ['Not offered for three years', sequence],
+      L1: ['Linked course not planned in this quarter', linked],
+      L2: ['Linked course starts at a different time', linked],
+      C1: ['Option Core course not planned', ''],
+      C2: ['Gen Ed coverage', 'https://advising.uw.edu/degree-overview/general-education/']
+    };
+    return table.hasOwnProperty(code) ? { code: code, name: table[code][0], url: table[code][1] } : null;
+  }
+
   /* Sections grouped by term ("AU 2026"), in the order the terms first appear. */
   function byTerm(sections) {
     const order = [], map = {};
@@ -576,12 +609,12 @@ function planRules_() {
         const hits = index[c.quarter + '|' + partner];
         if (!hits) {
           out.push(result('L1', 'think', c.quarter + ' ' + year, c.label, c.label + ' names ' + partner + ' as a linked course, but ' + partner + ' is not planned in the same quarter.',
-            'Linked course not planned in this quarter', partner, [c], partner));
+            ruleInfo('L1').name, partner, [c], partner));
         } else if (c.start !== null && !anyStart) {
           const partnerStarts = hits.map(function(h) { return h.start; }).filter(function(s) { return s !== null; });
           if (partnerStarts.length && partnerStarts.indexOf(c.start) === -1) {
             out.push(result('L2', 'must', c.quarter + ' ' + year, c.label, c.label + ' starts at ' + clock(c.start) + ', but its linked course ' + partner + ' starts at ' + partnerStarts.map(clock).join(' or ') + '.',
-              'Linked course starts at a different time', partner, [c], partner));
+              ruleInfo('L2').name, partner, [c], partner));
           }
         }
       }
@@ -617,12 +650,12 @@ function planRules_() {
       const near = uniq(offered[f.k].filter(function(o) { return Math.abs(o.ord - f.ord) === 1; }).map(label));
       if (near.length) {
         out.push(result('S2', 'think', term, f.c.label, f.k + ' is planned in ' + term + ' and also in ' + near.join(' and ') + '.',
-          'Also planned the quarter before or after', near.join(', '), [f.c], term));
+          ruleInfo('S2').name, near.join(', '), [f.c], term));
       }
       const years = uniq(offered[f.k].filter(function(o) { return Math.abs(o.y0 - f.y0) === 1; }).map(function(o) { return yearName(o.y0); }));
       if (years.length) {
         out.push(result('S3', 'think', term, f.c.label, f.k + ' is planned in ' + yearName(f.y0) + ' and also in ' + years.join(' and ') + '.',
-          'Also planned the academic year before or after', years.join(', '), [f.c], term));
+          ruleInfo('S3').name, years.join(', '), [f.c], term));
       }
     });
     return out;
@@ -1182,7 +1215,7 @@ function planRules_() {
     optionIndex: optionIndex, instructorNames: function(cell) { return instructorNames(cell).slice(); },
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: function(joint) { return Object.assign({}, jointCourseKeys(joint)); }, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
-    formatMinutes: formatMinutes, clock: clock, levelOf: levelOf,
+    formatMinutes: formatMinutes, clock: clock, levelOf: levelOf, ruleInfo: ruleInfo,
     partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks, arranged: arranged,
     meetingDays: meetingDays, shapeOf: shapeOf, dayName: dayName
   };

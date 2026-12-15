@@ -2,6 +2,8 @@
 
 Written on 12 December 2026 for step 1 of the build order in `curriculum-forcast-public-page/HANDOFF.md`. It lists every scheduling rule that the repository already checks, the rules named in the handoff that nothing checks yet, and a **proposed** level for each. Ben decided the levels on 12 December 2026; the "Ben's decision" column records each decision, and the questions at the end record the answers.
 
+The planner shows each rule by a plain name, chosen by Ben on 14 December 2026, and links the name to the rule's source. The Conflict Report uses the same names for its five rules, and Data Check for S2, S3, L1 and L2. The names and links are in `ruleInfo` in `curriculum-forcast-public-page/Rules.gs` and in `PLAN.md`, "Links and Rule Names"; this rulebook keeps the codes.
+
 Levels, as the handoff defines them:
 
 - **Must-fix** (red): blocks "Ready to submit" but never blocks saving a draft.
