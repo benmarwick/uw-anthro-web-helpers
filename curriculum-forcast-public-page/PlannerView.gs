@@ -464,12 +464,16 @@ function planView_(E) {
   }
 
   /* C1 for the plan year (every Core course of an option planned at least once), on every sheet's plan-year rows as
-     the planner now has them: the results' messages, or one saying it was not checked. The engine names a course by
-     its key ("BIOA 201"); the message here names it as the sheets do. */
+     the planner now has them: { text, option } for each result, or one saying it was not checked (option ''). The
+     engine names a course by its key ("BIOA 201"); the text here names it as the sheets do. option lets the page link
+     the option's page. */
   function coreCoverage(plan, sections) {
     return E.coverageChecks(sections.filter(function(c) { return c.tab === plan.year; }), plan.settings || {})
       .filter(function(r) { return r.rule === 'C1'; })
-      .map(function(r) { return r.value && r.message.indexOf(r.value + ',') === 0 ? keyName(plan, r.value) + r.message.slice(r.value.length) : r.message; });
+      .map(function(r) {
+        return { text: r.value && r.message.indexOf(r.value + ',') === 0 ? keyName(plan, r.value) + r.message.slice(r.value.length) : r.message,
+          option: r.option || '' };
+      });
   }
 
   // ---------- Card details on hover (Ben, 13 December 2026) ----------

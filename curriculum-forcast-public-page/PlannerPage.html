@@ -17,6 +17,8 @@
       font-size: 16px; line-height: 1.4; color: var(--text); background: var(--bg); }
     button { font: inherit; font-size: 16px; min-height: 40px; cursor: pointer; }
     button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    /* Links (rule names, option codes) keep the colour of their text, red or amber in a result, and are underlined. */
+    a { color: inherit; text-decoration: underline; }
     button:disabled { cursor: default; opacity: .5; }
     .uw-page-hdr { background: var(--primary); color: #fff; padding: 8px 20px; border-bottom: 3px solid var(--accent); }
     .uw-page-hdr-inner { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; }
@@ -123,7 +125,6 @@
     .rule { font-size: 14px; font-weight: 700; }
     li.must .rule { color: var(--must); }
     li.think .rule { color: var(--think); }
-    .rule a { color: inherit; text-decoration: underline; }
     .fix { display: block; margin: 6px 0 0; text-align: left; background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; padding: 6px 10px; }
     .ok-text { color: var(--ok); font-weight: 600; }
   </style>
@@ -174,7 +175,7 @@
       <div id="panelBody"></div>
     </aside>
   </div>
-  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="tip" class="tip" hidden></div>
 
   <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
   <script id="pl-view" type="application/json"><?!= viewJson ?></script>
@@ -245,9 +246,66 @@
       // The details open when the pointer rests on a card, or when a key moved the focus to it; a focus the page
       // sets after a tap opens nothing. They close when the pointer leaves the card and the box, on Escape, on
       // scrolling, and on every redraw, such as picking the card up.
+      // Links (Ben, 14 December 2026): the box has no tooltip role, as it has links that Tab reaches. Tab on a card
+      // whose box is open moves into the box's links; Shift+Tab on the first link goes back to the card, and Tab on the
+      // last goes on past the card. Escape, or anything else that closes the box while the focus is in it, puts the focus
+      // back on the card. A tap on a card the person cannot change opens its box, and a second tap or a press outside the
+      // box closes it.
       // keys: the last input was a key; quiet: the page is setting the focus itself (render); pending: a hover waiting
-      // to open the box, so a pointer passing over cards opens nothing.
-      var tip = { id: null, el: null, timer: null, pending: null, keys: false, quiet: false };
+      // to open the box, so a pointer passing over cards opens nothing; links: the box's links, in order; moving: the
+      // page is moving the focus between a card and its box; pressing: the pointer is down on the box; byTap: a tap
+      // opened the box.
+      var tip = { id: null, el: null, timer: null, pending: null, keys: false, quiet: false, links: [], moving: false, pressing: false, byTap: false };
+      // An https address as a link that opens in a new tab, so the plan and its Undo stay open; else the text alone.
+      function linkOr(text, url) {
+        if (typeof url !== 'string' || !/^https:\/\/[^\s"'<>]+$/.test(url)) return make('span', null, text);
+        var a = make('a', null, text);
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+      }
+      // A major option's page from the Settings tab, or ''.
+      function optionUrl(code) {
+        var links = S.plan && S.plan.links && S.plan.links.options;
+        return links && Object.prototype.hasOwnProperty.call(links, code) ? links[code] : '';
+      }
+      // "Major options: Reqd in ASCI, Aprvd in IA." with each option linked to its page; links collects the links.
+      function optionsLine(options, links) {
+        var p = make('p', null, 'Major options: ');
+        if (!options.length) p.appendChild(make('span', null, 'none'));
+        options.forEach(function(x, i) {
+          if (i) p.appendChild(make('span', null, ', '));
+          p.appendChild(make('span', null, x.role + ' in '));
+          var a = p.appendChild(linkOr(x.option, optionUrl(x.option)));
+          if (links && a.tagName && a.tagName.toLowerCase() === 'a') links.push(a);
+        });
+        p.appendChild(make('span', null, '.'));
+        return p;
+      }
+      // Moves the focus without opening details (quiet) or closing the box on the way (moving).
+      function moveFocus(el, quiet) {
+        if (!el || !el.focus) return;
+        tip.moving = true;
+        tip.quiet = !!quiet;
+        try { el.focus(); } finally { tip.moving = false; tip.quiet = false; }
+      }
+      function inTip(x) { var box = byId('tip'); return !!x && (x === box || (!!box.contains && box.contains(x))); }
+      function focusInTip() { return tip.links.indexOf(document.activeElement) !== -1; }
+      // The first element after the card that Tab can reach, leaving out the box; null when the page cannot tell.
+      function afterCard(card) {
+        if (!document.querySelectorAll) return null;
+        var all = Array.prototype.slice.call(document.querySelectorAll('button, a[href], input, select, textarea, summary'));
+        var at = all.indexOf(card);
+        if (at === -1) return null;
+        for (var i = at + 1; i < all.length; i++) {
+          var x = all[i];
+          if (x.disabled || x.hidden || inTip(x) || x.tabIndex < 0) continue;
+          if (x.getClientRects && !x.getClientRects().length) continue;
+          return x;
+        }
+        return null;
+      }
       function cancelShow() {
         if (tip.pending && typeof clearTimeout === 'function') clearTimeout(tip.pending);
         tip.pending = null;
@@ -261,15 +319,20 @@
         cancelShow();
         if (tip.timer && typeof clearTimeout === 'function') clearTimeout(tip.timer);
         tip.timer = null;
+        var back = tip.el && focusInTip() ? tip.el : null;
         if (tip.el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
         tip.id = null;
         tip.el = null;
+        tip.links = [];
+        tip.byTap = false;
         byId('tip').hidden = true;
+        if (back) moveFocus(back, true);
       }
+      // Closes the box after a moment, so the pointer can move from the card into it; not while the focus is in it.
       function hideTipSoon() {
-        if (typeof setTimeout !== 'function') { hideTip(); return; }
+        if (typeof setTimeout !== 'function') { if (!focusInTip()) hideTip(); return; }
         if (tip.timer) clearTimeout(tip.timer);
-        tip.timer = setTimeout(hideTip, 250);
+        tip.timer = setTimeout(function() { tip.timer = null; if (!focusInTip()) hideTip(); }, 250);
       }
       function keepTip() {
         if (tip.timer && typeof clearTimeout === 'function') clearTimeout(tip.timer);
@@ -280,25 +343,61 @@
         if (!c || S.held) return;
         keepTip();
         var d = V.details(S.plan, c, S.originals[id] || null);
-        var box = byId('tip');
+        var box = byId('tip'), links = [];
         box.textContent = '';
         box.appendChild(make('h3', null, d.name + ' · ' + d.title));
         if (d.sheet) box.appendChild(make('p', null, 'The planning sheet still has ' + d.sheet + '.'));
-        box.appendChild(make('p', null, 'Major options: ' + (d.options.length
-          ? d.options.map(function(x) { return x.role + ' in ' + x.option; }).join(', ') : 'none') + '.'));
+        box.appendChild(optionsLine(d.options, links));
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
         if (d.rows.length) {
           var dl = make('dl');
           d.rows.forEach(function(r) { dl.appendChild(make('dt', null, r[0])); dl.appendChild(make('dd', null, r[1])); });
           box.appendChild(dl);
         }
-        if (canEdit(c)) box.appendChild(make('p', 'muted', 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'));
+        box.appendChild(make('p', 'muted', canEdit(c) ? 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'
+          : 'You can view this course but not change it. To change ' + c.sheet + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.'));
+        links.forEach(function(a) {
+          a.addEventListener('keydown', function(e) { tipLinkKey(a, e); });
+          a.addEventListener('blur', function(e) {
+            var to = e && e.relatedTarget;
+            if (tip.moving || (to && (tip.links.indexOf(to) !== -1 || to === tip.el)) || (!to && tip.pressing)) return;
+            hideTip();
+          });
+        });
+        tip.links = links;
+        tip.byTap = false;
         box.hidden = false;
         if (tip.el && tip.el !== el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
         tip.id = id;
         tip.el = el;
         el.setAttribute('aria-describedby', 'tip');
         placeTip(box, el);
+      }
+      // Tab and Shift+Tab at the ends of the box's links.
+      function tipLinkKey(a, e) {
+        if (!e || e.key !== 'Tab') return;
+        var i = tip.links.indexOf(a), card = tip.el;
+        if (i === -1 || !card) return;
+        if (e.shiftKey && i === 0) {
+          if (e.preventDefault) e.preventDefault();
+          moveFocus(card, true);
+        } else if (!e.shiftKey && i === tip.links.length - 1) {
+          if (e.preventDefault) e.preventDefault();
+          // With somewhere to go, the focus goes straight there; else closing the box puts it back on the card.
+          var next = afterCard(card);
+          if (next) tip.links = [];
+          hideTip();
+          if (next) moveFocus(next, false);
+        }
+      }
+      // A tap on a card: an editor of its sheet picks it up; anyone else sees its details, and a second tap closes them.
+      function tapCard(id, el) {
+        var c = find(id);
+        if (!c || canEdit(c) || S.held) { pickUp(id); return; }
+        cancelShow();
+        if (tip.id === id && tip.byTap && !byId('tip').hidden) { hideTip(); return; }
+        showTip(id, el);
+        tip.byTap = true;
       }
       // Beside the card: to its right when the box fits there, else to its left; kept inside the window.
       function placeTip(box, el) {
@@ -784,7 +883,7 @@
         return parts.join(', ');
       }
       function cardButton(cls, c, badge) {
-        var el = button(cls + ' lv' + V.level(c) + (S.held === c.id ? ' held' : ''), null, function() { pickUp(c.id); });
+        var el = button(cls + ' lv' + V.level(c) + (S.held === c.id ? ' held' : ''), null, function() { tapCard(c.id, el); });
         el.setAttribute('data-id', c.id);
         el.setAttribute('aria-pressed', S.held === c.id ? 'true' : 'false');
         el.setAttribute('aria-label', cardLabel(c, badge));
@@ -792,7 +891,17 @@
         el.addEventListener('mouseenter', function() { showTipSoon(c.id, el); });
         el.addEventListener('mouseleave', function() { cancelShow(); if (tip.el === el) hideTipSoon(); });
         el.addEventListener('focus', function() { if (tip.keys && !tip.quiet) showTip(c.id, el); });
-        el.addEventListener('blur', function() { if (tip.el === el) hideTip(); });
+        el.addEventListener('blur', function(e) {
+          var to = e && e.relatedTarget;
+          if (tip.el !== el || tip.moving || (to && tip.links.indexOf(to) !== -1) || (!to && tip.pressing)) return;
+          hideTip();
+        });
+        // Tab moves into the open box's links.
+        el.addEventListener('keydown', function(e) {
+          if (!e || e.key !== 'Tab' || e.shiftKey || tip.el !== el || byId('tip').hidden || !tip.links.length) return;
+          if (e.preventDefault) e.preventDefault();
+          moveFocus(tip.links[0], false);
+        });
         return remember(c.id, el);
       }
 
@@ -937,13 +1046,7 @@
       // 14 December 2026). The name alone when the engine gives no https address; the code when it has no name.
       function ruleName(code) {
         var info = E.ruleInfo(code);
-        if (!info) return make('span', null, code);
-        if (!/^https:\/\/[^\s"'<>]+$/.test(info.url)) return make('span', null, info.name);
-        var a = make('a', null, info.name);
-        a.href = info.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        return a;
+        return info ? linkOr(info.name, info.url) : make('span', null, code);
       }
 
       function drawPanel(here, held, places) {
@@ -977,17 +1080,29 @@
         if (!list.length) return;
         body.appendChild(make('h3', null, 'Major options, ' + here.t.label));
         list.forEach(function(o) {
-          body.appendChild(make('p', null, o.option + ': ' + (o.required.length
+          var p = make('p');
+          p.appendChild(linkOr(o.option, optionUrl(o.option)));
+          p.appendChild(make('span', null, ': ' + (o.required.length
             ? o.required.length + ' Core or Reqd (' + o.required.join(', ') + ')' : 'no Core or Reqd course') + '; ' + o.approved + ' Aprvd.'));
+          body.appendChild(p);
         });
         var missing = V.coreCoverage(S.plan, S.sections);
-        missing.forEach(function(m) { body.appendChild(make('p', 'think-text', m)); });
+        missing.forEach(function(m) {
+          // The option's code in the sentence ("the ASCI option") links to its page.
+          var p = make('p', 'think-text'), at = m.option ? m.text.indexOf(m.option + ' option') : -1;
+          if (at === -1) { p.textContent = m.text; body.appendChild(p); return; }
+          if (at) p.appendChild(make('span', null, m.text.slice(0, at)));
+          p.appendChild(linkOr(m.option, optionUrl(m.option)));
+          p.appendChild(make('span', null, m.text.slice(at + m.option.length)));
+          body.appendChild(p);
+        });
         if (!missing.length) body.appendChild(make('p', 'muted', 'Every Core course of every option is planned in ' + S.plan.year + '.'));
       }
 
       function drawHeld(body, c, places) {
         byId('panelHead').textContent = name(c);
         body.appendChild(make('p', null, c.title));
+        body.appendChild(optionsLine(V.cardOptions(S.plan, c)));
         var acts = make('div', 'actions');
         acts.appendChild(button('secondary', 'Put down', putDown));
         if (V.isPlaced(c)) acts.appendChild(button('secondary', 'Back to the tray', backToTray));
@@ -1078,8 +1193,23 @@
         else if (!open) return;
         if (e.preventDefault) e.preventDefault();
       });
-      // A pointer or a touch means the next focus comes from a tap, which opens no details.
-      document.addEventListener('mousedown', function() { tip.keys = false; cancelShow(); });
+      // A pointer or a touch means the next focus comes from a tap, which opens no details. A press outside the open
+      // box and its card closes the box. Pointer events too, so a touch counts wherever it lands, even where the
+      // browser sends no mousedown.
+      function pressed(e) {
+        tip.keys = false;
+        cancelShow();
+        var t = e && e.target;
+        if (t && !byId('tip').hidden && !inTip(t) && !(tip.el && (t === tip.el || (tip.el.contains && tip.el.contains(t))))) hideTip();
+      }
+      function released() { tip.pressing = false; }
+      function pressOnTip() { tip.pressing = true; }
+      document.addEventListener('mousedown', pressed);
+      document.addEventListener('pointerdown', pressed);
+      document.addEventListener('mouseup', released);
+      document.addEventListener('pointerup', released);
+      byId('tip').addEventListener('mousedown', pressOnTip);
+      byId('tip').addEventListener('pointerdown', pressOnTip);
       byId('tip').addEventListener('mouseenter', keepTip);
       byId('tip').addEventListener('mouseleave', hideTipSoon);
       // Scrolling the page, the grid or the panel closes the details; scrolling inside a long details box does not.

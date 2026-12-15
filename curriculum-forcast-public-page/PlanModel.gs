@@ -157,6 +157,8 @@ function buildPlan_(ss, request, access, src) {
     year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
     tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
     sections: sections, settings: engineSettings, notes: notes, summary: summary,
+    // The pages the planner links to: each major option's page, by code (Ben, 14 December 2026).
+    links: { options: optionLinks_(s) },
     // Where the server's time went, in milliseconds.
     ms: { sheets: sheetsRead - started, refs: refsRead - sheetsRead, summary: Date.now() - refsRead }
   };

@@ -2156,7 +2156,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ss, openById: id => ({ getSheetByName: n => files[id][n] ? tabOf(files[id][n]) : null }) };
   ctx.Logger = { log: m => logged.push(String(m)) };
   ctx.__plSettings = S('parseSettingsRows_')([['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['ARCHY', ids.ARCHY], ['BIO A', ids['BIO A']],
-    ['[Exempt rooms]'], ['Room'], ['DEN 403'], ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'], ['ed.archy@uw.edu', 'ARCHY']]);
+    ['[Exempt rooms]'], ['Room'], ['DEN 403'], ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'], ['ed.archy@uw.edu', 'ARCHY'],
+    ['[Major options]'], ['Code', 'Page'], ['Archaeology', 'https://example.edu/options/archaeology'], ['IA', 'http://example.edu/options/ia'], ['HEB', 'https://example.edu/"heb'], ['GLOB', '']]);
   vm.runInContext('settingsCache_ = __plSettings', ctx);
   const ask = (who, request) => { asUser(who, 'owner@uw.edu'); return S('getPlannerData')(request); };
 
@@ -2180,6 +2181,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(p.settings.options, [['ARCHY 469', 'Archaeology', 'TRUE', 'FALSE', 'FALSE']]);
   assert.deepStrictEqual(p.settings.genEdRows[0], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']);
   assert.deepStrictEqual(p.settings.movable, ['ANTH', 'ARCHY', 'BIO A'], 'the owner may move every sheet\'s cards');
+  assert.deepStrictEqual(p.links, { options: { Archaeology: 'https://example.edu/options/archaeology' } }, 'the option pages, https only (Ben, 14 December 2026)');
   const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
   assert.deepStrictEqual(a27.map(c => c.id), ['ARCHY|2027-28!2', 'ARCHY|2027-28!3', 'ARCHY|2027-28!4', 'ARCHY|2027-28!5', 'ARCHY|2027-28!6', 'ARCHY|2027-28!7', 'ARCHY|2027-28!9', 'ARCHY|2027-28!10'],
     'every course row, the blank row left out');
@@ -3221,7 +3223,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     ['ARCHY 300', 'IA', 'FALSE', 'FALSE', 'TRUE'], ['ANTH 486', 'IA', 'FALSE', 'TRUE', 'FALSE'], ['BIO A 201', 'ASCI', 'TRUE', 'TRUE', 'FALSE'], ['ARCHY 205', 'IA', 'FALSE', 'FALSE', '']];
   const a3Row = [['Quarter', 'AU'], ['Course #', '300'], ['Instructor', 'Instructor C'], ['Course Notes', 'Lab fee\nwaived']];
   const optSecs = secs.map(c => c.id === a3.id ? Object.assign({}, c, { sheetRow: a3Row }) : c);
-  const optPlan = Object.assign({}, plan, { sections: optSecs, settings: Object.assign({}, plan.settings, { options: optRows }) });
+  // The option pages (Ben, 14 December 2026): ASCI's is https; IA's is not, so IA stays plain text.
+  const optPlan = Object.assign({}, plan, { sections: optSecs, settings: Object.assign({}, plan.settings, { options: optRows }),
+    links: { options: { ASCI: 'https://example.edu/options/asci', IA: 'http://example.edu/options/ia' } } });
   assert.deepStrictEqual(plain(V.cardOptions(optPlan, a3)), [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], 'ARCHY 300: Reqd in ASCI, Aprvd in IA');
   assert.deepStrictEqual([a3, a4, a5, a1].map(c => V.optionTag(optPlan, c)), ['Reqd ASCI', 'Core IA · Reqd ASCI', 'Reqd IA', ''],
     'tags: Core and Reqd only; ARCHY 486 through its joint ANTH 486; ARCHY 205 has no flag set');
@@ -3236,7 +3240,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     'Autumn on every sheet: each course once, by name, BIO A with its space; a course with no time counts');
   assert.deepStrictEqual(plain(V.optionSummary(optPlan, secs, V.terms(plan)[1])), [{ option: 'ASCI', required: [], approved: 0 }, { option: 'IA', required: [], approved: 0 }], 'Winter has none');
   assert.deepStrictEqual(plain(V.optionSummary(plan, secs, AU)), [], 'no Ref_Options rows, no summary');
-  assert.deepStrictEqual(plain(V.coreCoverage(optPlan, secs)), ['BIO A 201, a Core course of the ASCI option, is not planned in 2027-28.'], 'C1: BIO A 201 is not planned');
+  assert.deepStrictEqual(plain(V.coreCoverage(optPlan, secs)), [{ text: 'BIO A 201, a Core course of the ASCI option, is not planned in 2027-28.', option: 'ASCI' }], 'C1: BIO A 201 is not planned, with its option');
+  assert.deepStrictEqual(plain(V.coreCoverage(Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { options: [] }) }), secs)),
+    [{ text: 'Major-option requirements were not checked, because the Ref_Options tab is empty.', option: '' }], 'C1 not checked: no option');
+  assert.deepStrictEqual(plain(V.coreCoverage(Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { options: [['ARCHY 300', 'HEB', false, true, false]] }) }), secs)),
+    [{ text: 'The HEB option has no Core courses in the Ref_Options tab, so its requirements were not checked.', option: 'HEB' }], 'C1 with no Core course: its option');
   assert.deepStrictEqual(plain(V.coreCoverage(optPlan, secs.filter(c => c.id !== a4.id))).length, 2, 'without ARCHY 482, two Core courses are missing');
   assert.strictEqual(V.markerText({ markers: [{ rule: 'O4' }, { rule: 'O2', value: 'ASCI' }, { rule: 'O2', value: 'ASCI, IA' }] }), 'room in use, another required course in ASCI, IA', 'an O2 marker names its options');
 
@@ -3318,14 +3326,17 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       removeAttribute(k) { delete this.attrs[k]; }
       getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
       addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); }
-      // As in a browser, focus() blurs the element that had the focus and fires focus listeners at once.
+      // As in a browser, focus() blurs the element that had the focus, with nothing focused while its blur listeners
+      // run and the new element as their relatedTarget, then fires the new element's focus listeners.
       focus() {
         const was = doc.activeElement;
         if (was === this) return;
+        doc.activeElement = null;
+        if (was && was.listeners) (was.listeners.blur || []).forEach(f => f.call(was, { type: 'blur', relatedTarget: doc.noRelatedTarget ? null : this }));
         doc.activeElement = this;
-        if (was && was.listeners) (was.listeners.blur || []).forEach(f => f.call(was, { type: 'blur' }));
-        (this.listeners.focus || []).forEach(f => f.call(this, { type: 'focus' }));
+        (this.listeners.focus || []).forEach(f => f.call(this, { type: 'focus', relatedTarget: was || null }));
       }
+      contains(x) { return this.all().includes(x); }
       click() { assert(!this.disabled, 'a click on a disabled button'); (this.listeners.click || []).forEach(f => f.call(this, { type: 'click' })); }
       all() { return [this].concat(...this.children.map(c => c.all())); }
     }
@@ -3333,6 +3344,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const el = id => els[id] || (els[id] = new El('div', id));
     doc.getElementById = el;
     doc.createElement = tag => new El(tag);
+    // The elements Tab can reach, in the page's order: the header, the tray, the grid, the panel, then the box.
+    doc.querySelectorAll = () => ['quarters', 'undo', 'redo', 'trayList', 'newCourse', 'grid', 'otherBox', 'removedBox', 'panelBody', 'tip']
+      .flatMap(id => el(id).all()).filter(e => /^(button|a|input|select|textarea|summary)$/.test(e.tagName));
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
       getPlannerData(request) { this.request = plain(request); reply(this); },
       // A save waits for the test to answer it with runner.ok or runner.fail.
@@ -3364,7 +3378,20 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       buttons: (id, re) => find(el(id), e => e.tagName === 'button' && re.test(e.textContent)),
       key: k => (doc.listeners.keydown || []).forEach(f => f({ key: k, preventDefault() {} })),
       fire: (e, type) => (e.listeners[type] || []).forEach(f => f.call(e, { type })),
-      mouse: () => (doc.listeners.mousedown || []).forEach(f => f({ type: 'mousedown' })),
+      // A press of the pointer; with a target, on that element first, as a browser sends it.
+      mouse: target => {
+        if (target) (target.listeners.mousedown || []).forEach(f => f.call(target, { type: 'mousedown', target }));
+        (doc.listeners.mousedown || []).forEach(f => f({ type: 'mousedown', target }));
+      },
+      mouseUp: () => (doc.listeners.mouseup || []).forEach(f => f({ type: 'mouseup' })),
+      // A key pressed on an element: its keydown listeners, then the document's. True when the page prevented the default.
+      press: (e, key, shiftKey) => {
+        let prevented = false;
+        const ev = { type: 'keydown', key, shiftKey: !!shiftKey, target: e, preventDefault() { prevented = true; } };
+        (e.listeners.keydown || []).forEach(f => f.call(e, ev));
+        (doc.listeners.keydown || []).forEach(f => f(ev));
+        return prevented;
+      },
       scroll: target => (winListeners.scroll || []).forEach(f => f({ type: 'scroll', target })),
       // True when leaving the page would ask first (beforeunload).
       leave: () => { let asked = false; (winListeners.beforeunload || []).forEach(f => f({ type: 'beforeunload', preventDefault() { asked = true; } })); return asked; },
@@ -3523,6 +3550,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       'Major options: Reqd in ASCI, Aprvd in IA.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
       'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'], 'the details' + tag);
     assert.deepStrictEqual(g.el('tip').all().filter(e => e.tagName === 'dt').map(e => e.textContent), ['Quarter', 'Course #', 'Instructor', 'Course Notes'], 'one heading for each filled cell');
+    // Option links (Ben, 14 December 2026): ASCI links to its page in a new tab; IA, with no https address, is text.
+    const linksIn = root => root.all().filter(e => e.tagName === 'a').map(e => [e.textContent, e.href, e.target, e.rel]);
+    assert.deepStrictEqual(linksIn(g.el('tip')), [['ASCI', 'https://example.edu/options/asci', '_blank', 'noopener noreferrer']], 'the details link ASCI only' + tag);
+    // The options block and its C1 sentence link ASCI too, with the same text as before.
+    assert.deepStrictEqual(linksIn(g.el('panelBody')).filter(x => x[0] === 'ASCI'),
+      [['ASCI', 'https://example.edu/options/asci', '_blank', 'noopener noreferrer'], ['ASCI', 'https://example.edu/options/asci', '_blank', 'noopener noreferrer']],
+      'the options block and C1 link ASCI' + tag);
+    assert.deepStrictEqual(texts('panelBody').slice(-3), optionLines, 'their text is unchanged' + tag);
+    assert(!linksIn(g.el('panelBody')).some(x => x[0] === 'IA'), 'IA stays text' + tag);
     assert.strictEqual(box(a3.id).getAttribute('aria-describedby'), 'tip');
     g.scroll(g.el('tip'));
     assert.strictEqual(g.el('tip').hidden, false, 'scrolling inside the details keeps them open');
@@ -3595,6 +3631,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.flush();
     box(a3.id).click();
     assert.deepStrictEqual([g.el('tip').hidden, g.el('grid').className], [true, 'grid holding'], 'picking up closes the details');
+    // The panel of a picked-up card has its options, with the same links, so a tap reaches them (Ben, 14 December 2026).
+    const heldLine = g.el('panelBody').all().filter(e => e.tagName === 'p' && /^Major options: /.test(e.textContent))[0];
+    assert.deepStrictEqual([heldLine.textContent, linksIn(heldLine)], ['Major options: Reqd in ASCI, Aprvd in IA.', [['ASCI', 'https://example.edu/options/asci', '_blank', 'noopener noreferrer']]],
+      'the picked-up card\'s options, linked' + tag);
     g.fire(box(a4.id), 'mouseenter');
     g.flush();
     assert.strictEqual(g.el('tip').hidden, true, 'none while a card is held');
@@ -3649,10 +3689,219 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.boxes(a5.id).length, 2);
   }
 
+  // Tab into the details' links and out again (Ben, 14 December 2026). The box has links, so it has no tooltip role.
+  assert(/<div id="tip" class="tip" hidden><\/div>/.test(html) && !/role="tooltip"/.test(html), 'the details box has no tooltip role');
+  assert(/\n    a \{ color: inherit; text-decoration: underline; \}\n/.test(html), 'every link keeps its text\'s colour, underlined');
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner, optPlan)));
+    const box = id => g.boxes(id)[0];
+    const tipLinks = () => g.el('tip').all().filter(e => e.tagName === 'a');
+    const card = box(a3.id);
+    g.key('Tab');
+    card.focus();
+    assert.deepStrictEqual([g.el('tip').hidden, tipLinks().map(a => a.textContent)], [false, ['ASCI']], 'a key opens the details, with one link' + tag);
+    const asci = tipLinks()[0];
+    assert.strictEqual(g.press(card, 'Tab'), true, 'Tab on the card is the page\'s' + tag);
+    assert.deepStrictEqual([g.doc.activeElement === asci, g.el('tip').hidden, card.getAttribute('aria-describedby')], [true, false, 'tip'], 'Tab moves into the details, which stay open' + tag);
+    g.fire(card, 'mouseleave');
+    g.fire(g.el('tip'), 'mouseleave');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, false, 'the pointer leaving does not close them while the focus is in them' + tag);
+    assert.strictEqual(g.press(asci, 'Tab', true), true);
+    assert.deepStrictEqual([g.doc.activeElement === card, g.el('tip').hidden], [true, false], 'Shift+Tab on the first link: back to the card, details open' + tag);
+    assert.strictEqual(tipLinks()[0], asci, 'and not drawn again' + tag);
+    assert.strictEqual(g.press(card, 'Tab', true), false, 'Shift+Tab on the card is the browser\'s');
+    // Tab on the last link goes on to the element after the card, as Tab would have; the details close.
+    g.press(card, 'Tab');
+    const reach = g.doc.querySelectorAll().filter(e => !g.el('tip').contains(e) && !e.hidden && !e.disabled);
+    const next = reach[reach.indexOf(card) + 1];
+    assert(next && next !== card, 'something follows the card');
+    let hops = 0;
+    card.addEventListener('focus', () => { hops++; });
+    assert.strictEqual(g.press(g.doc.activeElement, 'Tab'), true);
+    assert.strictEqual(hops, 0, 'the focus goes straight to the next element' + tag);
+    assert.deepStrictEqual([g.doc.activeElement === next, card.getAttribute('aria-describedby')], [true, null], 'Tab on the last link: the element after the card' + tag);
+    assert.strictEqual(g.el('tip').hidden, !(next.getAttribute && next.getAttribute('data-id')), 'the details close, or show the next card\'s' + tag);
+    // Escape in the box closes it and puts the focus back on the card, opening nothing.
+    g.key('Escape');
+    g.key('Tab');
+    card.focus();
+    g.press(card, 'Tab');
+    g.press(g.doc.activeElement, 'Escape');
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === card], [true, true], 'Escape: closed, the focus on the card' + tag);
+    // Scrolling the page closes the box and puts the focus back on the card too.
+    g.key('Tab');
+    card.focus();
+    g.press(card, 'Tab');
+    g.scroll(g.el('grid'));
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === card], [true, true], 'scrolling: closed, the focus on the card' + tag);
+    // Focus moving elsewhere from a link (a click on Undo) closes the box and leaves the focus there.
+    g.key('Tab');
+    card.focus();
+    g.press(card, 'Tab');
+    g.el('undo').focus();
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === g.el('undo')], [true, true], 'the focus leaving the box closes it' + tag);
+    // A press on the box's text keeps it open when the link loses the focus to nothing, as Safari does.
+    g.key('Tab');
+    card.focus();
+    g.press(card, 'Tab');
+    const link = g.doc.activeElement;
+    g.mouse(g.el('tip'));
+    (link.listeners.blur || []).forEach(f => f.call(link, { type: 'blur', relatedTarget: null }));
+    assert.strictEqual(g.el('tip').hidden, false, 'a press on the box keeps it open' + tag);
+    g.mouseUp();
+    (link.listeners.blur || []).forEach(f => f.call(link, { type: 'blur', relatedTarget: null }));
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === card], [true, true], 'after the press, losing the focus to nothing (as when a link opens its tab) closes it, the focus back on the card' + tag);
+    // A touch, which some browsers send as pointer events alone: on the box it keeps the box open; elsewhere it closes it.
+    const pointer = (type, target) => { (target && target.listeners[type] || []).forEach(f => f.call(target, { type, target })); (g.doc.listeners[type] || []).forEach(f => f({ type, target })); };
+    g.el('undo').focus();
+    g.key('Tab');
+    card.focus();
+    g.press(card, 'Tab');
+    const link2 = g.doc.activeElement;
+    assert.strictEqual(link2.tagName, 'a');
+    pointer('pointerdown', g.el('tip'));
+    (link2.listeners.blur || []).forEach(f => f.call(link2, { type: 'blur', relatedTarget: null }));
+    assert.strictEqual(g.el('tip').hidden, false, 'a touch on the box keeps it open' + tag);
+    pointer('pointerup');
+    (link2.listeners.blur || []).forEach(f => f.call(link2, { type: 'blur', relatedTarget: null }));
+    assert.strictEqual(g.el('tip').hidden, true, 'after the touch, losing the focus to nothing closes it' + tag);
+    g.el('undo').focus();
+    g.key('Tab');
+    card.focus();
+    assert.strictEqual(g.el('tip').hidden, false);
+    pointer('pointerdown', g.el('panelBody'));
+    assert.strictEqual(g.el('tip').hidden, true, 'a touch elsewhere closes it' + tag);
+    pointer('pointerup');
+    // A card whose details have no link: Tab is the browser's.
+    const t361 = g.buttons('trayList', /ARCHY 361/)[0];
+    g.key('Tab');
+    t361.focus();
+    assert.deepStrictEqual([g.el('tip').hidden, tipLinks().length, g.press(t361, 'Tab')], [false, 0, false], 'no link: Tab goes on' + tag);
+    g.key('Escape');
+    // A click on a link while the card has the focus: the focus goes to the link, and the box stays.
+    g.key('Tab');
+    card.focus();
+    const first = tipLinks()[0];
+    g.mouse(first);
+    first.focus();
+    g.mouseUp();
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === first], [false, true], 'a click on a link keeps the box' + tag);
+    // A click on the card while a link has the focus: the box stays too.
+    g.mouse(card);
+    card.focus();
+    g.mouseUp();
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === card], [false, true], 'a click back on the card keeps it' + tag);
+    // A press on the box's text while the card has the focus, which goes to nothing.
+    g.mouse(g.el('tip'));
+    (card.listeners.blur || []).forEach(f => f.call(card, { type: 'blur', relatedTarget: null }));
+    assert.strictEqual(g.el('tip').hidden, false, 'a press on the box keeps it, the card having had the focus' + tag);
+    g.mouseUp();
+    (card.listeners.blur || []).forEach(f => f.call(card, { type: 'blur', relatedTarget: null }));
+    assert.strictEqual(g.el('tip').hidden, true, 'after it, the card losing the focus closes the box' + tag);
+    // Two links: Tab and Shift+Tab between them are the browser's; Tab on the second goes on past the card.
+    const g2 = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, optPlan, { links: { options: { ASCI: 'https://example.edu/options/asci', IA: 'https://example.edu/options/ia' } } }))));
+    const card2 = g2.boxes(a3.id)[0];
+    g2.key('Tab');
+    card2.focus();
+    g2.press(card2, 'Tab');
+    const [l1, l2] = g2.el('tip').all().filter(e => e.tagName === 'a');
+    assert.deepStrictEqual([l1.textContent, l2.textContent, g2.doc.activeElement === l1], ['ASCI', 'IA', true], 'two links, the first focused' + tag);
+    assert.strictEqual(g2.press(l1, 'Tab'), false, 'Tab on the first of two is the browser\'s' + tag);
+    l2.focus();
+    assert.strictEqual(g2.el('tip').hidden, false, 'the focus moving between links keeps the box' + tag);
+    assert.strictEqual(g2.press(l2, 'Tab', true), false, 'Shift+Tab on the second is the browser\'s' + tag);
+    l1.focus();
+    l2.focus();
+    assert.deepStrictEqual([g2.press(l2, 'Tab'), g2.el('tip').hidden || g2.el('tip').children[0].textContent.split(' · ')[0] !== 'ARCHY 300 A'], [true, true], 'Tab on the second goes on, closing the box' + tag);
+    // The box placed right after the card, a hidden button, then a button that is not a card: Tab on the last link
+    // skips the box and the hidden button, and the box closes.
+    const g3 = runGrid(strip, r => r.ok(replyFor(owner, optPlan)));
+    const card3 = g3.boxes(a3.id)[0], ghost = g3.doc.createElement('button'), plainBtn = g3.doc.createElement('button');
+    ghost.hidden = true;
+    const qsa = g3.doc.querySelectorAll;
+    g3.doc.querySelectorAll = () => {
+      const all = qsa(), inBox = all.filter(e => g3.el('tip').contains(e)), rest = all.filter(e => !inBox.includes(e)), i = rest.indexOf(card3);
+      return rest.slice(0, i + 1).concat(inBox, [ghost, plainBtn], rest.slice(i + 1));
+    };
+    g3.key('Tab');
+    card3.focus();
+    g3.press(card3, 'Tab');
+    assert.strictEqual(g3.press(g3.doc.activeElement, 'Tab'), true);
+    assert.deepStrictEqual([g3.doc.activeElement === plainBtn, g3.el('tip').hidden], [true, true], 'past the box and a hidden button; the box closes' + tag);
+    // The page's own focus moves keep the box open even when a blur names no relatedTarget.
+    g3.doc.noRelatedTarget = true;
+    g3.key('Tab');
+    card3.focus();
+    g3.press(card3, 'Tab');
+    assert.deepStrictEqual([g3.el('tip').hidden, g3.doc.activeElement.tagName], [false, 'a'], 'into the box, with no relatedTarget' + tag);
+    g3.press(g3.doc.activeElement, 'Tab', true);
+    assert.deepStrictEqual([g3.el('tip').hidden, g3.doc.activeElement === card3], [false, true], 'and back to the card' + tag);
+    g3.doc.noRelatedTarget = false;
+    g3.key('Escape');
+    // Tab on a card while another card's box is open is the browser's.
+    const a1Card = g3.boxes(a1.id)[0];
+    g3.mouse(a1Card);
+    a1Card.focus();
+    g3.mouseUp();
+    g3.fire(card3, 'mouseenter');
+    g3.flush();
+    assert.deepStrictEqual([g3.el('tip').hidden, g3.el('tip').all().filter(e => e.tagName === 'a').length, g3.press(a1Card, 'Tab')], [false, 1, false],
+      'Tab on a card while another card\'s box is open' + tag);
+  }
+
   // A viewer: the plan is drawn, nothing moves, and no fix is offered.
   const viewer = runGrid(false, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
-  viewer.boxes(a1.id)[0].click();
-  assert(/^You can view this plan but not change it\./.test(viewer.el('note').textContent) && viewer.el('grid').className === 'grid', 'a viewer cannot pick up a card');
+  // A tap shows a viewer the card's details in place of a note (Ben, 14 December 2026); a second tap, or a press outside
+  // the box and the card, closes them.
+  const v1 = viewer.boxes(a1.id)[0], v2 = viewer.boxes(a2.id)[0];
+  v1.click();
+  assert.deepStrictEqual([viewer.el('tip').hidden, viewer.el('note').textContent, viewer.el('grid').className, viewer.el('tip').children[0].textContent.split(' · ')[0]],
+    [false, '', 'grid', 'ARCHY 205 A'], 'a viewer cannot pick up a card; a tap shows its details');
+  assert.strictEqual(viewer.el('tip').children.slice(-1)[0].textContent,
+    'You can view this course but not change it. To change ARCHY courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.', 'and says why it cannot move');
+  viewer.mouse(v1);
+  v1.click();
+  assert.strictEqual(viewer.el('tip').hidden, true, 'a second tap on the card closes them');
+  v1.click();
+  viewer.mouse(viewer.el('tip'));
+  assert.strictEqual(viewer.el('tip').hidden, false, 'a press on the box keeps them');
+  viewer.mouseUp();
+  viewer.mouse(v2);
+  assert.strictEqual(viewer.el('tip').hidden, true, 'a press on another card closes them');
+  v2.click();
+  assert.strictEqual(viewer.el('tip').children[0].textContent.split(' · ')[0], 'ARCHY 269 A', 'and its tap opens that card\'s');
+  viewer.mouse(viewer.el('panelBody'));
+  assert.strictEqual(viewer.el('tip').hidden, true, 'a press elsewhere closes them');
+  // Enter on a card while a hover on another waits: the hover opens nothing later.
+  viewer.fire(v2, 'mouseenter');
+  v1.click();
+  viewer.flush();
+  assert.strictEqual(viewer.el('tip').children[0].textContent.split(' · ')[0], 'ARCHY 205 A', 'Enter on a card: its details, and the waiting hover opens nothing');
+  viewer.fire(v2, 'mouseleave');
+  v1.click();
+    // A tap, then a hover on another card: that card's details; a tap on it keeps them.
+  v1.click();
+  viewer.fire(v2, 'mouseenter');
+  viewer.flush();
+  viewer.mouse(v2);
+  v2.click();
+  assert.deepStrictEqual([viewer.el('tip').hidden, viewer.el('tip').children[0].textContent.split(' · ')[0]], [false, 'ARCHY 269 A'], 'a tap after hovering on another card keeps its details');
+  viewer.mouse(viewer.el('panelBody'));
+  viewer.fire(v2, 'mouseleave');
+  viewer.flush();
+  // A hover opened the box: the click that follows keeps it open, and the next one closes it.
+  viewer.fire(v1, 'mouseenter');
+  viewer.flush();
+  viewer.mouse(v1);
+  v1.click();
+  assert.strictEqual(viewer.el('tip').hidden, false, 'a click after a hover keeps the details');
+  viewer.mouse(v1);
+  v1.click();
+  assert.strictEqual(viewer.el('tip').hidden, true, 'the next click closes them');
+  viewer.fire(v1, 'mouseleave');
+  viewer.flush();
   assert.strictEqual(viewer.buttons('panelBody', /^Move /).length, 0, 'and gets no fix buttons');
   assert.deepStrictEqual([viewer.el('newCourse').hidden, viewer.el('newBox').hidden], [true, true], 'and no New course button');
   viewer.fire(viewer.boxes(a1.id)[0], 'mouseenter');
@@ -4150,7 +4399,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option links, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
