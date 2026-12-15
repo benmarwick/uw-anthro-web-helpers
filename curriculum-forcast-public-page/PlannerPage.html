@@ -113,6 +113,18 @@
     .cell.dim { background: rgba(236,236,240,.9); border: 1px dashed #A9A5B5; color: var(--muted); }
     .cell.here { background: transparent; border: 2px dotted var(--primary); color: var(--primary); }
     .cell .mark { display: block; font-size: 14px; font-weight: 600; }
+    /* Dragging with a mouse or a pen (PLAN.md, step 6, "Fourth Part"): the grab pointer on a card that drags and on a
+       held card's own slot, the slot under the pointer outlined, and a label beside the pointer. */
+    [data-drag], .cell.here { cursor: grab; }
+    body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+    .cell.target { outline: 3px solid var(--dark); outline-offset: 1px; }
+    .cell.dim.target { outline-color: var(--must); }
+    .drag-label { position: fixed; z-index: 20; pointer-events: none; background: var(--dark); color: #fff; border-radius: 4px;
+      padding: 4px 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+    /* A day and time typed in a picked-up card's panel. */
+    .typed { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 0; }
+    .typed label { display: flex; flex-direction: column; gap: 2px; font-weight: 600; color: var(--dark); }
+    .typed input { font: inherit; font-size: 16px; width: 12em; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
     .cell .mark.must { color: var(--must); }
     .cell .mark.think { color: var(--think); }
 
@@ -176,6 +188,7 @@
     </aside>
   </div>
   <div id="tip" class="tip" hidden></div>
+  <div id="dragLabel" class="drag-label" aria-hidden="true" hidden></div>
 
   <script id="pl-engine" type="application/json"><?!= engineJson ?></script>
   <script id="pl-view" type="application/json"><?!= viewJson ?></script>
@@ -208,7 +221,7 @@
 
       var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
         history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {},
-        saving: null, draft: null, stale: '', saveText: '', busyTries: 0 };
+        saving: null, draft: null, typed: null, stale: '', saveText: '', busyTries: 0 };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -904,6 +917,8 @@
         el.setAttribute('data-id', c.id);
         el.setAttribute('aria-pressed', S.held === c.id ? 'true' : 'false');
         el.setAttribute('aria-label', cardLabel(c, badge));
+        if (canEdit(c) && E.shapeOf(c)) el.setAttribute('data-drag', 'mouse');
+        el.addEventListener('pointerdown', function(e) { dragPress(c.id, e, el, cls === 'card'); });
         fillCard(el, c, badge);
         el.addEventListener('mouseenter', function() { showTipSoon(c.id, el); });
         el.addEventListener('mouseleave', function() { cancelShow(); if (tip.el === el) hideTipSoon(); });
@@ -1015,6 +1030,133 @@
         else if (found.total > found.list.length) out.appendChild(make('li', 'muted', (found.total - found.list.length) + ' more: type more of the number or title.'));
       }
 
+      // ---------- Dragging with a mouse or a pen (PLAN.md, step 6, "Fourth Part") ----------
+
+      // A press on a card the person can change, then a move of 6 px or more, picks the card up and drags it; letting go
+      // on a lit slot moves it there, as a tap on that slot does. A finger scrolls, as before, and moves a card by tap,
+      // then tap (Ben, 14 December 2026). id: the card pressed; on: it is being dragged; picked: the drag picked it up
+      // (else it was held before); dy: how far below the card's top it was pressed; x, y: the pointer; target: the slot
+      // under it ({ el, cell }); scroll and speed: scrolling near the window's top or bottom; swallow: the click a browser
+      // may send after a drag does nothing.
+      function noDrag() { return { id: null, pointer: null, on: false, picked: false, x0: 0, y0: 0, dy: 0, x: 0, y: 0, target: null, scroll: null, speed: 0, swallow: false }; }
+      var drag = noDrag();
+      // The grid as last drawn: its day columns, its range, and its slots by day and start.
+      var gridMap = { cols: [], span: null, cells: {} };
+      function dragPress(id, e, el, onGrid) {
+        drag.swallow = false;
+        if (!e || (e.pointerType !== 'mouse' && e.pointerType !== 'pen') || (e.button != null && e.button !== 0)) return;
+        var c = find(id);
+        if (!c || !canEdit(c) || !E.shapeOf(c) || S.stale) return;
+        var r = onGrid && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        drag = noDrag();
+        drag.id = id;
+        drag.pointer = e.pointerId;
+        drag.x0 = drag.x = e.clientX;
+        drag.y0 = drag.y = e.clientY;
+        drag.dy = r ? Math.max(0, e.clientY - r.top) : 0;
+      }
+      function dragMove(e) {
+        if (drag.id == null || !e || e.pointerId !== drag.pointer) return;
+        // No button down: it was let go outside the page.
+        if (e.buttons === 0) { dragEnd(false); return; }
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        if (!drag.on) {
+          if (Math.max(Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0)) < 6) return;
+          if (!dragBegin()) return;
+        }
+        if (e.preventDefault) e.preventDefault();
+        dragAim();
+        dragEdge();
+      }
+      function dragBegin() {
+        var c = find(drag.id);
+        if (!c || stopped()) { drag = noDrag(); return false; }
+        drag.picked = S.held !== drag.id;
+        drag.on = true;
+        hideTip();
+        if (drag.picked) pickUp(drag.id);
+        if (S.held !== drag.id) { drag = noDrag(); return false; }
+        say('Dragging ' + name(c) + ': let go on a lit slot to move it there.');
+        if (document.body && document.body.classList) document.body.classList.add('dragging');
+        try {
+          if (document.documentElement && document.documentElement.setPointerCapture) document.documentElement.setPointerCapture(drag.pointer);
+        } catch (err) { }
+        return true;
+      }
+      function unmark() {
+        if (drag.target && drag.target.el) drag.target.el.className = drag.target.el.className.replace(/ target$/, '');
+      }
+      // The slot under the pointer, outlined, and the label beside the pointer.
+      function dragAim() {
+        var c = find(drag.id);
+        if (!drag.on || !c) return;
+        var at = null;
+        if (gridMap.span && gridMap.cols.length) {
+          var boxes = gridMap.cols.map(function(col) {
+            var r = col.getBoundingClientRect ? col.getBoundingClientRect() : null;
+            return r ? { left: r.left, right: r.right, top: r.top } : null;
+          });
+          at = V.dropAt(boxes, gridMap.span, drag.x, drag.y, drag.dy);
+        }
+        var hit = at ? gridMap.cells[at.day + '@' + at.start] || null : null;
+        if (drag.target !== hit) {
+          unmark();
+          if (hit) hit.el.className += ' target';
+          drag.target = hit;
+        }
+        var p = hit && hit.cell.placement;
+        var label = byId('dragLabel');
+        label.textContent = name(c) + ': ' + (!hit ? 'let go on a lit slot' : hit.cell.state === 'lit' ? V.slotLabel(p.days, p.start, p.end)
+          : hit.cell.state === 'dim' ? 'not allowed here' : 'where it is now');
+        label.style.left = (drag.x + 14) + 'px';
+        label.style.top = (drag.y + 14) + 'px';
+        label.hidden = false;
+      }
+      // Near the window's top or bottom the page scrolls, so a card can go to a time off the screen.
+      function stopEdge() {
+        if (drag.scroll && typeof clearInterval === 'function') clearInterval(drag.scroll);
+        drag.scroll = null;
+      }
+      function dragEdge() {
+        var h = window.innerHeight || 0;
+        drag.speed = !h ? 0 : drag.y < 40 ? -16 : drag.y > h - 40 ? 16 : 0;
+        if (!drag.speed) { stopEdge(); return; }
+        if (drag.scroll || typeof setInterval !== 'function') return;
+        drag.scroll = setInterval(function() {
+          if (!drag.on || !drag.speed) { stopEdge(); return; }
+          if (window.scrollBy) window.scrollBy(0, drag.speed);
+          dragAim();
+        }, 30);
+      }
+      function dragUp(e) {
+        if (drag.id == null || (e && e.pointerId !== drag.pointer)) return;
+        dragEnd(true);
+      }
+      // drop: let go over the page (false for Escape, a cancelled pointer, the window losing the focus, or a release
+      // outside the page).
+      function dragEnd(drop) {
+        var d = drag;
+        stopEdge();
+        unmark();
+        byId('dragLabel').hidden = true;
+        byId('dragLabel').textContent = '';
+        if (document.body && document.body.classList) document.body.classList.remove('dragging');
+        drag = noDrag();
+        if (!d.on) return;
+        drag.swallow = true;
+        if (typeof setTimeout === 'function') setTimeout(function() { drag.swallow = false; }, 0);
+        var hit = drop ? d.target : null;
+        if (hit && hit.cell.state === 'lit') { moveHeld(hit.cell.placement); return; }
+        if (hit && hit.cell.state === 'dim') { S.focusKey = d.id; tapCell(hit.cell); return; }
+        // Its own slot, away from the grid, or ended: nothing moves.
+        var c = find(d.id);
+        if (d.picked) { S.held = null; S.chosen = null; }
+        S.focusKey = d.id;
+        S.note = c ? name(c) + ' was not moved.' + (S.held ? ' It is still picked up: tap a lit slot or a time in the panel.' : '') : '';
+        render();
+      }
+
       function drawGrid(here, held, places, badge) {
         var grid = byId('grid');
         grid.textContent = '';
@@ -1031,6 +1173,7 @@
           timesCol.appendChild(lab);
         }
         grid.appendChild(timesCol);
+        gridMap = { cols: [], span: span, cells: {} };
         var cols = V.DAY_NAMES.map(function(d) {
           var col = make('div', 'day-col');
           col.style.height = height;
@@ -1038,6 +1181,7 @@
           grid.appendChild(col);
           return col;
         });
+        gridMap.cols = cols;
         V.boxes(here.sorted.grid).forEach(function(b) {
           var c = find(b.id);
           var el = cardButton('card', c, badge[c.id]);
@@ -1052,6 +1196,9 @@
           V.cells(held, places, S.chosen, span).forEach(function(cell) {
             var p = cell.placement;
             var el = button('cell ' + cell.state, null, function() { tapCell(cell); });
+            gridMap.cells[cell.day + '@' + cell.start] = { el: el, cell: cell };
+            // The held card lies under the slots, so it drags from its own.
+            if (cell.state === 'here') el.addEventListener('pointerdown', function(e) { dragPress(held.id, e, el, true); });
             el.style.top = (cell.start - span.from) * 2 + 'px';
             el.setAttribute('data-day', String(cell.day));
             el.setAttribute('data-start', String(cell.start));
@@ -1129,6 +1276,41 @@
         if (!missing.length) body.appendChild(make('p', 'muted', 'Every Core course of every option is planned in ' + S.plan.year + '.'));
       }
 
+      // A day and time typed in the panel (PLAN.md, step 6, "Fourth Part"), moved with Enter or the Move button. A refusal
+      // goes in the note and leaves the box, its text and the focus as they are.
+      function typedBox(c) {
+        var row = make('div', 'typed');
+        var label = make('label', null, 'Type a day and time');
+        var input = make('input');
+        input.type = 'text';
+        input.id = 'typedTime';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('placeholder', 'TTh 10:30');
+        input.value = S.typed && S.typed.id === c.id ? S.typed.text : '';
+        input.addEventListener('input', function() { S.typed = { id: c.id, text: input.value }; });
+        input.addEventListener('keydown', function(e) {
+          if (e.key !== 'Enter') return;
+          if (e.preventDefault) e.preventDefault();
+          typedMove(c.id, input.value);
+        });
+        label.appendChild(input);
+        row.appendChild(label);
+        row.appendChild(button('secondary', 'Move', function() { typedMove(c.id, input.value); }));
+        remember('typed', input);
+        var wrap = make('div');
+        wrap.appendChild(row);
+        wrap.appendChild(make('p', 'muted', 'Such as TTh 10:30, MWF 9:30, or a time alone, such as 1:30 for the days chosen above.'));
+        return wrap;
+      }
+      function typedMove(id, text) {
+        var c = find(id);
+        if (!c || S.held !== id || stopped()) return;
+        S.typed = { id: id, text: text };
+        var r = V.typedPlace(c, E.placements(c, S.sections, S.plan.settings), S.chosen, text);
+        if (r.state !== 'lit') { say(r.message); return; }
+        S.typed = null;
+        moveHeld(r.placement);
+      }
       function drawHeld(body, c, places) {
         byId('panelHead').textContent = '';
         byId('panelHead').appendChild(cardName(c));
@@ -1162,6 +1344,7 @@
           row.appendChild(remember('days:' + p.days.join(), b));
         });
         body.appendChild(row);
+        body.appendChild(typedBox(c));
         body.appendChild(make('h3', null, 'Move to'));
         var list = V.moveTo(c, places, S.chosen);
         if (!list.length) body.appendChild(make('p', 'muted', 'No start on ' + E.dayName(S.chosen) + ' is allowed. Try other days.'));
@@ -1188,6 +1371,7 @@
         if (S.held && !held) S.held = null;
         // Numbers typed and not saved belong to the held card only.
         if (S.draft && S.draft.id !== S.held) S.draft = null;
+        if (S.typed && S.typed.id !== S.held) S.typed = null;
         var places = held && E.shapeOf(held) ? E.placements(held, S.sections, S.plan.settings) : null;
         var badge = V.badges(here.res);
         drawHeader(all);
@@ -1218,6 +1402,12 @@
       document.addEventListener('keydown', function(e) {
         tip.keys = true;
         if (e.key !== 'Escape' && e.key !== 'Esc') return;
+        if (drag.on) {
+          dragEnd(false);
+          if (e.preventDefault) e.preventDefault();
+          return;
+        }
+        drag = noDrag();
         var open = !byId('tip').hidden;
         hideTip();
         if (S.held) putDown();
@@ -1229,6 +1419,7 @@
       // browser sends no mousedown.
       function pressed(e) {
         tip.keys = false;
+        drag.swallow = false;
         cancelShow();
         var t = e && e.target;
         if (t && !byId('tip').hidden && !inTip(t) && !(tip.el && (t === tip.el || (tip.el.contains && tip.el.contains(t))))) hideTip();
@@ -1239,12 +1430,27 @@
       document.addEventListener('pointerdown', pressed);
       document.addEventListener('mouseup', released);
       document.addEventListener('pointerup', released);
+      document.addEventListener('pointermove', dragMove);
+      document.addEventListener('pointerup', dragUp);
+      document.addEventListener('pointercancel', function(e) { if (drag.id != null && e && e.pointerId === drag.pointer) dragEnd(false); });
+      // The click a browser may send after a drag ends does nothing: caught before it reaches a button.
+      document.addEventListener('click', function(e) {
+        if (!drag.swallow) return;
+        drag.swallow = false;
+        if (e.stopPropagation) e.stopPropagation();
+        if (e.preventDefault) e.preventDefault();
+      }, true);
+      if (window.addEventListener) window.addEventListener('blur', function() { if (drag.id != null) dragEnd(false); });
       byId('tip').addEventListener('mousedown', pressOnTip);
       byId('tip').addEventListener('pointerdown', pressOnTip);
       byId('tip').addEventListener('mouseenter', keepTip);
       byId('tip').addEventListener('mouseleave', hideTipSoon);
       // Scrolling the page, the grid or the panel closes the details; scrolling inside a long details box does not.
-      if (window.addEventListener) window.addEventListener('scroll', function(e) { if (!e || e.target !== byId('tip')) hideTip(); }, true);
+      if (window.addEventListener) window.addEventListener('scroll', function(e) {
+        if (!e || e.target !== byId('tip')) hideTip();
+        // While dragging, the slot under a pointer that did not move is worked out again.
+        if (drag.on) dragAim();
+      }, true);
       // Leaving while a save is on its way, or a change waits to go, asks first: the browser shows its own question.
       if (window.addEventListener) window.addEventListener('beforeunload', function(e) {
         if (!S.plan || S.stale || (S.saving !== 'moves' && !unsaved().length && !rowChanges().length)) return;

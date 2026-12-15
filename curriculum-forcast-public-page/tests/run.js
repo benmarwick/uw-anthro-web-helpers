@@ -3318,6 +3318,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)])) : x;
   const runGrid = (strip, reply, serve) => {
     const doc = { activeElement: null, listeners: {}, addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); } };
+    // The page's body classes, and the pointer the page captures while dragging.
+    const bodyClasses = new Set();
+    doc.body = { classList: { add: c => bodyClasses.add(c), remove: c => bodyClasses.delete(c), contains: c => bodyClasses.has(c) } };
+    doc.documentElement = { setPointerCapture: id => { doc.captured = id; } };
     class El {
       constructor(tag, id) { Object.assign(this, { tagName: tag, id: id || '', children: [], attrs: {}, style: {}, className: '', listeners: {}, hidden: false, disabled: false, value: '', type: '' }); }
       // Text set with textContent is a text node, as in a browser: children appended later follow it.
@@ -3339,6 +3343,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
         (this.listeners.focus || []).forEach(f => f.call(this, { type: 'focus', relatedTarget: was || null }));
       }
       contains(x) { return this.all().includes(x); }
+      // Where it is on the screen: a test that drags sets doc.rectOf; else nothing has a size.
+      getBoundingClientRect() { return doc.rectOf ? doc.rectOf(this) : { left: 0, right: 0, top: 0, bottom: 0 }; }
       click() { assert(!this.disabled, 'a click on a disabled button'); (this.listeners.click || []).forEach(f => f.call(this, { type: 'click' })); }
       all() { return [this].concat(...this.children.map(c => c.all())); }
     }
@@ -3360,10 +3366,12 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       // And a save of a whole row (removed, put back or added).
       savePlannerRow(request) { (this.rowSaves = this.rowSaves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); } };
     // Timers wait in a queue until the test runs them (flush), so a delay can be checked step by step.
-    const timers = new Map();
+    const timers = new Map(), intervals = new Map();
     let timerId = 0;
     const page = vm.createContext({ document: doc, google: { script: { run: runner, url: { getLocation: cb => cb({ parameter: { prefix: 'ARCHY' } }) } } },
-      setTimeout: (f, ms) => { timers.set(++timerId, f); return timerId; }, clearTimeout: id => { timers.delete(id); } });
+      setTimeout: (f, ms) => { timers.set(++timerId, f); return timerId; }, clearTimeout: id => { timers.delete(id); },
+      // Repeating timers run once each time the test calls tick.
+      setInterval: (f, ms) => { intervals.set(++timerId, f); return timerId; }, clearInterval: id => { intervals.delete(id); } });
     page.window = page;
     const winListeners = {};
     page.addEventListener = (type, f) => { (winListeners[type] = winListeners[type] || []).push(f); };
@@ -3400,6 +3408,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       // True when leaving the page would ask first (beforeunload).
       leave: () => { let asked = false; (winListeners.beforeunload || []).forEach(f => f({ type: 'beforeunload', preventDefault() { asked = true; } })); return asked; },
       flush: () => { const due = [...timers.values()]; timers.clear(); due.forEach(f => f()); },
+      tick: () => [...intervals.values()].forEach(f => f()), intervals: () => intervals.size,
+      page, win: (type, ev) => (winListeners[type] || []).forEach(f => f(ev || { type })),
       type: (id, v) => { el(id).value = v; (el(id).listeners.input || []).forEach(f => f({})); }
     };
   };
@@ -4514,11 +4524,296 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const oddHeads = odd.el('panelBody').all().filter(e => e.tagName === 'li').map(li => li.children[0]);
   assert.deepStrictEqual(oddHeads.map(h => [h.textContent, h.all().filter(e => e.tagName === 'a').length]),
     [['Must fix · Block schedule: start times', 0], ['Think about it · O2', 0]], 'no link without an https address; the code without a name');
+  // ---------- Step 6, fourth part: typed times and dragging (PLAN.md) ----------
+  // The reader: the UW Time Schedule's way with AM and PM, days as the Time Schedule writes them, and an end time.
+  {
+    const rt = t => { const r = V.readTime(t); return r.error ? 'error ' + r.error : (r.days ? E.dayName(r.days) + ' ' : '') + V.timeLabel(r.start) + (r.end != null ? ' to ' + V.timeLabel(r.end) : ''); };
+    const cases = [
+      ['TTh 10:30', 'T/Th 10:30 AM'], ['T/Th 10.30', 'T/Th 10:30 AM'], ['tu th 1030', 'T/Th 10:30 AM'], ['tu th 130', 'T/Th 1:30 PM'], ['tth 10 30', 'T/Th 10:30 AM'],
+      ['10:30am', '10:30 AM'], ['10:30 a.m.', '10:30 AM'], ['1030p', '10:30 PM'], ['m 10', 'M 10:00 AM'], ['TH 1', 'Th 1:00 PM'], ['mwf 9:30', 'M/W/F 9:30 AM'],
+      ['Mon/Wed 2:30 p.m.', 'M/W 2:30 PM'], ['Tue, Thu 12:30', 'T/Th 12:30 PM'], ['FM 9', 'M/F 9:00 AM'], ['MMW 9', 'M/W 9:00 AM'], ['mtwthf 8:30', 'M/T/W/Th/F 8:30 AM'], ['thursday 9', 'error days'],
+      ['7', '7:00 AM'], ['6:59', '6:59 PM'], ['12', '12:00 PM'], ['2130', '9:30 PM'], ['0930', '9:30 AM'], ['930', '9:30 AM'],
+      ['700-920P', '7:00 PM to 9:20 PM'], ['11:30-12:20pm', '11:30 AM to 12:20 PM'], ['10:30am-12:20', '10:30 AM to 12:20 PM'], ['1130-120', '11:30 AM to 1:20 PM'],
+      ['tue thu 10:30 - 11:50', 'T/Th 10:30 AM to 11:50 AM'], ['10:30 to 11:50', '10:30 AM to 11:50 AM'], ['10:30\u201311:50', '10:30 AM to 11:50 AM'], ['13:30-15:20', '1:30 PM to 3:20 PM'],
+      ['', 'error empty'], ['   ', 'error empty'], [null, 'error empty'], ['xyz 10', 'error days'], ['abc', 'error time'], ['TTh', 'error time'], ['10:75', 'error time'], ['10:60', 'error time'],
+      ['25:00', 'error time'], ['13am', 'error time'], ['0pm', 'error time'], ['2pm-1pm', 'error order'], ['14:00-13:00', 'error order'], ['10:30 -', 'error time']
+    ];
+    cases.forEach(([t, want]) => assert.strictEqual(rt(t), want, 'reads ' + JSON.stringify(t)));
+    assert.deepStrictEqual([V.readTime('7:30').bare, V.readTime('7:30am').bare, V.readTime('700-920P').bare, V.readTime('19:30').bare, V.readTime('1-13:50').bare], [true, false, false, false, false], 'bare: no AM, PM or end fixed it');
+
+    // What a typed time does for a card: its placements decide, as for a tap.
+    const settings = plan.settings;
+    const places1 = E.placements(a1, secs, settings);
+    const typed = (c, places, chosen, text) => V.typedPlace(c, places, chosen, text);
+    const at = (places, days, start) => places.find(x => E.dayName(E.meetingDays(x.days)) === days && x.start === start);
+    let r = typed(a1, places1, [0, 2, 4], 'MWF 10:30');
+    assert.deepStrictEqual([r.state, r.placement], ['lit', at(places1, 'M/W/F', 630)], 'a lit placement moves the card');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], '10:30').placement, at(places1, 'M/W/F', 630), 'with no days, the chosen days');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 10:30-11:20').state, 'lit', 'an end time that fits');
+    r = typed(a1, places1, [0, 2, 4], 'MWF 10');
+    assert.deepStrictEqual([r.state, r.placement, r.message], ['dim', at(places1, 'M/W/F', 600), 'M/W/F 10:00 AM is not allowed. ' + at(places1, 'M/W/F', 600).reason], 'a dim placement says why, as a tap does');
+    r = typed(a1, places1, [0, 2, 4], 'mwf 9');
+    assert.deepStrictEqual([r.state, r.placement === at(places1, 'M/W/F', 540), r.message], ['here', true, 'ARCHY 205 A already meets M/W/F 9:00 AM to 9:50 AM.'], 'where it is now');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 10:30-11:50').message, 'ARCHY 205 A meets for 50 minutes, so a 10:30 AM start ends at 11:20 AM.', 'an end time that does not fit (Ben chose)');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'TTh 10:30').message, 'ARCHY 205 A meets 3 times a week, so type 3 days, such as M/W/F 10:30 AM.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 10:45').message, 'The planner offers starts on the hour and the half hour, from 8:00 AM, ending by 10:00 PM, so ARCHY 205 A cannot start at 10:45 AM.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 9:30 PM').message, 'The planner offers starts on the hour and the half hour, from 8:00 AM, ending by 10:00 PM, so ARCHY 205 A cannot start at 9:30 PM.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 7:30').message, '7:30 AM is before the first start the planner offers, 8:00 AM. For an evening class, type 7:30 PM or 730P.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'MWF 7:30am').message, 'The planner offers starts on the hour and the half hour, from 8:00 AM, ending by 10:00 PM, so ARCHY 205 A cannot start at 7:30 AM.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], '').message, 'Type a day and time, such as TTh 10:30, or a time alone, such as 1:30.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'xyz 10').message, 'The days could not be read: write them as M, T, W, Th and F, such as TTh 10:30, or a time alone, such as 1:30.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], 'soon').message, 'The time could not be read: write it as 10:30, 10.30 or 1030, with the days first, such as TTh 10:30, or a time alone, such as 1:30.');
+    assert.strictEqual(typed(a1, places1, [0, 2, 4], '2pm-1pm').message, 'The end time comes before the start.');
+    assert.strictEqual(typed(a6, [], null, 'TTh 10:30').message, 'ARCHY 361 A has no length or days yet: choose how it meets first.');
+    // An 80-minute T/Th card: typed days, chosen days, and chosen days of the wrong number.
+    const places2 = E.placements(a2, secs, settings);
+    ['MW 1:30', 'TTh 12:30', 'F 10'].forEach(text => {
+      const t = V.readTime(text), want = places2.find(x => x.start === t.start && E.dayName(E.meetingDays(x.days)) === E.dayName(t.days));
+      const got = typed(a2, places2, [1, 3], text);
+      if (t.days.length === 1) assert.strictEqual(got.message, 'ARCHY 269 A meets twice a week, so type 2 days, such as T/Th 10:00 AM.', text);
+      else assert.deepStrictEqual([got.state, got.placement], [want.lit ? 'lit' : 'dim', want], text);
+    });
+    assert.strictEqual(typed(a2, places2, [0, 2], '12:30').placement, at(places2, 'M/W', 750), 'a time alone takes the chosen days');
+    assert.strictEqual(typed(a2, places2, [0, 2, 4], '12:30').placement, at(places2, 'T/Th', 750), 'chosen days of the wrong number give way to its own');
+    // A card that meets four times keeps its days.
+    const four = Object.assign({}, a1, { id: 'four', number: '206', fullName: 'ARCHY 206', days: ['X', 'X', 'X', 'X', ''] });
+    const places4 = E.placements(four, secs.concat([four]), settings);
+    assert.strictEqual(typed(four, places4, [0, 1, 2, 3], 'MWF 10:30').message, 'ARCHY 206 A meets 4 times a week, so it keeps its days (M/T/W/Th).');
+    assert.strictEqual(typed(four, places4, [0, 1, 2, 3], '10:30').placement, at(places4, 'M/T/W/Th', 630), 'a time alone keeps its days');
+
+    // From the pointer to a slot: the column under it, and the card's top to the nearest half hour, at 2 px a minute.
+    const cols5 = [0, 1, 2, 3, 4].map(i => ({ left: 100 + 120 * i, right: 220 + 120 * i, top: 50 }));
+    const span = { from: 480, to: 1080 };
+    assert.deepStrictEqual(plain(V.dropAt(cols5, span, 150, 350, 0)), { day: 0, start: 630 });
+    assert.deepStrictEqual(plain(V.dropAt(cols5, span, 150, 360, 10)), { day: 0, start: 630 }, 'the card\'s top, 10 px above the pointer');
+    assert.deepStrictEqual([350 + 28, 350 + 29, 350 + 30, 350 - 28, 350 - 31].map(y => V.dropAt(cols5, span, 150, y, 0).start), [630, 630, 660, 630, 600], 'to the nearest half hour');
+    assert.deepStrictEqual([V.dropAt(cols5, span, 219, 100, 0).day, V.dropAt(cols5, span, 220, 100, 0).day, V.dropAt(cols5, span, 699, 100, 0).day], [0, 1, 4], 'a column\'s right edge belongs to the next');
+    assert.deepStrictEqual([V.dropAt(cols5, span, 99, 100, 0), V.dropAt(cols5, span, 700, 100, 0), V.dropAt([null, cols5[1]], span, 150, 100, 0)], [null, null, null], 'over no column');
+    assert.strictEqual(V.dropAt(cols5, span, 150, 0, 0).start, 450, 'above the grid: a start the grid draws no slot for');
+  }
+
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    // Where things are on the screen: the day columns from x = 100, 120 px wide, their tops at y = 50; a card or slot
+    // at its minutes (a slot sits 2 px below its start).
+    const colX = { Mon: 100, Tue: 220, Wed: 340, Thu: 460, Fri: 580 };
+    let gridTop = 50;
+    const layout = e => {
+      if (e.className === 'day-col') { const l = colX[e.getAttribute('aria-label')]; return { left: l, right: l + 120, top: gridTop, bottom: gridTop + parseFloat(e.style.height) }; }
+      if (/^(card|cell) /.test(e.className)) { const t = gridTop + parseFloat(e.style.top) + (/^cell /.test(e.className) ? 2 : 0); return { left: 0, right: 0, top: t, bottom: t + 56 }; }
+      return { left: 0, right: 0, top: 0, bottom: 0 };
+    };
+    const yOf = minutes => gridTop + (minutes - 480) * 2;
+    const kit = g => {
+      g.doc.rectOf = layout;
+      // A pointer event: on the target first, then on the document, as a browser sends it. A mouse with its main button
+      // down, unless more says otherwise.
+      const ptr = (type, target, x, y, more) => {
+        const ev = Object.assign({ type, target, pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y, prevented: false, preventDefault() { ev.prevented = true; } }, more || {});
+        if (target) (target.listeners[type] || []).forEach(f => f.call(target, ev));
+        (g.doc.listeners[type] || []).forEach(f => f(ev));
+        return ev;
+      };
+      // The click after a press and release: the page's listener on the document catches it first; true when it reaches
+      // the element.
+      const clickAt = target => {
+        let stopped = false;
+        const ev = { type: 'click', target, stopPropagation() { stopped = true; }, preventDefault() {} };
+        (g.doc.listeners.click || []).forEach(f => f(ev));
+        if (!stopped) target.click();
+        return !stopped;
+      };
+      const label = () => g.el('dragLabel');
+      const box = id => g.boxes(id)[0];
+      // The grid's class, and whether no label follows the pointer.
+      const state = () => [g.el('grid').className, label().textContent === ''];
+      return { ptr, clickAt, label, box, state };
+    };
+
+    // A drag from 9:00 to 10:30 on Monday, with the pointer 10 px below the card's top.
+    let g = runGrid(strip, r => r.ok(replyFor(owner)));
+    let k = kit(g);
+    assert.strictEqual(k.box(a1.id).getAttribute('data-drag'), 'mouse', 'a card the person can change drags' + tag);
+    assert.strictEqual(g.el('trayList').all().find(e => e.getAttribute('data-id') === a6.id).getAttribute('data-drag'), null, 'a card with no length or days does not');
+    const saves = () => (g.runner.moves || []).length;
+    k.ptr('pointerdown', k.box(a1.id), 150, yOf(540) + 10);
+    k.ptr('pointermove', null, 154, yOf(540) + 15);
+    assert.deepStrictEqual(k.state(), ['grid', true], 'a move under 6 px starts nothing' + tag);
+    const mv = k.ptr('pointermove', null, 160, yOf(630) + 10);
+    assert.deepStrictEqual(k.state(), ['grid holding', false], 'a move of 6 px or more picks the card up' + tag);
+    assert(mv.prevented, 'a drag move prevents the default');
+    assert.deepStrictEqual([g.doc.body.classList.contains('dragging'), g.doc.captured], [true, 7], 'the grabbing pointer, and the pointer captured' + tag);
+    assert.strictEqual(g.el('note').textContent, 'Dragging ARCHY 205 A: let go on a lit slot to move it there.');
+    assert.strictEqual(g.cell(0, 630).className, 'cell lit target', 'the slot under the card\'s top is outlined' + tag);
+    assert.deepStrictEqual([k.label().textContent, k.label().style.left, k.label().style.top], ['ARCHY 205 A: M/W/F 10:30 AM to 11:20 AM', '174px', (yOf(630) + 24) + 'px'], 'the label beside the pointer');
+    k.ptr('pointermove', null, 160, yOf(630) + 10 + 24);
+    assert.strictEqual(g.cell(0, 630).className, 'cell lit target', 'near is enough');
+    k.ptr('pointermove', null, 160, yOf(480) + 10);
+    assert.deepStrictEqual([g.cell(0, 630).className, g.cell(0, 480).className, k.label().textContent], ['cell lit', 'cell dim target', 'ARCHY 205 A: not allowed here'], 'a dim slot' + tag);
+    k.ptr('pointermove', null, 270, yOf(630) + 10);
+    assert.deepStrictEqual([g.cell(0, 480).className, k.label().textContent], ['cell dim', 'ARCHY 205 A: let go on a lit slot'], 'Tuesday has no slot for an M/W/F card');
+    k.ptr('pointermove', null, 160, yOf(630) + 10);
+    const before = saves();
+    k.ptr('pointerup', null, 160, yOf(630) + 10);
+    assert.deepStrictEqual([k.state(), k.box(a1.id).style.top, g.el('undo').disabled], [['grid', true], '300px', false], 'letting go on a lit slot moves the card' + tag);
+    assert(/^Moved ARCHY 205 A to M\/W\/F 10:30 AM to 11:20 AM\./.test(g.el('note').textContent), g.el('note').textContent);
+    assert.strictEqual(saves(), before + 1, 'and saves it, as a tap does');
+    assert.deepStrictEqual([k.label().hidden, g.doc.body.classList.contains('dragging')], [true, false], 'the label is hidden again, and the pointer is a plain one');
+    assert.strictEqual(k.clickAt(k.box(a1.id)), false, 'the click after a drag does nothing' + tag);
+    assert.deepStrictEqual(k.state(), ['grid', true]);
+    g.flush();
+    // A press and release with no move is a tap: the click picks the card up.
+    k.ptr('pointerdown', k.box(a1.id), 150, yOf(630) + 5);
+    k.ptr('pointerup', null, 150, yOf(630) + 5);
+    assert.strictEqual(k.clickAt(k.box(a1.id)), true, 'a click after a press with no move');
+    assert.deepStrictEqual(k.state(), ['grid holding', true], 'is a tap' + tag);
+    // Picked up before: it drags from its own slot, and letting go away from the grid leaves it picked up.
+    assert.strictEqual(g.cell(0, 630).className, 'cell here');
+    k.ptr('pointerdown', g.cell(0, 630), 150, yOf(630) + 12);
+    k.ptr('pointermove', null, 30, yOf(700));
+    assert.strictEqual(k.label().textContent, 'ARCHY 205 A: let go on a lit slot');
+    k.ptr('pointerup', null, 30, yOf(700));
+    assert.deepStrictEqual([k.state(), g.el('note').textContent, k.box(a1.id).style.top], [['grid holding', true], 'ARCHY 205 A was not moved. It is still picked up: tap a lit slot or a time in the panel.', '300px'], 'away from the grid' + tag);
+    g.flush();
+    // From its own slot to 9:30: the pointer was 10 px below the slot's top, 2 px below the card's.
+    k.ptr('pointerdown', g.cell(0, 630), 150, yOf(630) + 12);
+    k.ptr('pointermove', null, 150, yOf(570) + 10);
+    assert.strictEqual(g.cell(0, 570).className, 'cell lit target');
+    k.ptr('pointerup', null, 150, yOf(570) + 10);
+    assert.deepStrictEqual([k.state(), k.box(a1.id).style.top], [['grid', true], '180px'], 'a held card drags from its own slot' + tag);
+    g.flush();
+    // A browser that sends no click after the drag: once the timers have run, the next click, from the keyboard, works.
+    assert.strictEqual(k.clickAt(k.box(a1.id)), true, 'a later click from the keyboard reaches the card' + tag);
+    assert.deepStrictEqual(k.state(), ['grid holding', true]);
+    g.key('Escape');
+    // Letting go on a dim slot says why; the card stays picked up and unmoved.
+    k.ptr('pointerdown', k.box(a1.id), 150, yOf(570) + 5);
+    k.ptr('pointermove', null, 150, yOf(480) + 5);
+    k.ptr('pointerup', null, 150, yOf(480) + 5);
+    assert(/^M\/W\/F 8:00 AM is not allowed\. /.test(g.el('note').textContent), 'a dim slot says why: ' + g.el('note').textContent);
+    assert.deepStrictEqual([k.state(), k.box(a1.id).style.top], [['grid holding', true], '180px'], 'and keeps the card picked up' + tag);
+    g.key('Escape');
+    g.flush();
+    // Escape ends a drag: nothing moves and a card the drag picked up is put down.
+    k.ptr('pointerdown', k.box(a1.id), 150, yOf(570) + 5);
+    k.ptr('pointermove', null, 150, yOf(630) + 5);
+    assert.strictEqual(g.press(g.el('grid'), 'Escape'), true, 'Escape during a drag is taken');
+    assert.deepStrictEqual([k.state(), g.el('note').textContent, k.box(a1.id).style.top], [['grid', true], 'ARCHY 205 A was not moved.', '180px'], 'Escape' + tag);
+    k.ptr('pointerup', null, 150, yOf(630) + 5);
+    assert.deepStrictEqual([k.state(), k.box(a1.id).style.top], [['grid', true], '180px'], 'and the release after it does nothing');
+    g.flush();
+    // A release outside the page (a move with no button down), a cancelled pointer, and the window losing the focus.
+    for (const end of [() => k.ptr('pointermove', null, 150, 400, { buttons: 0 }), () => k.ptr('pointercancel', null, 150, 400), () => g.win('blur')]) {
+      k.ptr('pointerdown', k.box(a1.id), 150, yOf(570) + 5);
+      k.ptr('pointermove', null, 150, yOf(630) + 5);
+      k.ptr('pointermove', null, 150, yOf(660) + 5, { pointerId: 8 });
+      assert.strictEqual(g.cell(0, 630).className, 'cell lit target', 'another pointer is not followed');
+      end();
+      assert.deepStrictEqual([k.state(), g.el('note').textContent, k.box(a1.id).style.top], [['grid', true], 'ARCHY 205 A was not moved.', '180px'], 'ended' + tag);
+      g.flush();
+    }
+    // A finger, and the mouse's other buttons, start nothing.
+    for (const more of [{ pointerType: 'touch' }, { button: 2 }]) {
+      k.ptr('pointerdown', k.box(a1.id), 150, yOf(570) + 5, more);
+      k.ptr('pointermove', null, 150, yOf(630) + 5, more);
+      assert.deepStrictEqual(k.state(), ['grid', true], 'no drag: ' + JSON.stringify(more) + tag);
+      k.ptr('pointerup', null, 150, yOf(630) + 5, more);
+    }
+    // Near the window's bottom or top the page scrolls; the slot under a still pointer follows the scroll.
+    const scrolled = [];
+    g.page.innerHeight = 800;
+    g.page.scrollBy = (x, y) => scrolled.push(y);
+    k.ptr('pointerdown', k.box(a1.id), 150, yOf(570) + 5);
+    k.ptr('pointermove', null, 150, 790);
+    assert.strictEqual(g.intervals(), 1, 'scrolling starts near the bottom');
+    g.tick();
+    k.ptr('pointermove', null, 150, 20);
+    g.tick();
+    assert.deepStrictEqual(scrolled, [16, -16], 'down, then up');
+    k.ptr('pointermove', null, 150, yOf(630) + 5);
+    assert.strictEqual(g.intervals(), 0, 'and stops away from the edges');
+    gridTop = -70;
+    g.scroll(null);
+    assert.deepStrictEqual([g.cell(0, 630).className, g.cell(0, 690).className], ['cell lit', 'cell lit target'], 'after a scroll, the slot under the pointer' + tag);
+    gridTop = 50;
+    g.key('Escape');
+    g.flush();
+    // A card in the tray drags once it has a length: its top is at the pointer.
+    g.el('trayList').all().find(e => e.getAttribute('data-id') === a6.id).click();
+    g.buttons('panelBody', /^80 minutes/)[0].click();
+    const tray = g.el('trayList').all().find(e => e.getAttribute('data-id') === a6.id);
+    assert.strictEqual(tray.getAttribute('data-drag'), 'mouse', 'with a length, it drags');
+    const lit = g.cells().find(c => c.getAttribute('data-day') === '1' && c.className === 'cell lit');
+    const start = Number(lit.getAttribute('data-start'));
+    k.ptr('pointerdown', tray, 20, 300);
+    k.ptr('pointermove', null, 280, yOf(start) + 4);
+    k.ptr('pointerup', null, 280, yOf(start) + 4);
+    assert.deepStrictEqual(g.boxes(a6.id).map(b => b.style.top), [(start - 480) * 2 + 'px', (start - 480) * 2 + 'px'], 'from the tray to T/Th' + tag);
+    g.flush();
+    // A column takes the days a tap on it would: a T/Th card dragged to Monday goes to M/W.
+    k.ptr('pointerdown', k.box(a2.id), 250, yOf(600) + 5);
+    k.ptr('pointermove', null, 250, yOf(600) + 25);
+    const mon = g.cells().find(c => c.getAttribute('data-day') === '0' && c.className === 'cell lit');
+    const monStart = Number(mon.getAttribute('data-start'));
+    k.ptr('pointermove', null, 150, yOf(monStart) + 5);
+    k.ptr('pointerup', null, 150, yOf(monStart) + 5);
+    assert(new RegExp('^Moved ARCHY 269 A to M/W ' + V.timeLabel(monStart).replace(/([.:])/g, '\\$1') + ' ').test(g.el('note').textContent), 'to M/W: ' + g.el('note').textContent + tag);
+    g.flush();
+    // A viewer's cards do not drag.
+    const v = runGrid(strip, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
+    const vk = kit(v);
+    assert.strictEqual(vk.box(a1.id).getAttribute('data-drag'), null, 'a viewer\'s card has no grab pointer');
+    const viewNote = v.el('note').textContent;
+    vk.ptr('pointerdown', vk.box(a1.id), 150, yOf(540) + 5);
+    vk.ptr('pointermove', null, 150, yOf(630) + 5);
+    assert.deepStrictEqual([vk.state(), v.el('note').textContent], [['grid', true], viewNote], 'and does not drag, or say anything' + tag);
+
+    // Typed times: the box in a picked-up card's panel.
+    g = runGrid(strip, r => r.ok(replyFor(owner)));
+    k = kit(g);
+    k.box(a1.id).click();
+    const input = () => g.el('panelBody').all().find(e => e.tagName === 'input' && e.id === 'typedTime');
+    const moveBtn = () => g.buttons('panelBody', /^Move$/)[0];
+    assert(input() && moveBtn(), 'the panel has the box and its Move button' + tag);
+    assert.deepStrictEqual([input().getAttribute('placeholder'), input().value], ['TTh 10:30', '']);
+    const typeIn = v => { input().value = v; (input().listeners.input || []).forEach(f => f({})); };
+    const inp = input();
+    typeIn('MWF 10');
+    inp.focus();
+    g.press(inp, 'Enter');
+    assert(/^M\/W\/F 10:00 AM is not allowed\. /.test(g.el('note').textContent), 'a dim placement says why: ' + g.el('note').textContent);
+    assert.deepStrictEqual([input() === inp, inp.value, g.doc.activeElement === inp, k.state()[0]], [true, 'MWF 10', true, 'grid holding'], 'the box, its text and the focus stay' + tag);
+    inp.value = 'MWF 10:30-11:50';
+    g.press(inp, 'Enter');
+    assert.strictEqual(g.el('note').textContent, 'ARCHY 205 A meets for 50 minutes, so a 10:30 AM start ends at 11:20 AM.');
+    g.buttons('panelBody', /^T\/W\/Th · /)[0].click();
+    assert.strictEqual(input().value, 'MWF 10:30-11:50', 'the text stays through a redraw while the card is held' + tag);
+    typeIn('MWF 10:30');
+    moveBtn().click();
+    assert(/^Moved ARCHY 205 A to M\/W\/F 10:30 AM to 11:20 AM\./.test(g.el('note').textContent), g.el('note').textContent);
+    assert.deepStrictEqual([k.state()[0], k.box(a1.id).style.top, g.doc.activeElement === k.box(a1.id)], ['grid', '300px', true], 'the Move button moves it, and the focus goes to the card' + tag);
+    g.el('undo').click();
+    assert.strictEqual(k.box(a1.id).style.top, '120px', 'Undo puts it back');
+    k.box(a1.id).click();
+    assert.strictEqual(input().value, '', 'the box starts empty for the next card picked up');
+    typeIn('1:30');
+    g.press(input(), 'Enter');
+    assert(/^Moved ARCHY 205 A to M\/W\/F 1:30 PM to 2:20 PM\./.test(g.el('note').textContent), 'a time alone, with Enter: ' + g.el('note').textContent);
+    // Text typed and not moved goes when the card is put down.
+    k.box(a1.id).click();
+    typeIn('W 9');
+    g.buttons('panelBody', /^Put down$/)[0].click();
+    k.box(a1.id).click();
+    assert.strictEqual(input().value, '', 'text left in the box goes when the card is put down' + tag);
+    g.key('Escape');
+    g.el('trayList').all().find(e => e.getAttribute('data-id') === a6.id).click();
+    assert.strictEqual(input(), undefined, 'no box for a card with no length or days');
+  }
   const pageHtml = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8');
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
