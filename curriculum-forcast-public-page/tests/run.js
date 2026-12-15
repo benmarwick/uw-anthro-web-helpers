@@ -2320,7 +2320,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // range (failClear makes it throw; clearSkips lists columns it leaves); copyTo with formatOnly copies number formats;
   // setNumberFormats sets them (failFormats makes it throw); maxRows is the tab's size.
   // With parse set, a write of text is read as Sheets reads typing, unless the cell is plain text (@): "205" becomes a
-  // number, a leading apostrophe is dropped (the cell keeps text), and "=..." becomes a formula.
+  // number, "10/10" a date (and the cell a date format), a leading apostrophe is dropped (the cell keeps text), and "=..."
+  // becomes a formula. A number written to a cell formatted as a date or a time reads back as a Date.
   const wtab = rows => ({
     rows, writes: [], formulas: {}, formats: {},
     getLastRow() { let n = rows.length; while (n > 1 && rows[n - 1].every(x => x === '' || x === null || x === undefined)) n--; return n; },
@@ -2341,12 +2342,19 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       const typed = (r, c, x) => {
         // A number in a cell formatted as a time reads back as a Date, as getValues gives it.
         if (tab.parse && typeof x === 'number' && /h/.test(fmt(r, c))) return new Date(1899, 11, 30, 0, Math.round(x * 1440), 0);
+        // So does a number in a cell formatted as a date.
+        if (tab.parse && typeof x === 'number' && /[dy]/i.test(fmt(r, c))) return new Date(1899, 11, 30 + x);
         if (!tab.parse || typeof x !== 'string' || fmt(r, c) === '@') return x;
         if (x.charAt(0) === "'") return x.slice(1);
         if (x.charAt(0) === '=') { tab.formulas[r + ',' + c] = x; return '#NAME?'; }
+        // A month and a day, such as 10/10, becomes a date, as Sheets reads typing in the US; 30/15 stays text.
+        const md = /^\s*(\d{1,2}) ?\/ ?(\d{1,2})\s*$/.exec(x);
+        if (md && +md[1] >= 1 && +md[1] <= 12 && +md[2] >= 1 && +md[2] <= 31) { tab.formats[r + ',' + c] = 'M/d/yyyy'; return new Date(2026, +md[1] - 1, +md[2]); }
         return /^\s*-?\d+(\.\d+)?\s*$/.test(x) ? Number(x) : x;
       };
-      return { getValues: cut, getDisplayValues: () => cut().map(x => x.map(shownOf)), setValue: v => put([[v]]), setValues: put,
+      // shownAs(row, col, value), when a test sets it, is what a cell shows in place of shownOf's text.
+      const shows = (r, c, x) => tab.shownAs && tab.shownAs(r, c, x) !== undefined ? tab.shownAs(r, c, x) : shownOf(x);
+      return { getValues: cut, getDisplayValues: () => cut().map((x, i) => x.map((y, j) => shows(row + i, col + j, y))), setValue: v => put([[v]]), setValues: put,
         getFormulas: () => grid((r, c) => tab.formulas[r + ',' + c] || ''),
         getNumberFormats: () => grid(fmt), getNumberFormat: () => fmt(row, col),
         setNumberFormat: f => { tab.writes.push([row, col, 'format ' + f]); tab.formats[row + ',' + col] = f; },
@@ -2422,7 +2430,20 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     ['owner@uw.edu', req({ row: 2.5 }), /not a course row/, 'a row that is not a whole number'],
     ['owner@uw.edu', req({ row: '2' }), /not a course row/, 'a row as text'],
     ['owner@uw.edu', req({ values: {} }), /nothing to save/, 'no values'],
-    ['owner@uw.edu', req({ values: { instructor: 'Someone' } }), /cannot change that field yet/, 'another field'],
+    ['owner@uw.edu', req({ values: { title: 'Someone' } }), /cannot change that field yet/, 'another field'],
+    ['owner@uw.edu', req({ values: { instructor: 'Someone' } }), /did not say what the row’s Instructor cell had/, 'an instructor, with no instructor in expect'],
+    ['owner@uw.edu', req({ values: { enrollment: '40' }, expect: Object.assign({}, exp205, { enrollment: null }) }), /did not say what the row’s Enrollment cell had/, 'an enrollment, with null in expect'],
+    ['owner@uw.edu', req({ values: { roomRequest: 'DEN 403' } }), /did not say what the row’s Room Request cell had/, 'a room request, with none in expect'],
+    ['owner@uw.edu', req({ values: { instructor: 5 }, expect: Object.assign({}, exp205, { instructor: 'TBA' }) }), /^Instructor must be one line of at most 100 characters/, 'an instructor sent as a number'],
+    ['owner@uw.edu', req({ values: { instructor: '=IMPORTRANGE("x")' }, expect: Object.assign({}, exp205, { instructor: 'TBA' }) }), /does not start with =, \+, - or @/, 'an instructor that is a formula'],
+    ['owner@uw.edu', req({ values: { instructor: '-Smith' }, expect: Object.assign({}, exp205, { instructor: 'TBA' }) }), /does not start with/, 'an instructor starting with -'],
+    ['owner@uw.edu', req({ values: { instructor: 'A\nB' }, expect: Object.assign({}, exp205, { instructor: 'TBA' }) }), /must be one line/, 'two lines'],
+    ['owner@uw.edu', req({ values: { instructor: 'x'.repeat(101) }, expect: Object.assign({}, exp205, { instructor: 'TBA' }) }), /at most 100 characters/, '101 characters'],
+    ['owner@uw.edu', req({ values: { roomRequest: '@DEN' }, expect: Object.assign({}, exp205, { roomRequest: '' }) }), /^Room Request must be one line of at most 60 characters/, 'a room request starting with @'],
+    ['owner@uw.edu', req({ values: { roomRequest: 'x'.repeat(61) }, expect: Object.assign({}, exp205, { roomRequest: '' }) }), /at most 60 characters/, '61 characters'],
+    ...['forty', '2001', '10-10', '10/', '1/2/3', '30//15', '-5', '4.5', '=40', '20000/1', '1/2001'].map(x =>
+      ['owner@uw.edu', req({ values: { enrollment: x }, expect: Object.assign({}, exp205, { enrollment: '40' }) }), /^Enrollment must be blank, a whole number up to 2000 such as 40, or a split such as 30\/15/, 'an enrollment of ' + x]),
+    ['owner@uw.edu', req({ values: { enrollment: null }, expect: Object.assign({}, exp205, { enrollment: '40' }) }), /^Enrollment must be blank/, 'a null enrollment'],
     ['owner@uw.edu', req({ values: { tas: '2', title: 'x' } }), /cannot change that field yet/, 'another field beside # TAs'],
     ['owner@uw.edu', req({ values: { tas: '1.5' } }), /# TAs must be blank or a whole number/, 'a fraction'],
     ['owner@uw.edu', req({ values: { tas: '-1' } }), /# TAs must be blank or a whole number/, 'a negative number'],
@@ -2471,7 +2492,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert(!x.ok && x.conflict && x.sameCourse && x.row.tas === '1' && x.row.readers === '' && x.row.sheetRow.some(c => c[0] === '# TAs'), what + ': ' + x.message);
   });
   assert.strictEqual(save('owner@uw.edu', req({ expect: Object.assign({}, exp205, { tas: '2' }) })).message,
-    'The planning sheet’s numbers for ARCHY 205 A changed since the planner read them: it now has 1 TA and no readers. Nothing was saved. The planner now has those numbers; save again to replace them with yours.', 'the same course: its numbers now');
+    'The planning sheet’s row for ARCHY 205 A changed since the planner read it: it now has 1 TA. Nothing was saved. The panel now shows what the sheet has, except where you typed a change; save again to write your changes.', 'the same course: the field that changed');
   const past = save('owner@uw.edu', req({ row: 9 }));
   assert(!past.ok && !past.conflict && /^Row 9 is past the end of the 2027-28 tab.*and this change\.$/.test(past.message), 'a row past the end: ' + past.message);
   const empty = save('owner@uw.edu', { sheet: 'ARCHY', tab: '2027-28', row: 5, expect: {}, values: { tas: '2' } });
@@ -2489,7 +2510,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   arch().failWrite = true;
   logged.length = 0;
   w = save('owner@uw.edu', req());
-  assert.strictEqual(w.message, 'The change could not be saved. The script owner can see why in the script’s executions log.', 'a failed write');
+  assert.strictEqual(w.message, 'The change could not be saved, so the planning sheet was left as it was. The script owner can see why in the script’s executions log.', 'a failed write');
   assert(!JSON.stringify(w).includes('secret-detail') && logged.some(m => /secret-detail/.test(m)) && lockCalls[lockCalls.length - 1] === 'release', 'Google\'s text goes only to the log, and the lock is released');
   arch().failWrite = false;
   save('owner@uw.edu', req({ expect: exp205 }));
@@ -2501,6 +2522,159 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   arch().rows[1][1] = '=HYPERLINK("x")';
   w = save('owner@uw.edu', req({ expect: Object.assign({}, exp205, { quarter: '=HYPERLINK("X")' }) }));
   assert(w.ok && logRows[1][5] === "'=HYPERLINK(\"x\") ARCHY 205 A", 'a course that would start a formula is logged as text: ' + logRows[1][5]);
+
+  // Instructor, Enrollment and Room Request (step 6, fifth part): checked as the sheets' entry rules check them, written
+  // in column order, read back, and logged one row a field. (The saves above send no instructor, enrollment or room
+  // request in expect, as a page made before this part does: the row's TBA and 40 are not compared.)
+  const fin = (f, v) => { const x = S('plannerFieldIn_')(f, v); return x && [x.text, x.value, x.split]; };
+  assert.deepStrictEqual(['30 / 15', '30/ 15', ' 040 ', '2000', '0', '12/3', 40, '', '0/0'].map(v => fin('enrollment', v)),
+    [['30/15', '30/15', true], ['30/15', '30/15', true], ['40', 40, false], ['2000', 2000, false], ['0', 0, false], ['12/3', '12/3', true], ['40', 40, false], ['', '', false], ['0/0', '0/0', true]],
+    'enrollments the sheets accept: a split without spaces, a whole number as a number');
+  assert.deepStrictEqual([fin('instructor', '  Smith/Jones '), fin('instructor', ''), fin('roomRequest', 'DEN 403'), fin('instructor', 'x'.repeat(100))[0].length],
+    [['Smith/Jones', 'Smith/Jones', false], ['', '', false], ['DEN 403', 'DEN 403', false], 100], 'text fields: trimmed; 100 characters is allowed');
+  assert.deepStrictEqual([S('planRequestColumn_')(planHeads), S('planRequestColumn_')(['Sort', 'Room request']), S('planRequestColumn_')(planHeads.slice(0, 21))], [21, -1, -1],
+    'the Room Request column: V; never one of A to T; none on a tab without it');
+  const withRow = rows => plain(S('planTabSections_')('ARCHY', '2027-28', rows, rows.map(x => x.map(shownOf)), [], true));
+  const roomRow = course('AU', 2027, 'ARCHY', 205, { U: ' DEN 313 ', V: 'SAV 264 ' });
+  assert.deepStrictEqual([withRow([planHeads.slice(), roomRow])[0].roomRequest, withRow([planHeads.slice(), roomRow])[0].assignedRoom], ['SAV 264', 'DEN 313'], 'the plan has the request and the assigned room');
+  const noAsk = withRow([planHeads.slice(0, 21), roomRow.slice(0, 21)])[0];
+  assert.deepStrictEqual(['roomRequest' in noAsk, noAsk.assignedRoom], [false, 'DEN 313'], 'a tab with no Room Request column: no roomRequest');
+  const notFocus = build('ARCHY', '2027-28', [planHeads.slice(), roomRow])[0];
+  assert(!('roomRequest' in notFocus) && !('assignedRoom' in notFocus), 'rows the panel cannot change get neither');
+
+  resetW();
+  const exp5 = Object.assign({}, exp205, { instructor: 'TBA', enrollment: '40', roomRequest: '' });
+  const req5 = (values, more) => req(Object.assign({ expect: exp5, values }, more));
+  w = save('ed.archy@uw.edu', req5({ roomRequest: 'SAV 264', enrollment: '30 / 15', tas: '3', instructor: ' Dr. Example ' }));
+  assert.deepStrictEqual([w.ok, w.conflict, w.message], [true, false, 'Saved to the ARCHY planning sheet: ARCHY 205 A now has instructor Dr. Example, 3 TAs, an enrollment limit of 30/15 and a room request for SAV 264.'],
+    'four fields in one save, named in column order');
+  assert.deepStrictEqual(arch().writes, [[2, 13, 'format @'], [2, 9, [['Dr. Example']]], [2, 11, [[3]]], [2, 13, [['30/15']]], [2, 22, [['SAV 264']]]],
+    'the split\'s cell is made plain text first; then each cell, in column order');
+  assert.deepStrictEqual(arch().rows[1].slice(8, 13).concat([arch().rows[1][21]]), ['Dr. Example', '', 3, '', '30/15', 'SAV 264'], 'the cells');
+  assert.deepStrictEqual(w.row, { instructor: 'Dr. Example', tas: '3', readers: '', enrollment: '30/15', seats: 45, room: 'SAV 264', rooms: ['SAV 264'], roomRequested: true, exempt: false,
+    roomRequest: 'SAV 264', assignedRoom: '', sheetRow: [['Credits', '5'], ['Instructor', 'Dr. Example'], ['# TAs', '3'], ['Enrollment', '30/15'], ['Room Request', 'SAV 264']] },
+    'the reply: the row as the plan has it, with what the rules read');
+  assert.deepStrictEqual(plain(logRows.slice(1).map(x => x.slice(1, 2).concat(x.slice(6)))), [['ed.archy@uw.edu', 'Instructor', 'TBA', 'Dr. Example'], ['ed.archy@uw.edu', '# TAs', '1', '3'],
+    ['ed.archy@uw.edu', 'Enrollment', '40', '30/15'], ['ed.archy@uw.edu', 'Room Request', '', 'SAV 264']], 'one log row a field');
+  // Blanks clear the cells.
+  const exp5b = Object.assign({}, exp5, { instructor: 'Dr. Example', tas: '3', enrollment: '30/15', roomRequest: 'SAV 264' });
+  w = save('owner@uw.edu', req5({ instructor: '', enrollment: '', roomRequest: '' }, { expect: exp5b }));
+  assert.deepStrictEqual([w.ok, w.message, arch().writes.slice(5), w.row.seats, w.row.room], [true, 'Saved to the ARCHY planning sheet: ARCHY 205 A now has no instructor, no enrollment limit and no room request.',
+    [[2, 9, [['']]], [2, 13, [['']]], [2, 22, [['']]]], null, ''], 'blanks: no format change, and no seats or room');
+
+  // As Sheets reads typing: a split in a plain-text cell stays text; text that comes back as a number or a date is
+  // written again after an apostrophe; a whole number in a plain-text cell gets a number format first.
+  resetW();
+  arch().parse = true;
+  w = save('owner@uw.edu', req5({ instructor: '123', enrollment: '10/10', roomRequest: '3/4' }));
+  assert.deepStrictEqual([w.ok, w.message], [true, 'Saved to the ARCHY planning sheet: ARCHY 205 A now has instructor 123, an enrollment limit of 10/10 and a room request for 3/4.'], 'text as text');
+  assert.deepStrictEqual(arch().writes, [[2, 13, 'format @'], [2, 9, [['123']]], [2, 13, [['10/10']]], [2, 22, [['3/4']]], [2, 9, [["'123"]]], [2, 22, [["'3/4"]]]],
+    'the split goes in a plain-text cell; 123 and 3/4 again after an apostrophe');
+  assert.deepStrictEqual([arch().rows[1][8], arch().rows[1][12], arch().rows[1][21]], ['123', '10/10', '3/4'], 'all three are text');
+  w = save('owner@uw.edu', req5({ enrollment: 25 }, { expect: Object.assign({}, exp5, { instructor: '123', enrollment: '10/10', roomRequest: '3/4' }) }));
+  assert.deepStrictEqual([w.ok, arch().writes.slice(6), arch().rows[1][12], w.row.seats], [true, [[2, 13, 'format General'], [2, 13, [[25]]]], 25, 25], 'a whole number: General first, then the number');
+  w = save('owner@uw.edu', req5({ enrollment: '30/15' }, { expect: Object.assign({}, exp5, { instructor: '123', enrollment: '25', roomRequest: '3/4' }) }));
+  assert.deepStrictEqual([w.ok, arch().writes.slice(8), arch().rows[1][12]], [true, [[2, 13, 'format @'], [2, 13, [['30/15']]]], '30/15'], 'and a split again');
+  // An enrollment Sheets turned into a date (3/15), as Data Check reports: a whole number replaces it, in a cell that is
+  // no longer formatted as a date; so it does after the cell was blanked, when only the format is left.
+  const dateRow = () => { resetW(); arch().parse = true; arch().rows[1][12] = new Date(2026, 2, 15); arch().formats['2,13'] = 'M/d/yyyy'; };
+  const expDate = Object.assign({}, exp5, { enrollment: '3/15/2026' });
+  dateRow();
+  w = save('owner@uw.edu', req5({ enrollment: '40' }, { expect: expDate }));
+  assert.deepStrictEqual([w.ok, arch().writes, arch().rows[1][12], w.row.seats], [true, [[2, 13, 'format General'], [2, 13, [[40]]]], 40, 40], 'a date replaced by a number');
+  dateRow();
+  w = save('owner@uw.edu', req5({ enrollment: '' }, { expect: expDate }));
+  assert.deepStrictEqual([w.ok, arch().writes, arch().formats['2,13']], [true, [[2, 13, [['']]]], 'M/d/yyyy'], 'blanked: the date format stays');
+  w = save('owner@uw.edu', req5({ enrollment: '40' }, { expect: Object.assign({}, exp5, { enrollment: '' }) }));
+  assert.deepStrictEqual([w.ok, arch().writes.slice(1), arch().rows[1][12]], [true, [[2, 13, 'format General'], [2, 13, [[40]]]], 40], 'then a number, after the format is changed');
+  // The instructor is compared as the plan reads it, from the cell's value: a number shown with a number format
+  // ("7.00") is "7", as the page has it, and gives no conflict.
+  resetW();
+  arch().rows[1][8] = 7;
+  arch().shownAs = (r, c, x) => r === 2 && c === 9 ? '7.00' : undefined;
+  assert.strictEqual(build('ARCHY', '2027-28', [planHeads.slice(), arch().rows[1]])[0].instructor, '7', 'the plan reads 7');
+  w = save('owner@uw.edu', req5({ tas: '2' }, { expect: Object.assign({}, exp5, { instructor: '7' }) }));
+  assert(w.ok, 'no conflict over an instructor shown in another form: ' + w.message);
+  // A date in a cell whose format is not a date's also gets the number format first.
+  dateRow();
+  arch().formats['2,13'] = 'General';
+  w = save('owner@uw.edu', req5({ enrollment: '40' }, { expect: expDate }));
+  assert.deepStrictEqual([w.ok, arch().writes], [true, [[2, 13, 'format General'], [2, 13, [[40]]]]], 'a date value, whatever the format');
+  // When the number does not read back, the date and its format come back.
+  dateRow();
+  arch().twist = y => y === 40 ? 41 : y;
+  w = save('owner@uw.edu', req5({ enrollment: '40' }, { expect: expDate }));
+  assert.deepStrictEqual([w.ok, /left as it was/.test(w.message), arch().rows[1][12] instanceof Date && arch().rows[1][12].getTime() === new Date(2026, 2, 15).getTime(), arch().formats['2,13']],
+    [false, true, true, 'M/d/yyyy'], 'the undo puts the date and its format back');
+
+  // A row with an assigned room: the rules check it, and the message says so when the request differs.
+  resetW();
+  arch().rows[1][20] = 'DEN 313';
+  w = save('owner@uw.edu', req5({ roomRequest: 'SAV 264' }));
+  assert.deepStrictEqual([w.message, w.row.room, w.row.roomRequested, w.row.exempt, w.row.assignedRoom, w.row.roomRequest],
+    ['Saved to the ARCHY planning sheet: ARCHY 205 A now has a room request for SAV 264. The rules check its assigned room, DEN 313, while that cell is filled in.', 'DEN 313', false, true, 'DEN 313', 'SAV 264'],
+    'a request beside an assigned room');
+  w = save('owner@uw.edu', req5({ roomRequest: 'den 313' }, { expect: Object.assign({}, exp5, { roomRequest: 'SAV 264' }) }));
+  assert.strictEqual(w.message, 'Saved to the ARCHY planning sheet: ARCHY 205 A now has a room request for den 313.', 'no note when the request is the assigned room');
+
+  // Someone changed the row: nothing is written, and the message names the fields that differ.
+  resetW();
+  w = save('owner@uw.edu', req5({ tas: '2' }, { expect: Object.assign({}, exp5, { instructor: 'Someone Else', enrollment: '35' }) }));
+  assert.deepStrictEqual([w.ok, w.conflict, w.sameCourse, w.message, w.row.instructor, w.row.enrollment, w.row.seats],
+    [false, true, true, 'The planning sheet’s row for ARCHY 205 A changed since the planner read it: it now has instructor TBA and an enrollment limit of 40. Nothing was saved. ' +
+      'The panel now shows what the sheet has, except where you typed a change; save again to write your changes.', 'TBA', '40', 40], 'a conflict over the new fields');
+  assert(!arch().writes.length && !logRows.length, 'nothing written or logged');
+
+  // A formula in a cell to be written is refused; one elsewhere in the row is not.
+  resetW();
+  arch().formulas['2,14'] = '=IF(TRUE,"X","")';
+  w = save('owner@uw.edu', req5({ enrollment: '45' }));
+  assert(w.ok, 'a formula in Monday does not stop a save of Enrollment');
+  arch().formulas['2,9'] = '=VLOOKUP(1,A:B,2)';
+  w = save('owner@uw.edu', req5({ tas: '2', instructor: 'Dr. Example' }, { expect: Object.assign({}, exp5, { enrollment: '45' }) }));
+  assert.deepStrictEqual([w.ok, w.message, arch().writes.length], [false, 'ARCHY 205 A has a formula in its Instructor cell on the planning sheet, so the planner cannot change it. Nothing was saved.', 1], 'a formula in Instructor');
+
+  // A tab with no Room Request column: a request is refused; the other fields save, and the reply has no roomRequest.
+  resetW();
+  wfiles[ids.ARCHY]['2027-28'] = wtab(wrows().map(x => x.slice(0, 21)));
+  w = save('owner@uw.edu', req5({ roomRequest: 'SAV 264', tas: '2' }));
+  assert(!w.ok && w.message === 'The 2027-28 tab of the ARCHY planning sheet has no Room Request column, so nothing was saved.' && !arch().writes.length, 'no Room Request column: ' + w.message);
+  w = save('owner@uw.edu', req5({ instructor: 'Dr. Example' }));
+  assert(w.ok && !('roomRequest' in w.row) && w.row.assignedRoom === '', 'the other fields save');
+
+  // A cell that does not read back as written: every cell written, and its number format, go back; nothing is logged.
+  resetW();
+  let before5 = JSON.stringify(arch().rows);
+  arch().twist = y => y === 'Dr. Example' ? 'Dr. Exampel' : y;
+  logged.length = 0;
+  w = save('owner@uw.edu', req5({ instructor: 'Dr. Example', enrollment: '30/15' }));
+  assert.deepStrictEqual([w.ok, w.message], [false, 'The change could not be saved, so the planning sheet was left as it was. The script owner can see why in the script’s executions log.'], 'a wrong read-back');
+  assert.deepStrictEqual([JSON.stringify(arch().rows) === before5, arch().getRange(2, 13).getNumberFormat(), logRows.length], [true, 'General', 0], 'the row and the format are back; no log');
+  assert(logged.some(m => /Instructor of AU ARCHY 205 A reads back as "Dr\. Exampel" \(string\) where "Dr\. Example" was written/.test(m)), 'the executions log says which cell');
+  // A number or a blank that does not read back as written goes back too.
+  resetW();
+  arch().twist = y => y === 45 ? '45' : y;
+  w = save('owner@uw.edu', req5({ enrollment: '45' }));
+  assert.deepStrictEqual([w.ok, /left as it was/.test(w.message), arch().rows[1][12]], [false, true, 40], 'a number that reads back as text');
+  resetW();
+  arch().twist = y => y === '' ? 'TBA' : y;
+  w = save('owner@uw.edu', req5({ instructor: '' }));
+  assert.deepStrictEqual([w.ok, /left as it was/.test(w.message), arch().rows[1][8], logRows.length], [false, true, 'TBA', 0], 'a blank that reads back filled');
+  // A write that fails part way: the cells written before it go back.
+  resetW();
+  before5 = JSON.stringify(arch().rows);
+  arch().failWhen = (row, col) => col === 13;
+  w = save('owner@uw.edu', req5({ instructor: 'Dr. Example', enrollment: '45' }));
+  assert.deepStrictEqual([w.ok, /left as it was/.test(w.message), JSON.stringify(arch().rows) === before5, arch().writes], [false, true, true, [[2, 9, [['Dr. Example']]], [2, 9, [['TBA']]]]],
+    'Instructor written, Enrollment failed: Instructor goes back');
+  assert(!JSON.stringify(w).includes('secret-detail'), 'Google\'s text goes only to the log');
+  // A row that cannot be put back is named, and the page is asked to reload.
+  resetW();
+  arch().twist = y => y === 'TBA' || y === 'Dr. Example' ? 'Someone' : y;
+  w = save('owner@uw.edu', req5({ instructor: 'Dr. Example' }));
+  assert.strictEqual(w.message, 'The change could not be saved, and the planner could not put row 2 of the 2027-28 tab of the ARCHY planning sheet back as it was. Check that row. ' +
+    'The script owner can see why in the script’s executions log. Reload the page to read the planning sheet again. A reload loses Undo, Redo, the list of removed courses and this change.', 'not put back');
+  assert(lockCalls[lockCalls.length - 1] === 'release', 'the lock is released');
 
   // savePlannerMoves (step 6, second part): days and times written as cards move, every row checked before any is
   // written; a Q (quiz-section day) is never changed; a write that does not read back is put back.
@@ -3133,7 +3307,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
 
   ctx.SpreadsheetApp = savedApp;
   vm.runInContext('settingsCache_ = null', ctx);
-  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells): all checks pass');
+  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log; Instructor, Enrollment and Room Request: entry rules, plain text, formulas, read-back and undo), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells): all checks pass');
 }
 
 // ---------- Course planner, step 4: the grid (PlannerView.gs, PlannerPage.html) ----------
@@ -3285,6 +3459,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([c205.section, c205.length, c205.from], ['B', 50, 'WI 2028'], 'section B beside A; the latest tab and quarter with a time');
   const c361 = plain(V.newCard(plan, secs, { fullName: 'ARCHY 361', number: '361', title: 'Lithic Analysis' }, 'AU', 3));
   assert.deepStrictEqual([c361.length, c361.meetings, c361.from, E.shapeOf(c361)], [null, null, '', null], 'never planned with a time: no shape');
+  assert.deepStrictEqual(['roomRequest' in c317, c317.assignedRoom], [false, ''], 'no Room Request column on the tab: none on the new card');
+  const withAsk = secs.map(c => c.sheet === 'ARCHY' && c.tab === '2027-28' ? Object.assign({}, c, { roomRequest: '' }) : c);
+  assert.strictEqual(plain(V.newCard(plan, withAsk, { fullName: 'ARCHY 317', number: '317', title: 'Archaeology of Food' }, 'AU', 4)).roomRequest, '', 'with the column: a blank room request');
   assert(V.sortCards(plan, secs.concat([c317]), 'AU').tray.some(c => c.id === c317.id), 'a new card waits in the tray');
   assert(Array.isArray(E.scheduleChecks(secs.concat([c317]), plan.settings)) && Array.isArray(E.linkedCourses(secs.concat([c317]), plan.settings.prefixes)), 'the rules run with a new card');
 
@@ -3392,6 +3569,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     doc.documentElement = { setPointerCapture: id => { doc.captured = id; } };
     class El {
       constructor(tag, id) { Object.assign(this, { tagName: tag, id: id || '', children: [], attrs: {}, style: {}, className: '', listeners: {}, hidden: false, disabled: false, value: '', type: '' }); }
+      // A text box's value has no line breaks: a browser removes them.
+      get value() { return this._value; }
+      set value(v) { this._value = this.tagName === 'input' ? String(v).replace(/[\r\n]/g, '') : v; }
       // Text set with textContent is a text node, as in a browser: children appended later follow it.
       get textContent() { return this.children.map(c => c.textContent).join(''); }
       set textContent(v) { this.children = String(v) === '' ? [] : [{ textContent: String(v), all: () => [] }]; }
@@ -3630,7 +3810,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.el('tip').hidden, false, 'after a rest on a card, its details' + tag);
     assert.deepStrictEqual(g.el('tip').children.map(c => c.textContent), ['ARCHY 300 A · Course 300',
       'Major options: Reqd in ASCI, Aprvd in IA.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
-      'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray, change its TAs and readers, or remove it from the plan.'], 'the details' + tag);
+      'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray, change its instructor, enrollment, TAs, readers and room request, or remove it from the plan.'], 'the details' + tag);
     assert.deepStrictEqual(g.el('tip').all().filter(e => e.tagName === 'dt').map(e => e.textContent), ['Quarter', 'Course #', 'Instructor', 'Course Notes'], 'one heading for each filled cell');
     // Option links (Ben, 14 December 2026): ASCI links to its page in a new tab; IA, with no https address, is text.
     const linksIn = root => root.all().filter(e => e.tagName === 'a').map(e => [e.textContent, e.href, e.target, e.rel]);
@@ -3722,7 +3902,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.el('tip').hidden, true, 'none while a card is held');
 
     // Remove from the plan: no question asked; Undo, Redo and Put back.
-    assert.strictEqual(g.el('note').textContent, 'Picked up ARCHY 300 A. Tap a lit slot on the grid or a time in the panel; the panel can also change its TAs and readers or remove it from the plan. Tap the card again or press Escape to put it down.');
+    assert.strictEqual(g.el('note').textContent, 'Picked up ARCHY 300 A. Tap a lit slot on the grid or a time in the panel; the panel can also change its instructor, enrollment, TAs, readers and room request, or remove it from the plan. Tap the card again or press Escape to put it down.');
     assert.deepStrictEqual(g.buttons('panelBody', /^(Put down|Back to the tray|Remove from the plan)$/).map(b => b.textContent), ['Put down', 'Back to the tray', 'Remove from the plan'], 'the held card\'s actions' + tag);
     g.buttons('panelBody', /^Remove from the plan$/)[0].click();
     assert.deepStrictEqual([g.boxes(a3.id).length, g.el('grid').className], [0, 'grid'], 'removed from the grid' + tag);
@@ -4123,11 +4303,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([g.el('note').textContent, g.runner.saves], ['# TAs must be blank or a whole number such as 2. Nothing was saved.', undefined], 'a word is refused in the page' + tag);
     field('tas').value = ' ';
     saveBtn().click();
-    assert.deepStrictEqual([g.el('note').textContent, g.runner.saves], ['Nothing to save: the planning sheet already has these numbers for ARCHY 300 A.', undefined], 'no change, no call' + tag);
+    assert.deepStrictEqual([g.el('note').textContent, g.runner.saves], ['Nothing to save: the planning sheet already has what the panel shows for ARCHY 300 A.', undefined], 'no change, no call' + tag);
     // A save names the sheet, the tab and the row, and the row as the page read it; only the changed field goes.
     field('tas').value = ' 2 ';
     saveBtn().click();
-    const expect300 = { quarter: 'AU', prefix: 'ARCHY', number: '300', section: 'A', tas: '', readers: '' };
+    const expect300 = { quarter: 'AU', prefix: 'ARCHY', number: '300', section: 'A', tas: '', readers: '', instructor: 'Instructor C', enrollment: '40' };
     assert.deepStrictEqual(g.runner.saves, [{ sheet: 'ARCHY', tab: '2027-28', row: a3.row, values: { tas: '2' }, expect: expect300 }], 'the request' + tag);
     assert.deepStrictEqual([saveBtn().disabled, saveBtn().textContent, g.el('note').textContent], [true, 'Saving…', 'Saving ARCHY 300 A to the ARCHY planning sheet…'], 'saving' + tag);
     enter('readers');
@@ -4148,13 +4328,14 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     field('readers').value = '1';
     enter('readers');
     assert.deepStrictEqual(g.runner.saves[1], { sheet: 'ARCHY', tab: '2027-28', row: a3.row, values: { readers: '1' }, expect: Object.assign({}, expect300, { tas: '2' }) }, 'Enter saves, expecting the saved # TAs' + tag);
-    // Someone changed the numbers on the sheet: the page takes them and keeps what was typed, so Save can try again.
-    const conflict = 'The planning sheet’s numbers for ARCHY 300 A changed since the planner read them: it now has 5 TAs and no readers. Nothing was saved. The planner now has those numbers; save again to replace them with yours.';
+    // Someone changed # TAs on the sheet: the page takes the sheet's row. The box the person changed (# Readers) keeps
+    // what was typed, and the one they did not (# TAs) shows the sheet's number, so Save writes only their change.
+    const conflict = 'The planning sheet’s row for ARCHY 300 A changed since the planner read it: it now has 5 TAs. Nothing was saved. The panel now shows what the sheet has, except where you typed a change; save again to write your changes.';
     g.runner.ok({ ok: false, conflict: true, sameCourse: true, message: conflict, row: { tas: '5', readers: '', sheetRow: [['# TAs', '5']] } });
-    assert.deepStrictEqual([g.el('note').textContent, field('tas').value, field('readers').value, saveBtn().disabled], [conflict, '2', '1', false], 'a conflict: what was typed stays' + tag);
+    assert.deepStrictEqual([g.el('note').textContent, field('tas').value, field('readers').value, saveBtn().disabled], [conflict, '5', '1', false], 'a conflict: the change typed stays; the box not changed takes the sheet\'s number' + tag);
     saveBtn().click();
-    assert.deepStrictEqual(g.runner.saves[2], { sheet: 'ARCHY', tab: '2027-28', row: a3.row, values: { tas: '2', readers: '1' }, expect: Object.assign({}, expect300, { tas: '5' }) },
-      'the next save expects the sheet\'s number' + tag);
+    assert.deepStrictEqual(g.runner.saves[2], { sheet: 'ARCHY', tab: '2027-28', row: a3.row, values: { readers: '1' }, expect: Object.assign({}, expect300, { tas: '5' }) },
+      'the next save sends only the change, and expects the sheet\'s number' + tag);
     // A failure is said, and Save works again.
     g.runner.fail(new Error('Authorization is required.'));
     assert.deepStrictEqual([g.el('note').textContent, field('readers').value, saveBtn().disabled, g.runner.saves.length],
@@ -4200,7 +4381,145 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.el('newCourse').click();
     g.type('newQuery', 'food');
     g.buttons('newList', /317/)[0].click();
-    assert(texts('panelBody').includes('This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.') && !field('tas'), 'a new card: no fields until its row is written' + tag);
+    assert(texts('panelBody').includes('This course is not on the planning sheet yet, so its instructor, enrollment, TAs, readers and room request cannot be saved until the planner has written its row.') && !field('tas'), 'a new card: no fields until its row is written' + tag);
+  }
+
+  // Instructor, Enrollment and Room Request (step 6, fifth part): more boxes for the same Save button. ARCHY 300 A and
+  // ARCHY 269 A come from a tab with a Room Request column, and 269 has an assigned room; the other cards have none.
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    // ARCHY 269 A's enrollment is a date, as Sheets can make of 3/15; ARCHY 499 and 299 have instructors that sort first
+    // and that repeat another in lower case.
+    const p5 = Object.assign({}, plan, { sections: plan.sections.map(s => s.id === a3.id ? Object.assign({}, s, { roomRequest: '', assignedRoom: '' })
+      : s.id === a2.id ? Object.assign({}, s, { roomRequest: 'DEN 404', assignedRoom: 'DEN 403', room: 'DEN 403', rooms: ['DEN 403'], exempt: true, enrollment: '3/15/2026', seats: null })
+      : s.id === a7.id ? Object.assign({}, s, { instructor: 'Example Person/Instructor B' }) : s.id === a8.id ? Object.assign({}, s, { instructor: 'instructor b' })
+      : s.id === a6.id ? Object.assign({}, s, { instructor: 'Instructor E\nInstructor F' }) : s) });
+    const g = runGrid(strip, r => r.ok(replyFor(owner, p5)));
+    const box = id => g.boxes(id)[0];
+    const texts = id => g.el(id).all().filter(e => e.tagName === 'p').map(e => e.textContent);
+    const inputs = () => g.el('panelBody').all().filter(e => e.tagName === 'input' && /^field-/.test(e.id));
+    const field = f => inputs().filter(e => e.id === 'field-' + f)[0];
+    const shown = () => inputs().map(e => [e.id.slice(6), e.value]);
+    const saveBtn = () => g.buttons('panelBody', /^(Save to the planning sheet|Saving…)$/)[0];
+    const press = (f, key) => (field(f).listeners.keydown || []).forEach(h => h({ key }));
+    const note = () => g.el('note').textContent;
+    const saves = () => g.runner.saves || [];
+    const answer = (x, more) => g.runner.ok(dropNulls(Object.assign({ ok: true, conflict: false, sameCourse: true, message: 'Saved.', row: x }, more)));
+    const results = () => g.el('panelBody').all().filter(e => e.tagName === 'li').map(e => e.textContent);
+    const exp3 = { quarter: 'AU', prefix: 'ARCHY', number: '300', section: 'A', tas: '', readers: '', instructor: 'Instructor C', enrollment: '40', roomRequest: '' };
+    const card3 = box(a3.id).textContent, top3 = box(a3.id).style.top;
+    box(a3.id).click();
+    assert.deepStrictEqual(shown(), [['instructor', 'Instructor C'], ['tas', ''], ['readers', ''], ['enrollment', '40'], ['roomRequest', '']], 'five boxes in column order, with the row\'s values' + tag);
+    assert.deepStrictEqual(['instructor', 'tas', 'enrollment', 'roomRequest'].map(f => [field(f).getAttribute('inputmode'), field(f).getAttribute('placeholder')]),
+      [[null, 'Name or TBA'], ['numeric', null], [null, '40 or 30/15'], [null, 'DEN 403']], 'a number keyboard only for # TAs and # Readers, since an enrollment can have a slash' + tag);
+    const names = g.el('panelBody').all().filter(e => e.tagName === 'datalist');
+    assert.deepStrictEqual([names.length, names[0].id, field('instructor').getAttribute('list'), names[0].children.map(o => o.value)],
+      [1, 'instructorNames', 'instructorNames', ['Example Person/Instructor B', 'Instructor A', 'Instructor B', 'Instructor C', 'Instructor D', 'Instructor E\nInstructor F', 'TBA']],
+      'the Instructor box suggests each instructor cell once, whatever its case, in order' + tag);
+    assert(!texts('panelBody').some(t => /^Assigned room/.test(t)), 'no assigned room, no note' + tag);
+    // Each changed box is checked as the sheets' entry rules check it; nothing is sent until all are right.
+    const wrongEnrollment = 'Enrollment must be blank, a whole number up to 2000 such as 40, or a split such as 30/15.';
+    [['enrollment', '10-10', wrongEnrollment], ['enrollment', '2001', wrongEnrollment], ['enrollment', '30/15/5', wrongEnrollment],
+      ['instructor', '=HYPERLINK("x")', 'Instructor must be at most 100 characters and not start with =, +, - or @.'],
+      ['roomRequest', 'x'.repeat(61), 'Room request must be at most 60 characters and not start with =, +, - or @.']
+    ].forEach(([f, text, said]) => {
+      const was = field(f).value;
+      field(f).value = text;
+      saveBtn().click();
+      assert.deepStrictEqual([note(), saves().length], [said + ' Nothing was saved.', 0], 'refused in the page: ' + f + ' ' + text + tag);
+      field(f).value = was;
+    });
+    field('enrollment').value = '040';
+    saveBtn().click();
+    assert.strictEqual(note(), 'Nothing to save: the planning sheet already has what the panel shows for ARCHY 300 A.', '040 is the 40 the sheet has' + tag);
+    // Enter in the Instructor box does not save, since a browser may use it to choose a suggestion; Enter in another does.
+    field('instructor').value = 'Instructor A ';
+    field('enrollment').value = '30 / 15';
+    field('roomRequest').value = 'SAV 264';
+    press('instructor', 'Enter');
+    assert.strictEqual(saves().length, 0, 'Enter in Instructor does not save' + tag);
+    press('roomRequest', 'Enter');
+    assert.deepStrictEqual(saves(), [{ sheet: 'ARCHY', tab: '2027-28', row: a3.row, values: { instructor: 'Instructor A', enrollment: '30/15', roomRequest: 'SAV 264' }, expect: exp3 }],
+      'the changed boxes, an enrollment split without spaces, and the row as the page read it' + tag);
+    // The card takes the cells and what the rules read from them; a row, days or times in the answer are not taken.
+    const row3 = { instructor: 'Instructor A', tas: '', readers: '', enrollment: '30/15', seats: 45, room: 'SAV 264', rooms: ['SAV 264'], roomRequested: true, exempt: false,
+      roomRequest: 'SAV 264', assignedRoom: '', sheetRow: [['Instructor', 'Instructor A'], ['Enrollment', '30/15'], ['Room Request', 'SAV 264']] };
+    answer(Object.assign({ row: 99, days: NONE, start: null, end: null }, row3));
+    assert.deepStrictEqual([box(a3.id).textContent, box(a3.id).style.top, shown().map(x => x[1]), (g.runner.moves || []).length],
+      [card3.replace('Instructor C', 'Instructor A').replace('40 seats', '45 seats'), top3, ['Instructor A', '', '', '30/15', 'SAV 264'], 0], 'the card has the new cells, where it was, with nothing to move' + tag);
+    // A new instructor runs the rules again: Instructor D teaches ARCHY 482 A at the same time, a must-fix clash (O5).
+    assert(!results().some(t => /Instructor booked twice/.test(t)), 'no clash before' + tag);
+    field('instructor').value = 'Instructor D';
+    saveBtn().click();
+    assert.deepStrictEqual(saves()[1].values, { instructor: 'Instructor D' }, 'only the instructor' + tag);
+    answer(Object.assign({}, row3, { instructor: 'Instructor D' }));
+    g.key('Escape');
+    assert(results().some(t => /^Must fix · Instructor booked twice/.test(t) && /ARCHY 300/.test(t) && /ARCHY 482/.test(t)), 'the clash, after the save: ' + results().join(' | ') + tag);
+    // The fixes are worked out again after a save: with ARCHY 410 A (Instructor A) on Friday at 8:00, the first fix for
+    // ARCHY 205 A (Instructor A) is 9:30; once 410 has Instructor B, 8:30 is free again.
+    const firstFix = () => g.el('panelBody').all().filter(e => e.tagName === 'li' && /^Must fix · Block schedule: start times/.test(e.textContent))[0]
+      .all().filter(e => e.tagName === 'button').map(b => b.textContent)[0];
+    box(a10.id).click();
+    g.cell(4, 480).click();
+    g.runner.moves[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: ['', '', '', '', 'X'], start: 480, end: 520 }] }));
+    assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 9:30', 'Instructor A at Friday 8:00' + tag);
+    box(a10.id).click();
+    assert.deepStrictEqual(shown().map(x => x[0]), ['instructor', 'tas', 'readers', 'enrollment'], 'a row with no Room Request column has no box for it' + tag);
+    field('instructor').value = 'Instructor B';
+    saveBtn().click();
+    assert(!('roomRequest' in saves()[2].expect), 'and its save does not expect one' + tag);
+    answer({ instructor: 'Instructor B', tas: '', readers: '', enrollment: '40', seats: 40, room: '', rooms: [], roomRequested: false, exempt: false, assignedRoom: '', sheetRow: [] });
+    g.key('Escape');
+    assert.strictEqual(firstFix(), 'Move ARCHY 205 to M/W/F at 8:30', 'the fixes are worked out again after the save' + tag);
+    // Someone changed the instructor and the enrollment on the sheet while # TAs was typed: the boxes not changed take
+    // the sheet's values, # TAs keeps what was typed, and the card has no seats now.
+    box(a3.id).click();
+    field('tas').value = '2';
+    saveBtn().click();
+    assert.deepStrictEqual(saves()[3].expect, Object.assign({}, exp3, { instructor: 'Instructor D', enrollment: '30/15', roomRequest: 'SAV 264' }), 'the save expects the saved cells' + tag);
+    answer(Object.assign({}, row3, { instructor: 'Instructor B', enrollment: '', seats: null }), { ok: false, conflict: true, message: 'Changed.' });
+    assert.deepStrictEqual([shown().map(x => x[1]), box(a3.id).textContent], [['Instructor B', '2', '', '', 'SAV 264'], card3.replace('Instructor C', 'Instructor B').replace('40 seats', 'Seats not set')],
+      'the sheet\'s instructor and blank enrollment, and the typed # TAs' + tag);
+    saveBtn().click();
+    assert.deepStrictEqual([saves()[4].values, saves()[4].expect.instructor, saves()[4].expect.enrollment], [{ tas: '2' }, 'Instructor B', ''], 'Save again sends only # TAs' + tag);
+    answer(Object.assign({}, row3, { instructor: 'Instructor B', enrollment: '', seats: null, tas: '2' }));
+    g.key('Escape');
+    // A row with an assigned room: the panel says the rules check it.
+    box(a2.id).click();
+    assert.deepStrictEqual([field('roomRequest').value, texts('panelBody').filter(t => /^Assigned room/.test(t))], ['DEN 404', ['Assigned room: DEN 403. The rules check the assigned room while that cell is filled in.']],
+      'the request, and the assigned room the rules check' + tag);
+    // Its enrollment, a date, is not checked or sent when it is not changed, so # TAs saves.
+    field('tas').value = '1';
+    saveBtn().click();
+    assert.deepStrictEqual([saves()[5].values, saves()[5].expect.enrollment], [{ tas: '1' }, '3/15/2026'], 'an enrollment the sheet has in another form does not stop a save' + tag);
+    answer({ tas: '1', readers: '', instructor: 'Instructor B', enrollment: '3/15/2026', room: 'DEN 403', rooms: ['DEN 403'], roomRequested: false, exempt: true, roomRequest: 'DEN 404', assignedRoom: 'DEN 403', sheetRow: [] });
+    g.key('Escape');
+    // A cell with a line break shows a space in its box, and a save of another box leaves it as it is.
+    g.el('trayList').all().find(e => e.getAttribute && e.getAttribute('data-id') === a6.id).click();
+    assert.strictEqual(field('instructor').value, 'Instructor E Instructor F', 'a line break shows as a space' + tag);
+    field('tas').value = '1';
+    saveBtn().click();
+    assert.deepStrictEqual([saves()[6].values, saves()[6].expect.instructor], [{ tas: '1' }, 'Instructor E\nInstructor F'], 'only # TAs is sent, and expect has the cell' + tag);
+    // After a conflict, the box shows the sheet's new instructor: the space it showed was no change of the person's.
+    answer({ tas: '', readers: '', instructor: 'Instructor G', enrollment: '', room: '', rooms: [], roomRequested: false, exempt: false, assignedRoom: '', sheetRow: [] }, { ok: false, conflict: true, message: 'Changed.' });
+    assert.deepStrictEqual([field('instructor').value, field('tas').value], ['Instructor G', '1'], 'the conflict merge beside a line break' + tag);
+    saveBtn().click();
+    assert.deepStrictEqual([saves()[7].values, saves()[7].expect.instructor], [{ tas: '1' }, 'Instructor G'], 'and Save again sends only # TAs' + tag);
+    answer({ tas: '1', readers: '', instructor: 'Instructor G', enrollment: '', room: '', rooms: [], roomRequested: false, exempt: false, assignedRoom: '', sheetRow: [] });
+    g.key('Escape');
+    // A course the planner adds gets its boxes once its row is written: TBA, and blank enrollment and room request, as
+    // the server writes the row.
+    g.el('newCourse').click();
+    g.type('newQuery', 'food');
+    g.buttons('newList', /317/)[0].click();
+    const added = g.runner.rowSaves[g.runner.rowSaves.length - 1];
+    assert.strictEqual(added.request.kind, 'add', 'the new row is saved' + tag);
+    added.ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Added.', row: { row: 70, days: added.request.days, start: null, end: null } }));
+    assert.deepStrictEqual(shown(), [['instructor', 'TBA'], ['tas', ''], ['readers', ''], ['enrollment', ''], ['roomRequest', '']], 'the new card\'s boxes' + tag);
+    field('tas').value = '1';
+    saveBtn().click();
+    assert.deepStrictEqual(saves()[8], { sheet: 'ARCHY', tab: '2027-28', row: 70, values: { tas: '1' },
+      expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', tas: '', readers: '', instructor: 'TBA', enrollment: '', roomRequest: '' } }, 'its save, to row 70, expecting the row as written' + tag);
   }
 
   // Moves (step 6, second part): after each change, the cards whose days or times differ from their rows go to the
@@ -4396,7 +4715,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const clearOf = (c, days, start, end, row) => ({ kind: 'clear', sheet: c.sheet, tab: c.tab, row: row || c.row, expect: Object.assign(who(c), { days, start, end }) });
     const restoreOf = (c, row) => ({ kind: 'restore', sheet: c.sheet, tab: c.tab, row: row || c.row, expect: who(c) });
     const blankRow = c => ({ row: { row: c.row, days: NONE, start: null, end: null } });
-    const notYet = 'This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.';
+    const notYet = 'This course is not on the planning sheet yet, so its instructor, enrollment, TAs, readers and room request cannot be saved until the planner has written its row.';
 
     // Remove: the row is cleared at once, expecting what the page read; leaving asks until the answer.
     let g = grid(), k = kit(g);
@@ -4881,7 +5200,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, moves saved, rows removed, put back and added, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between

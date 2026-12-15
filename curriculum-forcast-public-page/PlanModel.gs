@@ -11,7 +11,8 @@
  *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
  *   tbd (whether the start and end cells have TBD, so a save that empties them can put TBD back: savePlannerMoves),
  *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (the row's filled
- *   cells with their headings, but not the sort key, the course, the days or the times: planSheetRow_).
+ *   cells with their headings, but not the sort key, the course, the days or the times: planSheetRow_), roomRequest (the
+ *   Room Request cell, left out when the tab has no such column) and assignedRoom (the assigned room cell, or '').
  * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
  * those two differ, the planner does this:
  *   - quarter in capitals and prefix with single spaces, as the Conflict Report has them (Data Check only trims, and
@@ -87,9 +88,24 @@ function planTabSections_(label, tab, values, shown, exemptRooms, withRow) {
       room: found.room, rooms: parseRooms_(found.room).map(function(r) { return r.building + ' ' + r.room; }),
       roomRequested: found.requested, exempt: isExemptRoom_(found.room, exemptRooms)
     });
-    if (withRow) out[out.length - 1].sheetRow = planSheetRow_(shown[0] || [], d);
+    if (withRow) {
+      const last = out[out.length - 1];
+      last.sheetRow = planSheetRow_(shown[0] || [], d);
+      // For the panel's fields (savePlannerFields): the Room Request cell, when the tab has that column, and the
+      // assigned room, which the rules read before the request (rowRoom_).
+      const asked = planRequestColumn_(shown[0] || []);
+      if (asked > -1) last.roomRequest = String(d[asked] == null ? '' : d[asked]).trim();
+      last.assignedRoom = cols.assigned > -1 ? String(d[cols.assigned] == null ? '' : d[cols.assigned]).trim() : '';
+    }
   }
   return out;
+}
+
+/* The Room Request column a planning tab's headings give (roomColumns_), or -1. Only a column from U is one: the
+   planner never writes a room request into columns A to T. */
+function planRequestColumn_(headings) {
+  const k = roomColumns_(headings).requested;
+  return k >= PLAN_WIDTH_ ? k : -1;
 }
 
 /* The rows of a reference tab below its headings, as the sheet shows them (text only), columns A to E. */

@@ -707,7 +707,9 @@ function planView_(E) {
    * A new card for a catalog course in quarter q (PLAN.md, "What a tap does"): section A, or the first letter the
    * course does not use in that quarter; instructor TBA; no time, with TBD for its start (tbd), as its new row on the
    * planning sheet has it (savePlannerRow); and the length and days of the latest planning tab that had the course
-   * with a time, which from names ("AU 2026"), else no shape (the page then offers SHAPES).
+   * with a time, which from names ("AU 2026"), else no shape (the page then offers SHAPES). Its new row has no room, so
+   * a blank room request when the plan's rows on that tab have the Room Request column (PlanModel.gs), and no assigned
+   * room.
    * n makes the id unique within the session.
    */
   function newCard(plan, sections, course, q, n) {
@@ -723,7 +725,8 @@ function planView_(E) {
     let letter = 'A';
     while (used[letter] && letter < 'Z') letter = String.fromCharCode(letter.charCodeAt(0) + 1);
     const on = last ? E.meetingDays(last.days) : [];
-    return {
+    const asks = sections.some(function(c) { return c.sheet === plan.focus && c.tab === plan.year && typeof c.roomRequest === 'string'; });
+    const card = {
       id: 'new|' + plan.focus + '|' + plan.year + '|' + n, sheet: plan.focus, tab: plan.year, row: null,
       quarter: q, year: term.year, y0: plan.y0, prefix: plan.focus, number: course.number, section: letter,
       fullName: course.fullName, label: [q, course.fullName, letter].join(' '), title: course.title, instructor: 'TBA',
@@ -731,8 +734,10 @@ function planView_(E) {
       days: [0, 1, 2, 3, 4].map(function(i) { return on.indexOf(i) !== -1 ? 'X' : ''; }),
       start: null, end: null, tbd: [true, false], joint: '', room: '', rooms: [], roomRequested: false, exempt: false,
       length: last ? last.end - last.start : null, meetings: last ? on.length : null,
-      added: true, from: last ? last.quarter + ' ' + last.year : ''
+      added: true, from: last ? last.quarter + ' ' + last.year : '', assignedRoom: ''
     };
+    if (asks) card.roomRequest = '';
+    return card;
   }
 
   return {
