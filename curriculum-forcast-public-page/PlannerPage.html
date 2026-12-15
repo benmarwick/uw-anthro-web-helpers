@@ -338,18 +338,15 @@
         S.note = '';
         render();
       }
-      // Apply a step, record it for Undo, and say what happened, naming any card moved on a sheet the grid does not draw
-      // and any card added in the planner whose place cannot be saved. Then save the moves (syncMoves).
+      // Apply a step, record it for Undo, and say what happened, naming any card moved on a sheet the grid does not draw.
+      // Then save what changed (syncMoves).
       function apply(step, note) {
         if (S.stale) { S.note = S.stale; return; }
         S.sections = V.applyStep(S.sections, step, 'after');
         S.history = V.record(S.history, step);
         S.version++;
         var off = V.offSheet(S.plan, S.sections, step);
-        var added = (step.changes || []).filter(function(ch) { return 'days' in ch.after && !S.originals[ch.id] && find(ch.id); })
-          .map(function(ch) { return name(find(ch.id)); });
-        S.note = note + (off.length ? ' ' + off.join(' and ') + ' moved with it.' : '') +
-          (added.length ? ' ' + added.join(' and ') + (added.length > 1 ? ' were' : ' was') + ' added in the planner, so where ' + (added.length > 1 ? 'they meet' : 'it meets') + ' is not saved.' : '');
+        S.note = note + (off.length ? ' ' + off.join(' and ') + ' moved with it.' : '');
         syncMoves();
       }
       function moveHeld(p) {
@@ -414,7 +411,7 @@
         S.held = null;
         S.chosen = null;
         apply(V.removeStep(S.sections, c.id, 'remove ' + name(c) + ' from the plan'),
-          'Removed ' + name(c) + ' from the plan. Undo or Put back returns it. The planning sheet is unchanged: removals are not saved yet.' +
+          'Removed ' + name(c) + ' from the plan. Undo or Put back returns it.' +
           (left.length ? ' Its partner' + (left.length > 1 ? 's ' : ' ') + left.join(' and ') + (left.length > 1 ? ' stay' : ' stays') + ' in the plan.' : ''));
         S.focusKey = 'undo';
         render();
@@ -449,8 +446,8 @@
       function drawFields(body, c) {
         var orig = S.originals[c.id];
         body.appendChild(make('h3', null, 'TAs and readers'));
-        if (!orig) {
-          body.appendChild(make('p', 'muted', 'A course added in the planner is not on the planning sheet yet, so its TAs and readers cannot be saved.'));
+        if (!orig || orig.present === false) {
+          body.appendChild(make('p', 'muted', 'This course is not on the planning sheet yet, so its TAs and readers cannot be saved until the planner has written its row.'));
           return;
         }
         var row = make('div', 'field-row'), inputs = {};
@@ -479,7 +476,7 @@
       function say(text) { S.note = text; byId('note').textContent = text; }
       function saveFields(id, inputs, btn) {
         var c = find(id), orig = S.originals[id];
-        if (!c || !orig || !canEdit(c) || S.saving) return;
+        if (!c || !orig || orig.present === false || !canEdit(c) || S.saving) return;
         var values = {}, typed = { id: id }, problem = '';
         FIELDS.forEach(function(f) {
           var text = cellText(inputs[f[0]].value);
@@ -531,16 +528,33 @@
 
       // ---------- Moves, saved to the planning sheet as they are made (step 6, second part; Ben, 14 December 2026) ----------
 
-      // S.originals has each row as the planning sheet has it. After every change and every answer, the cards whose
-      // meeting days or times differ from their row go to the server in one save, one save at a time, so Undo, Redo,
-      // fixes and Back to the tray save as moves do. The server writes only rows that still have what S.originals says.
-      // Removals, courses added in the planner, and lengths chosen in the panel stay in the page.
+      // S.originals has each row as the planning sheet has it, with present false once the planner has cleared it. After
+      // every change and every answer, the page saves what differs, one save at a time: first a whole row (rowChanges:
+      // a course added in the planner, a removed card's row to clear, a cleared row whose card is back), then the cards
+      // whose meeting days or times differ from their rows, in one save. So Undo, Redo, fixes, Back to the tray, Remove
+      // and Put back all save. The server writes only rows that still have what S.originals says. Lengths chosen in the
+      // panel stay in the page.
       function xDays(days) {
         return [0, 1, 2, 3, 4].map(function(i) { return String(days && days[i] != null ? days[i] : '').trim().toUpperCase() === 'X' ? 'X' : ''; });
       }
       function sameSlot(a, b) { return xDays(a.days).join() === xDays(b.days).join() && a.start === b.start && a.end === b.end; }
       function unsaved() {
-        return S.sections.filter(function(c) { var o = S.originals[c.id]; return !!o && !sameSlot(c, o); });
+        return S.sections.filter(function(c) { var o = S.originals[c.id]; return !!o && o.present !== false && !sameSlot(c, o); });
+      }
+      // The whole rows to save, in order: courses added in the planner with no row yet, rows whose card is gone (removed,
+      // or its adding undone), and cleared rows whose card is back (Put back, Undo, Redo).
+      function rowChanges() {
+        var here = {}, out = [];
+        S.sections.forEach(function(c) {
+          here[c.id] = true;
+          if (c.added && !S.originals[c.id]) out.push({ kind: 'add', id: c.id });
+        });
+        Object.keys(S.originals).forEach(function(id) {
+          var o = S.originals[id];
+          if (o.present !== false && !here[id]) out.push({ kind: 'clear', id: id });
+          else if (o.present === false && here[id]) out.push({ kind: 'restore', id: id });
+        });
+        return out;
       }
       // A time to send: minutes, or for none, TBD where the planning sheet had TBD when the planner read it (c.tbd).
       function timeOut(m, tbd) { return m == null ? (tbd ? 'TBD' : '') : m; }
@@ -560,7 +574,7 @@
         return true;
       }
       function drawSaveState() {
-        var el = byId('saveState'), n = S.stale ? 0 : unsaved().length;
+        var el = byId('saveState'), n = S.stale ? 0 : unsaved().length + rowChanges().length;
         el.className = 'save-state' + (S.stale ? ' stale' : '');
         el.textContent = S.stale ? 'Changes are not being saved: reload the page.'
           : S.saving === 'moves' ? 'Saving to the planning sheet\u2026'
@@ -569,6 +583,8 @@
       // One save changes at most 40 rows, as the server allows; any others go in the next.
       function syncMoves() {
         if (!S.plan) return;
+        var row = S.saving || S.stale ? null : rowChanges()[0];
+        if (row) { sendRow(row); return; }
         var list = S.saving || S.stale ? [] : unsaved().slice(0, 40);
         if (!list.length) { drawSaveState(); return; }
         var ids = list.map(function(c) { return c.id; });
@@ -589,9 +605,83 @@
               expect: { quarter: o.quarter, prefix: o.prefix, number: o.number, section: o.section, days: xDays(o.days), start: timeOut(o.start), end: timeOut(o.end) } };
           }) });
       }
-      // Undo and Redo forget the steps that moved these cards, since the cards no longer are where those steps put them.
-      function forget(ids) {
-        var touches = function(s) { return (s.changes || []).some(function(ch) { return ids[ch.id] && 'days' in ch.after; }); };
+      // One whole row: the server adds it, clears it or writes it back (savePlannerRow).
+      function sendRow(ch) {
+        var c = find(ch.id), o = S.originals[ch.id], tbd = (c && c.tbd) || [];
+        var who = { quarter: (o || c).quarter, prefix: (o || c).prefix, number: (o || c).number, section: (o || c).section };
+        var request = ch.kind === 'add'
+          ? { kind: 'add', sheet: c.sheet, tab: c.tab, quarter: c.quarter, number: c.number, section: c.section, days: xDays(c.days), start: timeOut(c.start, tbd[0]), end: timeOut(c.end, tbd[1]) }
+          : ch.kind === 'clear'
+            ? { kind: 'clear', sheet: o.sheet, tab: o.tab, row: o.row, expect: Object.assign(who, { days: xDays(o.days), start: timeOut(o.start), end: timeOut(o.end) }) }
+            : { kind: 'restore', sheet: o.sheet, tab: o.tab, row: o.row, expect: who };
+        S.saving = 'moves';
+        drawSaveState();
+        google.script.run
+          .withSuccessHandler(function(r) { rowSaved(ch, c, r); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            goStale('The server refused or failed, so the planner cannot tell whether the change was saved: ' + ((err && err.message) || err) + ' Reload the page to see the planning sheet.');
+            render();
+            drawSaveState();
+          })
+          .savePlannerRow(request);
+      }
+      // The server's answer about a whole row. After a refusal the plan goes back to what the sheet has: a row it could
+      // not clear brings its card back, and a course it could not add or put back leaves the plan. Undo and Redo then
+      // forget every step of that card.
+      function rowSaved(ch, sent, r) {
+        S.saving = null;
+        if (!r) {
+          goStale('No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.');
+          render();
+          drawSaveState();
+          return;
+        }
+        if (r.busy && S.busyTries < 3) {
+          S.busyTries++;
+          S.saveText = '';
+          setTimeout(syncMoves, 3000);
+          drawSaveState();
+          return;
+        }
+        S.busyTries = 0;
+        var id = ch.id, o = S.originals[id], c = find(id), x = r.row;
+        var slot = function(y) { return { days: (y.days || []).slice(), start: y.start == null ? null : y.start, end: y.end == null ? null : y.end }; };
+        if (r.ok) {
+          if (ch.kind === 'add') S.originals[id] = Object.assign({}, sent, slot(x), { row: x.row, present: true });
+          else if (ch.kind === 'clear') S.originals[id] = Object.assign({}, o, { present: false });
+          else S.originals[id] = Object.assign({}, o, slot(x), { row: x.row, present: true });
+          S.saveText = r.message;
+        } else {
+          var gone = {};
+          gone[id] = true;
+          var forgot = forget(gone, true), who = name(c || o || sent), said;
+          if (ch.kind === 'clear') {
+            if (x) S.originals[id] = Object.assign({}, o, slot(x));
+            var card = Object.assign({}, S.originals[id]);
+            delete card.present;
+            S.sections = S.sections.filter(function(s) { return s.id !== id; }).concat([card]);
+            said = r.message + ' ' + who + ' is back in the plan.';
+          } else {
+            S.sections = S.sections.filter(function(s) { return s.id !== id; });
+            said = r.message + ' ' + who + ' is not in the plan.';
+          }
+          S.version++;
+          said += forgot ? ' Undo and Redo no longer include its changes.' : '';
+          if (r.stale) goStale(r.message);
+          S.saveText = '';
+          S.note = said;
+        }
+        render();
+        syncMoves();
+      }
+      // Undo and Redo forget the steps that moved these cards, since the cards no longer are where those steps put them;
+      // with whole, also the steps that added, removed or put back these cards.
+      function forget(ids, whole) {
+        var touches = function(s) {
+          if (s.added || s.removed) return !!whole && !!ids[(s.added || s.removed).id];
+          return (s.changes || []).some(function(ch) { return ids[ch.id] && 'days' in ch.after; });
+        };
         var was = S.history.past.length + S.history.future.length;
         S.history = { past: S.history.past.filter(function(s) { return !touches(s); }), future: S.history.future.filter(function(s) { return !touches(s); }) };
         return was !== S.history.past.length + S.history.future.length;
@@ -978,9 +1068,9 @@
       byId('tip').addEventListener('mouseleave', hideTipSoon);
       // Scrolling the page, the grid or the panel closes the details; scrolling inside a long details box does not.
       if (window.addEventListener) window.addEventListener('scroll', function(e) { if (!e || e.target !== byId('tip')) hideTip(); }, true);
-      // Leaving while a move is on its way, or waiting to go, asks first: the browser shows its own question.
+      // Leaving while a save is on its way, or a change waits to go, asks first: the browser shows its own question.
       if (window.addEventListener) window.addEventListener('beforeunload', function(e) {
-        if (!S.plan || S.stale || (S.saving !== 'moves' && !unsaved().length)) return;
+        if (!S.plan || S.stale || (S.saving !== 'moves' && !unsaved().length && !rowChanges().length)) return;
         e.preventDefault();
         e.returnValue = '';
       });
