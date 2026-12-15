@@ -1198,6 +1198,8 @@ for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'Plan
   assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
   for (const t of src.match(/`[^`]*`/g) || []) assert(!t.includes('//'), f + ': no // inside a template literal: ' + t.slice(0, 80));
 }
+// The student page writes <\/ for </ in its template literals (handoff, "The student page", 15 December 2026).
+for (const t of pageScript('Index.html').match(/`[^`]*`/g) || []) assert(!t.includes('</'), 'Index.html: no </ inside a template literal: ' + t.slice(0, 80));
 console.log('Page scripts survive comment stripping: all checks pass');
 
 // The Sheets API leaves out empty cells at the end of a row. A row with only a prefix, or a block whose last rows are short,
@@ -1546,10 +1548,9 @@ console.log('Rule names and links: all checks pass');
 }
 console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Schedule Viz; hand cases: all checks pass');
 
-// A plausible model of Google's comment stripping: cut // to the end of the line and /* ... */ whole, except inside
-// '...' or "..." strings; template literals are not skipped (handoff, "The student page"). The live page check of
-// 13 December 2026 found both kinds removed from the engine as served (course-planner/PLAN.md, step 4, "Results").
-const stripComments = src => {
+// Comments cut by lines: // to the end of the line and /* ... */ whole, except inside '...' or "..." strings, which
+// end at their quote or the line's end. For our page scripts this removes the comments and nothing else.
+const cutComments = src => {
   let out = '', i = 0, quote = null;
   while (i < src.length) {
     const ch = src[i];
@@ -1566,7 +1567,61 @@ const stripComments = src => {
   }
   return out;
 };
+assert.strictEqual(cutComments("a = 1; // note\nb = '//x'; /* one\ntwo */ c = \"/*y*/\";"), "a = 1; \nb = '//x';  c = \"/*y*/\";", 'comments cut, strings kept');
+
+// A model of Google's comment stripping, fitted on 15 December 2026 to three scripts as Google served them (the student
+// page at /dev and at /exec, and the planner): it gives each exactly, apart from spaces and blank lines. It cuts // to
+// the end of the line and /* ... */ whole. It skips '...' and "..." strings, which run across line breaks to their
+// closing quote. It skips a "regular expression", a / after an operator, a bracket or a keyword such as return, which
+// also runs across line breaks, to the next /. It does not skip template literals. In the model, `</h3>` in a template
+// literal starts such a "regular expression" (handoff, "The student page"). Google's own rules were not seen.
+const stripComments = src => {
+  const opens = '(,=:[!&|?{};+-*%<>~^', words = ['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof'];
+  let out = '', i = 0, quote = null, last = '', word = '';
+  while (i < src.length) {
+    const ch = src[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\') { out += src[i + 1] || ''; i += 2; continue; }
+      if (ch === quote) { quote = null; last = ch; word = ''; }
+      i++; continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; i++; continue; }
+    if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (ch === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end === -1 ? src.length : end + 2; continue; }
+    if (ch === '/' && (last === '' || opens.includes(last) || words.includes(word))) {
+      let j = i + 1, inClass = false;
+      while (j < src.length) {
+        const c = src[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) break;
+        j++;
+      }
+      out += src.slice(i, j + 1); i = j + 1; last = '/'; word = ''; continue;
+    }
+    out += ch;
+    if (/[\w$]/.test(ch)) { word = (/[\w$]/.test(last) ? word : '') + ch; last = ch; } else if (!/\s/.test(ch)) { last = ch; word = ''; }
+    i++;
+  }
+  return out;
+};
 assert.strictEqual(stripComments("a = 1; // note\nb = '//x'; /* one\ntwo */ c = \"/*y*/\";"), "a = 1; \nb = '//x';  c = \"/*y*/\";", 'the stripping model skips strings');
+// What broke the student page on 15 December 2026, and the way round it.
+const broke = "html += `<h3>Options</h3>`;\n// The Settings tab's order\nconst myPlan = 'https://myplan.uw.edu/';\nf();";
+assert(/const myPlan = 'https:\n/.test(stripComments(broke)), 'a closing tag in a template literal, then an apostrophe in a comment, cuts a later link');
+assert.strictEqual(stripComments(broke.replace('</h3>', '<\\/h3>')), cutComments(broke.replace('</h3>', '<\\/h3>')), 'written <\\/h3>, only the comment goes');
+assert.strictEqual(stripComments('x = a / b; y = 1; // c\n'), 'x = a / b; y = 1; \n', 'a division is not a regular expression');
+assert.strictEqual(stripComments("if (!s || /[\"'<>]/.test(s)) return ''; // c\n"), "if (!s || /[\"'<>]/.test(s)) return ''; \n", 'quotes inside a regular expression');
+// Every page script, as Google strips it, loses its comments and nothing else.
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html', 'PlannerCheck.html', 'PlannerPage.html']) {
+  [...fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach((m, n) => {
+    const got = stripComments(m[1]), want = cutComments(m[1]);
+    let k = 0; while (k < got.length && got[k] === want[k]) k++;
+    assert(got === want, f + ', script ' + (n + 1) + ': Google\'s stripping goes out of step at line ' + m[1].slice(0, k).split('\n').length + ' of the script');
+  });
+}
 
 // ---------- Course planner, step 4, first part: the page check (Planner.gs, PlannerCheck.html) ----------
 {
