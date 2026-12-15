@@ -151,9 +151,10 @@ const page = plain(S('getPageSettings')());
 assert.deepStrictEqual(page.prefixes, ['ANTH', 'ARCHY', 'BIO A']);
 assert.strictEqual(page.catalogLinks['BIO A'], 'https://www.washington.edu/students/crscat/bioanth.html');
 assert.deepStrictEqual(Object.keys(page.optionLinks), ['MAGH', 'GLOB', 'ASCI', 'HEB', 'INDG']);
+assert.deepStrictEqual(page.optionOrder, ['MAGH', 'GLOB', 'ASCI', 'HEB', 'INDG'], 'the options also come as a list, in the Settings order');
 assert.strictEqual(page.department, 'Anthropology', 'page settings come from the Settings tab');
 assert(!JSON.stringify(page).includes('sheetId'), 'page settings carry no sheet IDs');
-console.log('Settings: 21 checks pass');
+console.log('Settings: 22 checks pass');
 
 if (process.argv[2]) {
   const tabs = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -517,7 +518,19 @@ failWith = 'boom';
 els.loading.innerHTML = '';
 pageCtx.window.onload();
 assert(/could not be loaded/.test(els.loading.innerHTML) && /Try again/.test(els.loading.innerHTML), 'a failed request offers a retry');
-console.log('Student page: 7 checks pass');
+// The Options filter follows optionOrder, whatever order optionLinks' keys arrive in (google.script.run can change it).
+failWith = null;
+const optionValues = () => (els['sidebar-filters'].innerHTML.match(/value="([^"]*)" class="filter-cb" data-category="option"/g) || []).map(x => x.split('"')[1]);
+const scrambled = { GLOB: 'https://o/glob', INDG: 'https://o/indg', HEB: 'https://o/heb', MAGH: 'https://o/magh', ASCI: 'https://o/asci' };
+const bootWith = settings => { el('cf-bootstrap').textContent = JSON.stringify({ settings: Object.assign({}, sampleSettings, settings), courses: sampleCourses }); pageCtx.bootForecast(); };
+bootWith({ optionLinks: scrambled, optionOrder: ['MAGH', 'GLOB', 'ASCI', 'HEB', 'INDG'] });
+assert.deepStrictEqual(optionValues(), ['MAGH', 'GLOB', 'ASCI', 'HEB', 'INDG'], 'the filter lists the options in optionOrder');
+assert(els['sidebar-filters'].innerHTML.includes('href="https://o/magh"'), 'each option keeps its link');
+bootWith({ optionLinks: scrambled });
+assert.deepStrictEqual(optionValues(), ['GLOB', 'INDG', 'HEB', 'MAGH', 'ASCI'], 'with no list (a bundle cached before it was sent), the keys\' order');
+bootWith({ optionLinks: scrambled, optionOrder: ['NOPE', 'ASCI', 'MAGH'] });
+assert.deepStrictEqual(optionValues(), ['ASCI', 'MAGH', 'GLOB', 'INDG', 'HEB'], 'a listed code with no link is skipped, and unlisted options follow');
+console.log('Student page: 11 checks pass');
 
 // 11. Schedule dashboard: zero external CDNs, pure CSS Grid/SVG, time axis fits evening classes, pathway stays in the quarter, unreadable times are named.
 const dashHtml = fs.readFileSync(path.join(DIR, 'ScheduleDashboard.html'), 'utf8');

@@ -91,7 +91,7 @@
       let allCourses = [];
       let renderedCourses = [];
       // Department values from the Settings tab (getPageSettings / getForecastBundle).
-      let catalogLinks = {}, optionLinks = {}, genEdCodes = [];
+      let catalogLinks = {}, optionLinks = {}, optionOrder = [], genEdCodes = [];
 
       // Wave AX Part 3: Boot immediately (do not wait for Google Fonts via window.onload).
       // Consumes inline #cf-bootstrap JSON on CacheService hit (0 RPCs), or fetches 1 combined getForecastBundle() RPC on miss.
@@ -151,6 +151,7 @@
       function applySettings(s) {
         catalogLinks = s.catalogLinks || {};
         optionLinks = s.optionLinks || {};
+        optionOrder = Array.isArray(s.optionOrder) ? s.optionOrder : [];
         genEdCodes = s.genEd || [];
         document.getElementById('pageTitle').textContent = (s.department ? s.department + ' ' : '') + 'Curriculum Forecast';
         document.getElementById('pageSubtitle').textContent = s.subtitle || '';
@@ -189,7 +190,11 @@
         html += createCheckboxGroup('<a href="https://advising.uw.edu/degree-overview/general-education/" target="_blank" rel="noopener noreferrer">Gen Ed</a>', genEdCodes, 'genEd');
         
         html += `<div class="filter-group"><h3>Options</h3>`;
-        Object.keys(optionLinks).forEach(opt => {
+        // The options in the Settings tab's order (optionOrder), then any the list leaves out, such as from a cached
+        // bundle made before the list was sent.
+        const optionCodes = optionOrder.filter(o => Object.prototype.hasOwnProperty.call(optionLinks, o));
+        Object.keys(optionLinks).forEach(o => { if (optionCodes.indexOf(o) === -1) optionCodes.push(o); });
+        optionCodes.forEach(opt => {
           const optHref = safeHref(optionLinks[opt]);
           const optLabel = optHref ? `<a href="${esc(optHref)}" target="_blank" rel="noopener noreferrer">${esc(opt)}</a>` : esc(opt);
           html += `<label class="filter-item"><input type="checkbox" value="${esc(opt)}" class="filter-cb" data-category="option" onchange="applyFilters()"> ${optLabel}</label>`;
