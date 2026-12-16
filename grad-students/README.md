@@ -1,6 +1,6 @@
 # UW Anthropology Graduate Student Workflows (Master Guide)
 
-> **Explore the interactive public demo (no UW login required):** **[Open the 19-Page Interactive Demo Tour](https://benmarwick.github.io/uw-anthro-web-helpers/)** — compiled directly from the real app templates with 100% synthetic data (`@demo.example.edu` personas, zero real student or faculty records) and auto-synced on every push to `main`. Jump straight into [MyAnthGrad](https://benmarwick.github.io/uw-anthro-web-helpers/launch.html), [Workbench](https://benmarwick.github.io/uw-anthro-web-helpers/workbench.html), [Students](https://benmarwick.github.io/uw-anthro-web-helpers/students-directory.html), [My Graduate Profile](https://benmarwick.github.io/uw-anthro-web-helpers/my-profile.html), [Faculty Hub](https://benmarwick.github.io/uw-anthro-web-helpers/faculty-hub.html), [Roster](https://benmarwick.github.io/uw-anthro-web-helpers/roster.html), [Release](https://benmarwick.github.io/uw-anthro-web-helpers/release.html), [Annual Review](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-program.html), or [TA Evaluation](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-instructor.html).
+> **Explore the interactive public demo (no UW login required):** [**Open the 19-Page Interactive Demo Tour**](https://benmarwick.github.io/uw-anthro-web-helpers/) — compiled directly from the real app templates with 100% synthetic data (`@demo.example.edu` personas, zero real student or faculty records) and auto-synced on every push to `main`. Jump straight into [MyAnthGrad](https://benmarwick.github.io/uw-anthro-web-helpers/launch.html), [Workbench](https://benmarwick.github.io/uw-anthro-web-helpers/workbench.html), [Students](https://benmarwick.github.io/uw-anthro-web-helpers/students-directory.html), [My Graduate Profile](https://benmarwick.github.io/uw-anthro-web-helpers/my-profile.html), [Faculty Hub](https://benmarwick.github.io/uw-anthro-web-helpers/faculty-hub.html), [Roster](https://benmarwick.github.io/uw-anthro-web-helpers/roster.html), [Release](https://benmarwick.github.io/uw-anthro-web-helpers/release.html), [Annual Review](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-program.html), or [TA Evaluation](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-instructor.html).
 
 Three connected Google Apps Script web apps run the University of Washington Department of Anthropology graduate student review and Teaching Assistant (TA) workflows inside UW Google Workspace:
 
@@ -58,11 +58,11 @@ This guide explains every yearly task (`A1` to `A7`) and every quarterly task (`
 
 Do this once each year in winter or early spring. You need [MyAnthGrad (Task A1)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=advisorCommitteeAudit).
 
-1. Open [MyAnthGrad directly to row A1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=advisorCommitteeAudit) (advisor and committee list).
-2. Read the list of students who do not have an advisor or a doctoral committee on record (click any student name to open their [Students](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) profile).
-3. Click `Copy Email Text` to copy the department reminder email.
-4. Paste that text into your email program and send it to faculty and graduate students.
-5. Return to [Task A1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=advisorCommitteeAudit) and click `Record Departmental Audit Sent`.
+1.  Open [MyAnthGrad directly to row A1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=advisorCommitteeAudit) (advisor and committee list).
+2.  Read the list of students who do not have an advisor or a doctoral committee on record (click any student name to open their [Students](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) profile).
+3.  Click `Copy Email Text` to copy the department reminder email.
+4.  Paste that text into your email program and send it to faculty and graduate students.
+5.  Return to [Task A1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=advisorCommitteeAudit) and click `Record Departmental Audit Sent`.
 
 You are done when the date of the reminder appears on row `A1` and every active student has an advisor or a follow-up plan. If a student's record looks out of date, refresh the student list in [Task A2](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=prepareCycle) first.
 
@@ -70,12 +70,12 @@ You are done when the date of the reminder appears on row `A1` and every active 
 
 Do this in winter before applications open. You need [MyAnthGrad (Task A2)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=prepareCycle) and a UW login to [MyGrad](https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14) (the UW Graduate School student database).
 
-1. Open [MyAnthGrad directly to row A2](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=prepareCycle) and pick the new academic year at the top of the page.
-2. Click `Sync Continuing Roster from MyGrad`. A [MyGrad](https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14) browser tab opens.
-3. Wait for the student table in MyGrad to finish loading, then click your [`MyGrad Table Audit`](../readme.md#mygrad-table-audit-bookmarklet) browser bookmark once.
-4. Wait until the MyAnthGrad tab says the student list is updated, then close the MyGrad tab.
-5. Click `Sync MyGrad IDs` and repeat the bookmark click so direct MyGrad links work on every [Students](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) record.
-6. Click `Preview Verification Queue` to check any earlier funding offer letters and click `Verify` on each correct row.
+1.  Open [MyAnthGrad directly to row A2](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=prepareCycle) and pick the new academic year at the top of the page.
+2.  Click `Sync Continuing Roster from MyGrad`. A [MyGrad](https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14) browser tab opens.
+3.  Wait for the student table in MyGrad to finish loading, then click your [`MyGrad Table Audit`](../readme.md#mygrad-table-audit-bookmarklet) browser bookmark once.
+4.  Wait until the MyAnthGrad tab says the student list is updated, then close the MyGrad tab.
+5.  Click `Sync MyGrad IDs` and repeat the bookmark click so direct MyGrad links work on every [Students](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) record.
+6.  Click `Preview Verification Queue` to check any earlier funding offer letters and click `Verify` on each correct row.
 
 You are done when the freshness date on `A2` says today and zero funding letters wait for verification. If MyGrad asks for permission the first time, click `OK` only when you opened MyGrad from this app.
 
@@ -83,10 +83,10 @@ You are done when the freshness date on `A2` says today and zero funding letters
 
 Do this in late winter before you publish the yearly [Academic Student Employee (ASE) Document](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc) (the official list of TA courses and hiring rules). You need [MyAnthGrad (Task A3)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=facultyReview).
 
-1. Open [MyAnthGrad directly to row A3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=facultyReview).
-2. Click `Copy Announcement` to copy the ready-to-send email for faculty (which links to [Faculty Course Update](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=faculty-update)).
-3. Paste the email into your email program and send it to department faculty.
-4. Wait until the faculty deadline passes, then check the count on row `A3`.
+1.  Open [MyAnthGrad directly to row A3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=facultyReview).
+2.  Click `Copy Announcement` to copy the ready-to-send email for faculty (which links to [Faculty Course Update](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=faculty-update)).
+3.  Paste the email into your email program and send it to department faculty.
+4.  Wait until the faculty deadline passes, then check the count on row `A3`.
 
 You are done when every course has a faculty response or confirmation. If an instructor cannot find their course, they can click `All Department Courses` or `Propose a New Course` on the [Faculty Course Update](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=faculty-update) page.
 
@@ -94,10 +94,10 @@ You are done when every course has a faculty response or confirmation. If an ins
 
 Do this right after faculty finish [Task A3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=facultyReview). You need the [ASE Document Editor](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=curation) page.
 
-1. Open [MyAnthGrad directly to row A4](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=forecastCoverage), or jump straight to the [ASE Document Editor](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=curation).
-2. Review each proposed faculty change and click `Approve`, `Modify`, or `Reject`.
-3. Look at the Curriculum Forecast check at the top of the page and make sure that every planned TA course is listed.
-4. Click `Publish Official ASE Document` to save a final copy and PDF (visible on the [ASE Document](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc) page).
+1.  Open [MyAnthGrad directly to row A4](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=forecastCoverage), or jump straight to the [ASE Document Editor](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=curation).
+2.  Review each proposed faculty change and click `Approve`, `Modify`, or `Reject`.
+3.  Look at the Curriculum Forecast check at the top of the page and make sure that every planned TA course is listed.
+4.  Click `Publish Official ASE Document` to save a final copy and PDF (visible on the [ASE Document](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc) page).
 
 You are done when a green confirmation card shows the new published version number. If you need to edit Part I department policy text, open `ASE Document Part I` under `Pinned Links` at the bottom of [MyAnthGrad](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) before you publish.
 
@@ -105,11 +105,11 @@ You are done when a green confirmation card shows the new published version numb
 
 Do this in early spring after you publish the [ASE Document](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc). You need [MyAnthGrad (Task A5)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding).
 
-1. Open [MyAnthGrad directly to row A5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding) and make sure that the new academic year is set as the live year at the top of the page.
-2. Click `Copy Announcement` (which links students to the [Graduate TA Application](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=apply)).
-3. Paste the announcement into your email program and send it to graduate students.
-4. After the deadline, open [Task A5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding) (or the [Workbench Applications tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=applications)) to review submitted applications and funding letters.
-5. Run the funding letter reader and verify any flagged letters in the verification queue.
+1.  Open [MyAnthGrad directly to row A5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding) and make sure that the new academic year is set as the live year at the top of the page.
+2.  Click `Copy Announcement` (which links students to the [Graduate TA Application](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=apply)).
+3.  Paste the announcement into your email program and send it to graduate students.
+4.  After the deadline, open [Task A5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding) (or the [Workbench Applications tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=applications)) to review submitted applications and funding letters.
+5.  Run the funding letter reader and verify any flagged letters in the verification queue.
 
 You are done when every submitted funding letter is marked verified. If a student submits after the deadline, the [TA Application](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=apply) form still accepts the application and labels it late.
 
@@ -117,11 +117,11 @@ You are done when every submitted funding letter is marked verified. If a studen
 
 Do this in spring after [Task A5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=applicationsAndFunding) finishes. You need [MyAnthGrad (Task A6)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=rankAndSendOffers) and [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench).
 
-1. Open [MyAnthGrad directly to row A6](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=rankAndSendOffers) and click `Preview ASE Ranking` to inspect the proposed assignments.
-2. Run the ranking when the preview looks right, then open [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench).
-3. On [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench), review the [Course Fill & Ranked Pool tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=fill) and the [Assignments tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments).
-4. Edit any instructor, TA, or note in place and click `Save All Edited Rows`.
-5. Click `Send Annual Offers`, review the list of students and quarters, and click the send button.
+1.  Open [MyAnthGrad directly to row A6](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=rankAndSendOffers) and click `Preview ASE Ranking` to inspect the proposed assignments.
+2.  Run the ranking when the preview looks right, then open [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench).
+3.  On [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench), review the [Course Fill & Ranked Pool tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=fill) and the [Assignments tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments).
+4.  Edit any instructor, TA, or note in place and click `Save All Edited Rows`.
+5.  Click `Send Annual Offers`, review the list of students and quarters, and click the send button.
 
 You are done when every guaranteed-funding student has coverage and annual offer emails are sent. If Safe Mode is on, the app sends test emails only to the Graduate Program Coordinator.
 
@@ -129,10 +129,10 @@ You are done when every guaranteed-funding student has coverage and annual offer
 
 Do this each spring from week 1 to week 9 for PhD students. You need [MyAnthGrad (Task A7)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=annualGradReview) and the [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) page.
 
-1. Open [MyAnthGrad directly to row A7](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=annualGradReview) to see the table of student reviews.
-2. Launch the spring cycle from the `Graduate review` menu in the [Graduate Review Master Spreadsheet](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) (or from Advanced mode on the [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) page).
-3. Wait for students to submit their reports and for advisors to submit their evaluations.
-4. Open [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program), choose each final rating, review the letter, tick all five checks, and click `Release the letter`.
+1.  Open [MyAnthGrad directly to row A7](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=annualGradReview) to see the table of student reviews.
+2.  Launch the spring cycle from the `Graduate review` menu in the [Graduate Review Master Spreadsheet](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) (or from Advanced mode on the [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) page).
+3.  Wait for students to submit their reports and for advisors to submit their evaluations.
+4.  Open [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program), choose each final rating, review the letter, tick all five checks, and click `Release the letter`.
 
 You are done when students sign off on their letters and the signed PDF copies are archived (students can also see completed review PDFs on [My Graduate Profile](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=my-profile)). If a student is the coordinator's own advisee, the app routes that review to the alternate reviewer automatically.
 
@@ -140,10 +140,10 @@ You are done when students sign off on their letters and the signed PDF copies a
 
 Do this before the start of Autumn, Winter, and Spring quarters. You need [MyAnthGrad (Task Q1)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=quarterlyCourseNotices) and [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments).
 
-1. Open [MyAnthGrad directly to row Q1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=quarterlyCourseNotices) to review this quarter's course table.
-2. Open the [Workbench Assignments tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments) for this quarter.
-3. Click `Update from Time Schedule` and `Auto-Fill Instructors & Emails` so every row has an instructor and meeting time.
-4. Click `Select Ready to Send`, click `Send Course Notices`, review the list, and confirm.
+1.  Open [MyAnthGrad directly to row Q1](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=quarterlyCourseNotices) to review this quarter's course table.
+2.  Open the [Workbench Assignments tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments) for this quarter.
+3.  Click `Update from Time Schedule` and `Auto-Fill Instructors & Emails` so every row has an instructor and meeting time.
+4.  Click `Select Ready to Send`, click `Send Course Notices`, review the list, and confirm.
 
 You are done when every TA receives a course notice email with a personal weekly timesheet and accepts the assignment. If a TA declines or changes courses, assign a replacement on [Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=assignments) and send a change notice.
 
@@ -151,9 +151,9 @@ You are done when every TA receives a course notice email with a personal weekly
 
 Do this at the start of each quarter as soon as TAs accept their assignments. You need [MyAnthGrad (Task Q2)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=jobDescriptions) and the [Workbench Job Descriptions tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=jds).
 
-1. Wait for each TA to accept their quarterly course notice. The app emails the instructor a personal Job Description link automatically (also listed in their [Faculty Hub](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=faculty)).
-2. Open [Task Q2 on MyAnthGrad](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=jobDescriptions) or the [Workbench Job Descriptions tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=jds) to track who is still pending.
-3. Follow up with any instructor or TA whose Job Description is still unsigned before the first week ends.
+1.  Wait for each TA to accept their quarterly course notice. The app emails the instructor a personal Job Description link automatically (also listed in their [Faculty Hub](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=faculty)).
+2.  Open [Task Q2 on MyAnthGrad](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=jobDescriptions) or the [Workbench Job Descriptions tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=jds) to track who is still pending.
+3.  Follow up with any instructor or TA whose Job Description is still unsigned before the first week ends.
 
 You are done when every active TA shows a completed Job Description PDF. The app emails signed copies to the instructor, the TA, and the Graduate Program Advisor automatically.
 
@@ -161,9 +161,9 @@ You are done when every active TA shows a completed Job Description PDF. The app
 
 Do this in Week 5 of Autumn, Winter, and Spring quarters. You need [MyAnthGrad (Task Q3)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=midQuarterCheckIn) and the [Workbench Check-Ins tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=checkins).
 
-1. Open [MyAnthGrad directly to row Q3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=midQuarterCheckIn).
-2. Review the short invite email text and click `Send Mid-Quarter Check-In Invites` (TAs submit on the [Mid-Quarter TA Check-In form](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=mid-quarter-checkin)).
-3. After Week 6, review responses inline on [Task Q3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=midQuarterCheckIn) or open the [Workbench Mid-Quarter Check-Ins tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=checkins) to follow up with any TA who requested a meeting.
+1.  Open [MyAnthGrad directly to row Q3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=midQuarterCheckIn).
+2.  Review the short invite email text and click `Send Mid-Quarter Check-In Invites` (TAs submit on the [Mid-Quarter TA Check-In form](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=mid-quarter-checkin)).
+3.  After Week 6, review responses inline on [Task Q3](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=midQuarterCheckIn) or open the [Workbench Mid-Quarter Check-Ins tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=checkins) to follow up with any TA who requested a meeting.
 
 You are done when every TA who requested support receives a follow-up. Responses are visible only to the Graduate Program Coordinator and the Graduate Program Advisor.
 
@@ -171,11 +171,11 @@ You are done when every TA who requested support receives a follow-up. Responses
 
 Do this at the end of Autumn, Winter, and Spring quarters. You need the Graduate Review [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) and [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) pages.
 
-1. Open [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster), click `Get MyGrad Registrations`, and click your [`MyGrad Table Audit`](../readme.md#mygrad-table-audit-bookmarklet) bookmark in the MyGrad tab.
-2. Click `Get Time Schedule Sections` and click your [`Time Schedule Sections`](../readme.md#time-schedule-sections-bookmarklet) bookmark in the Time Schedule tab.
-3. Click `Preview`, click `Import`, and fill any missing instructor emails using `Suggest emails from the department directory`.
-4. On opening day (Monday of finals week), repeat steps 1 to 3 to drop withdrawals and click `Launch course feedback`.
-5. After pages close, open [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release), check each comment, and click `Release this quarter's comments`.
+1.  Open [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster), click `Get MyGrad Registrations`, and click your [`MyGrad Table Audit`](../readme.md#mygrad-table-audit-bookmarklet) bookmark in the MyGrad tab.
+2.  Click `Get Time Schedule Sections` and click your [`Time Schedule Sections`](../readme.md#time-schedule-sections-bookmarklet) bookmark in the Time Schedule tab.
+3.  Click `Preview`, click `Import`, and fill any missing instructor emails using `Suggest emails from the department directory`.
+4.  On opening day (Monday of finals week), repeat steps 1 to 3 to drop withdrawals and click `Launch course feedback`.
+5.  After pages close, open [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release), check each comment, and click `Release this quarter's comments`.
 
 You are done when all comments are released to students (on their [Course Feedback page](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=student)) and advisors (on their [Faculty Hub](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=faculty)) and any follow-up flags have logged outcomes. You can also preview the live course table inline on [Task Q4 of MyAnthGrad](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=courseFeedback).
 
@@ -183,10 +183,10 @@ You are done when all comments are released to students (on their [Course Feedba
 
 Do this during the last three weeks of each quarter. You need [MyAnthGrad (Task Q5)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=evaluationsAndTimesheets).
 
-1. Open [MyAnthGrad directly to row Q5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=evaluationsAndTimesheets).
-2. Check the quarter end date and step deadlines, and save any date changes if needed.
-3. Click the push button to copy confirmed TAs into the [TA Evaluation Master Spreadsheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit), then click `Launch Pending Evaluations`.
-4. Use the reminder button if any instructor or TA is overdue, then click `Sync TA Evaluation Status & Timesheets Back` once evaluations finish (or inspect full evaluations on the [Workbench TA Evaluations tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=evals)).
+1.  Open [MyAnthGrad directly to row Q5](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch&section=evaluationsAndTimesheets).
+2.  Check the quarter end date and step deadlines, and save any date changes if needed.
+3.  Click the push button to copy confirmed TAs into the [TA Evaluation Master Spreadsheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit), then click `Launch Pending Evaluations`.
+4.  Use the reminder button if any instructor or TA is overdue, then click `Sync TA Evaluation Status & Timesheets Back` once evaluations finish (or inspect full evaluations on the [Workbench TA Evaluations tab](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench&tab=evals)).
 
 You are done when every TA evaluation shows a completed PDF link. The app emails each signed PDF to the instructor, the TA, and the Graduate Program Advisor automatically.
 
@@ -274,7 +274,7 @@ All three systems share the same UW data protection, user-experience, and perfor
 
 ------------------------------------------------------------------------
 
-## Privacy Policy
+## Privacy Policy {#privacy-policy}
 
 *Last updated: December 11, 2026*
 
@@ -328,7 +328,7 @@ The Department of Anthropology's **Graduate Program Coordinator (GPC)** (`bmarwi
 
 - **Graduate Students & TAs:** You have the right to inspect your ASE personnel file within **3 working days** (UAW Article 22, Section 2) and your education records within **45 days** ([WAC 478-140-022](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)), request corrections/amendments or attach a written response (UAW Article 22, Section 3; [WAC 478-140-025](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)), control disclosure ([WAC 478-140-024](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)), and file a FERPA complaint ([WAC 478-140-035](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140); [UW FERPA page](https://registrar.washington.edu/students/ferpa/)). EU GDPR rights apply where applicable per the UW Online Privacy Statement.
 - **Faculty & Instructors:** You have the right to request a copy of information stored about you and correct your name or email address.
-- **Questions, access requests, and incidents:** Contact the Anthropology Graduate Program Coordinator (`bmarwick@uw.edu`) or Graduate Program Advisor (`agp-advisor@uw.edu`) from your `@uw.edu` account (include the course, quarter, or reference/Evaluation ID if applicable). Report any suspected misdirected email or data breach promptly under [APS 2.5](https://policy.uw.edu/directory/aps/section-00/aps-2-5-information-security-and-privacy-incident-reporting-and-management/) via [Report an Incident or Data Breach](https://it.uw.edu/guides/privacy/take-action/report-an-incident-or-data-breach/) or contact the University Privacy Officer at [uwprivacy@uw.edu](mailto:uwprivacy@uw.edu).
+- **Questions, access requests, and incidents:** Contact the Anthropology Graduate Program Coordinator (`bmarwick@uw.edu`) or Graduate Program Advisor (`agp-advisor@uw.edu`) from your `@uw.edu` account (include the course, quarter, or reference/Evaluation ID if applicable). Report any suspected misdirected email or data breach promptly under [APS 2.5](https://policy.uw.edu/directory/aps/section-00/aps-2-5-information-security-and-privacy-incident-reporting-and-management/) via [Report an Incident or Data Breach](https://it.uw.edu/guides/privacy/take-action/report-an-incident-or-data-breach/) or contact the University Privacy Officer at [uwprivacy\@uw.edu](mailto:uwprivacy@uw.edu).
 
 ------------------------------------------------------------------------
 
@@ -351,7 +351,7 @@ node --test "grad-students/ta-evaluation-workflow/tests/*.test.js"
 
 ### Deploying Updates with `clasp`
 
-Always update the existing canonical deployment ID in-place so the `/exec` URL never changes and links already sent in emails keep working (never push test files; `.claspignore` excludes `tests/**` in all three apps). For **TA Allocation**, push through the Wave AX Part 4 staging minifier (`grad-students/ta-allocation-workflow/scripts/clasp-push-minified.js`), which copies into gitignored `.clasp-build/`, minifies all 12 `.html` templates (~282 KB saved while keeping repo source files untouched), verifies every `<?...?>` scriptlet and `<script>` block with `vm.Script`, and runs `clasp push --force`:
+Always update the existing canonical deployment ID in-place so the `/exec` URL never changes and links already sent in emails keep working (never push test files; `.claspignore` excludes `tests/**` in all three apps). For **TA Allocation**, push through the Wave AX Part 4 staging minifier (`grad-students/ta-allocation-workflow/scripts/clasp-push-minified.js`), which copies into gitignored `.clasp-build/`, minifies all 12 `.html` templates (\~282 KB saved while keeping repo source files untouched), verifies every `<?...?>` scriptlet and `<script>` block with `vm.Script`, and runs `clasp push --force`:
 
 | Workflow | Working Directory | Pushed Files | Live Version | Canonical Deployment ID (`-i`) | Command |
 |----|----|----|----|----|----|
@@ -371,7 +371,7 @@ Always update the existing canonical deployment ID in-place so the `/exec` URL n
 
 ### Running a Safe Public Demo (Zero FERPA Leak Risk)
 
-Never screen-share live Google Sheets or production Apps Script views during public talks or workshops. Instead, open the **[Live Interactive Public Demo](https://benmarwick.github.io/uw-anthro-web-helpers/)** (auto-synced to GitHub Pages on every push to `main`), or build a local offline copy compiled directly from the real templates with 100% synthetic data (`@demo.example.edu` personas, fictional courses, neutralized sheet/MyGrad links, and a 1-click **Staff / Student / Faculty** perspective switcher):
+Never screen-share live Google Sheets or production Apps Script views during public talks or workshops. Instead, open the [**Live Interactive Public Demo**](https://benmarwick.github.io/uw-anthro-web-helpers/) (auto-synced to GitHub Pages on every push to `main`), or build a local offline copy compiled directly from the real templates with 100% synthetic data (`@demo.example.edu` personas, fictional courses, neutralized sheet/MyGrad links, and a 1-click **Staff / Student / Faculty** perspective switcher):
 
 ``` bash
 node grad-students/scripts/build-public-demo.js
