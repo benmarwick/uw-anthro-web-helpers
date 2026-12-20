@@ -885,6 +885,40 @@ Not seen: the details box in a screen capture, because taking one moves the focu
 
 **Ben's choice, 20 December 2026: a strip.** Of three ways to show the outlines, Ben chose a narrow strip, about 24 px, at the right of each day column, which cards never cover. Each outline becomes a bar at its time with its name written sideways, and its details open as now. Cards lose that width: in a column of three cards, each goes from 52 to about 44 px. The other choices were lanes beside the cards and outlines in front of the cards. In lanes, ARCHY's Autumn Monday would leave about 31 px a lane in a 157 px column, in a window 1512 px wide: five courses meet there at once from 10:00 to 10:20. In front, border only with taps passing through, the borders and names would cross the cards' own text.
 
+Ben's answers of 20 December 2026 on the strip's width, from the same exports:
+
+1.  **The strip widens on a day where outlines meet at once.** Of the 74 outlines, 40 meet alone, 28 at the same time as one other and 6 as two others (ARCHY's Winter Monday and Wednesday). A name written sideways needs about 20 px, so the strip is 24 px for one at a time, 44 px for two and 64 px for three. Cards lose more on 15 of the 35 day columns with outlines: ARCHY's Autumn Monday cards about 38 px, and its Winter Monday cards about 47 px. The other choice was 24 px on every day, with no name on a bar that shares the strip.
+2.  **A day with no outline has no strip**, so its cards keep the whole column. The other choice was the same strip on every day.
+
+**The strip, built on branch `planner-outline-strip` (20 December 2026).** `strips` (`PlannerView.gs`) gives each day's strip in px from the outlines' lanes (`boxes`). A day with no outline has none; any other day has 4 px of margin and a lane of 20 px (`STRIP_LANE`) for each outline at its busiest time. In `drawGrid`, the cards of a day with a strip share the rest of the column, such as `calc((100% - 44px) / 2)`. The outlines become bars in the strip. Bars that meet at once share the strip's lanes, and each is its lane less a 1 px gap on each side (18 px), at its time. Its name, such as "ANTH 215 A", is written sideways in 14 px bold. The note under the grid now reads "The grid shows ARCHY cards, and the other sheets' 200-level courses as bars at the right of each day; the rules check every sheet." Only the page changes.
+
+Choices made in building, for Ben:
+
+-   **The bars have a light fill** in the 200-level colour and a 1 px border, where the outlines had no fill and a 2 px border. Nothing lies under a bar now.
+-   **The name reads from top to bottom** (`writing-mode: vertical-rl`), in the middle of the bar, on one line.
+-   **While a card is picked up, the bars stay at full strength.** The lit and dim slots stop 2 px short of the strip, so the other sheets' 200-level times stay in view while a card is placed. The bars still take no taps then. Before, the outlines dimmed with the cards.
+-   **A bar alone at another time of a wider day takes the whole strip**: 38 px wide on a 44 px day.
+-   **A bar with the keyboard focus comes in front of the cards** (`.outline:focus-visible`, z-index 2). Its ring sits 2 to 5 px outside the bar, and the cards end 3 px from it, so a card would otherwise cover most of the ring's left side.
+-   **A partner's bar shows beside its own card**, where its card used to cover it. At a glance it may look like a clash; its details say it is a partner. The 2027-28 exports have no such pair: their two 200-level rows with a Joint/Withered entry name MELC 207 and LING 203, which no planning sheet has.
+
+The narrowest card beside a strip on each page, from the exports, in a 157 px column (a window 1512 px wide):
+
+-   **ARCHY**: 38 px, where it was 52 px, on Autumn Monday, with three cards at once and a 44 px strip.
+-   **ANTH**: 27 px, where it was 31 px, on Winter Wednesday, with five cards at once and a 24 px strip.
+-   **BIO A**: 28 px, where it was 39 px, on Autumn Wednesday, with four cards at once and a 44 px strip.
+
+In the grid's narrowest column, 118 px, they are 25, 19 and 19 px. A card's border and padding take 21 px of that.
+
+Tests in `tests/run.js`:
+
+-   **`strips`**: none with no outline; 24 px on M/W/F and 44 px on T/Th for the outline fixtures; 64 px on M/W for three at once, as on ARCHY's Winter Monday.
+-   **The page**: each bar's left and width in the strip, for one, two and three lanes, and for one alone later that day. The cards' left and width beside a 24, 44 or 64 px strip, and the whole column on a day with none. The slots' right edge, 2 px before the strip, and none on a day without one. The note under the grid.
+-   **The style rules**: the 200-level colour, the name sideways on one line, no taps but no dimming while a card is picked up, and a bar with the focus in front of the cards.
+
+All 24 deliberate breaks of the new code made a test fail. Of the 29 kept from the outlines, 23 have lines that did not change, and they gave the same results. Again 22 of these made a test fail, and the redundant check for a picked-up card did not. Three rewritten for the moved lines made a test fail. Two others are now covered by the new breaks, and one tested the missing fill, which the bars now have.
+
+Not seen: the page in a browser. A live look would check every bar on the three pages. No card should overlap it, and its name should lie inside it. Its width as drawn should be the width set, and the sideways name should be readable. The look would also measure the narrowest card on each page.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.
