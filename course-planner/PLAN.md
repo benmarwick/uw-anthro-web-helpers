@@ -857,7 +857,7 @@ Ben's answers of 19 December 2026:
 
 Choices made in building, for Ben:
 
--   **A card covers any part of an outline it overlaps.** Cards have a white fill and sit in front. Where a card overlaps an outline's top edge, the label is covered, and only an unnamed part of the box shows below the card. That is the usual O1 case: in the live test of 20 December 2026, ARCHY 234 A at T/Th 1:00 PM overlapped ANTH 204 at 1:30 PM. The O1 note in the panel and the marker on a lit slot still name the clash. The other way would give outlines lanes beside the cards, which narrows every card they overlap. The page should be seen in a browser before either is changed.
+-   **A card covers any part of an outline it overlaps.** Cards have a white fill and sit in front. A button centres its contents, so an outline's label sits halfway down the box. Where a card covers the middle of an outline, the label is covered, and only an unnamed part of the box shows. (This sentence first said the label was at the top; the live look below found it centred.) The O1 note in the panel and the marker on a lit slot still name the clash. The other way would give outlines lanes beside the cards, which narrows every card they overlap. The page should be seen in a browser before either is changed.
 -   **The grid widens to fit an outline.** An outline at 7:30 AM moves the top of the grid to 7:30, as a card there would.
 -   **Partners get outlines too.** A joint or withered partner on another sheet at the 200 level is drawn like any other; in its card's slot the card covers it. Its details end instead: "It is a partner of ARCHY 205 A and meets with it. It moves with that card for a person who may change both sheets; otherwise an editor of the ANTH sheet moves it on that sheet's planner page."
 -   **Every outline can take the focus.** Each adds one Tab stop for each day it meets, even where a card covers it.
@@ -871,6 +871,19 @@ Tests in `tests/run.js`:
 -   **The style rules**, for what the test page cannot draw: no fill, the 200-level colour, under the cards, and dimmed with no taps while a card is picked up.
 
 Of 29 deliberate breaks of the new code, 28 made a test fail. The one left removes the outline's own check for a picked-up card, which changes nothing a person sees: the details box does not open while a card is picked up. Not seen: the page in a browser, where only a look can check the stacking, the labels and the covered outlines.
+
+**Results of the push of the outlines, 20 December 2026.** The times are Pacific. Ben merged PR #65 at 05:04:43, and with his go-ahead `main` at 94b58d6 was pushed to the live project at 05:05:49. Before the push, the live project matched e4ba4c3; after it, a fresh clone gave 18 files, none different from 94b58d6. The planner at `/dev` served the new code. The look changed nothing: Planner changes still ended with its row from 01:47:07.
+
+-   **The right courses.** The 2027-28 tab of each planning sheet was exported as CSV. Their 200-level rows match the research review's count (ARCHY 6, ANTH 10, BIO A 5). Of the 21, 14 have days and times (ARCHY 3, ANTH 6, BIO A 5); the other 7 have neither. On each planner page, in each quarter, the outlines were exactly the other two sheets' rows among those 14, with the same days and times. ARCHY's page showed 5, 4 and 2 courses in Autumn, Winter and Spring; ANTH's 3, 2 and 3; BIO A's 4, 2 and 3.
+-   **Covered by cards.** A course draws one outline for each day it meets, 74 across the nine pages and quarters. Cards cover 23 of them completely, measured at 400 points in each. The label's text is covered completely on 38 of the 74, partly on 19, and not at all on 17.
+-   **Two examples.** On ARCHY's Autumn Monday, ANTH 215 is invisible behind ARCHY 530 A, 320 A and 205 A, and BIO A 201 A shows only "O A" and "01 A". On ARCHY's Winter Monday, three outlines share the column at 52 px each, and "BIO A 201 A" takes four lines. Only a 10-minute gap between cards shows "ANTH 203" and "ANTH 209", cut in half.
+-   **The keyboard.** With real key presses in the front tab, Tab from the last Monday card reached the covered ANTH 215 outline. Its details opened in all 7 tries that were measured. Its focus ring showed only as a thin corner above the cards.
+-   **The pointer.** Resting the pointer on Friday's BIO A 201 A opened its details. They ended with "Shown because 200-level courses in different sub-disciplines should not meet at the same time." and a sentence naming the BIO A sheet.
+-   **A card picked up.** The outlines dimmed to 0.35 and took no pointer events, and a tap on one opened nothing. Escape put the card down, and nothing was saved.
+
+Not seen: the details box in a screen capture, because taking one moves the focus or the pointer off the page, and the box closes. The ANTH and BIO A pages were measured but not captured.
+
+**Ben's choice, 20 December 2026: a strip.** Of three ways to show the outlines, Ben chose a narrow strip, about 24 px, at the right of each day column, which cards never cover. Each outline becomes a bar at its time with its name written sideways, and its details open as now. Cards lose that width: in a column of three cards, each goes from 52 to about 44 px. The other choices were lanes beside the cards and outlines in front of the cards. In lanes, ARCHY's Autumn Monday would leave about 31 px a lane in a 157 px column, in a window 1512 px wide: five courses meet there at once from 10:00 to 10:20. In front, border only with taps passing through, the borders and names would cross the cards' own text.
 
 ### Steps 5 to 10
 
