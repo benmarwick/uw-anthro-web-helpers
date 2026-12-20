@@ -464,15 +464,26 @@ function planView_(E) {
    * Dismissed notes (PLAN.md, step 6, "Sixth Part"): the results list split by the dismissals records ([{ note,
    * fingerprint, at, ... }], from getPlannerData and the page's own dismissals). open: the results no dismissal applies
    * to, in their order; dismissed: [{ result, note, record }] for the others (dismissalOf in Rules.gs); notes: by
-   * result key, { note, before }, before being the newest dismissal of a note that came back, or null.
+   * result key, { note, before }, before being the newest dismissal of a note that came back, or null. A dismissal with
+   * the name and fingerprint of a note in the list belongs to that note, so it is never another note's before: two
+   * sections with one name and letter give two notes with one name, and the page offers to end a before.
    */
   function splitNotes(list, sections, records) {
     const byId = {};
     sections.forEach(function(c) { byId[c.id] = c; });
+    const all = records || [];
+    const trim = function(x) { return String(x == null ? '' : x).trim(); };
+    const shown = {};
+    const found = list.map(function(r) {
+      const d = E.dismissalOf(r, byId, all);
+      shown[trim(d.note.name) + '\n' + trim(d.note.fingerprint)] = true;
+      return d;
+    });
+    const older = all.filter(function(x) { return x && !shown[trim(x.note) + '\n' + trim(x.fingerprint)]; });
     const out = { open: [], dismissed: [], notes: {} };
-    list.forEach(function(r) {
-      const d = E.dismissalOf(r, byId, records || []);
-      out.notes[r.key] = { note: d.note, before: d.before };
+    list.forEach(function(r, i) {
+      const d = found[i];
+      out.notes[r.key] = { note: d.note, before: d.record ? null : E.dismissalOf(r, byId, older).before };
       if (d.record) out.dismissed.push({ result: r, note: d.note, record: d.record });
       else out.open.push(r);
     });

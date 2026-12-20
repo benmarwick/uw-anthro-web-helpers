@@ -3637,7 +3637,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     nlock.length = 0;
     x = bb('ed.archy@uw.edu', { id: 'id-1' });
     assert.deepStrictEqual([x.ok, x.message, x.id, nlock], [true, 'Brought back the note for ' + o1r.subject + '.', 'id-1', ['try 10000', 'release']], 'brought back, under the lock');
-    assert.deepStrictEqual([typeof notes.rows[1][12].getTime, notes.rows[1][13], notes.formats['2,14']], ['function', 'ed.archy@uw.edu', '@'], 'Ended and Ended by');
+    assert.deepStrictEqual([typeof notes.rows[1][12].getTime, notes.formats['2,13'], notes.rows[1][13], notes.formats['2,14']], ['function', 'yyyy-mm-dd hh:mm', 'ed.archy@uw.edu', '@'],
+      'Ended, shown to the minute as When is, and Ended by');
     assert.deepStrictEqual(bb('owner@uw.edu', { id: 'id-1' }), { ok: true, message: 'That note was brought back already.', id: 'id-1' }, 'brought back already');
     assert.strictEqual(bb('owner@uw.edu', { id: 'id-2' }).ok, true, 'the owner brings back C1');
     as('owner@uw.edu');
@@ -3663,6 +3664,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert(tue > -1, 'one of them meets T/Th');
     x = dm('ed.archy@uw.edu', ask1({ name: tn[tue].name, fingerprint: tn[tue].fingerprint, reason: 'The T/Th pair' }));
     assert.deepStrictEqual([x.ok, x.record && x.record.fingerprint], [true, tn[tue].fingerprint], 'the second twin is dismissed, found by its fingerprint');
+    // While only the T/Th note is dismissed, that dismissal is not the M/W note's "Dismissed before", which the page
+    // would offer to end; an older dismissal of the M/W note itself is.
+    const tNow = plain(S('getPlannerData')({ prefix: 'ARCHY' })).dismissals;
+    let tOne = V.splitNotes(twins, tp.plan.sections, tNow);
+    assert.deepStrictEqual([tOne.dismissed.length, tOne.notes[twins[mon].key].before], [1, null], 'a twin\'s dismissal is not the other note\'s before');
+    const olderMon = Object.assign({}, tNow[0], { id: 'old-mon', at: tNow[0].at - 1000, fingerprint: 'an older fingerprint' });
+    tOne = V.splitNotes(twins, tp.plan.sections, tNow.concat([olderMon]));
+    assert.deepStrictEqual([tOne.dismissed.length, tOne.notes[twins[mon].key].before && tOne.notes[twins[mon].key].before.id, tOne.notes[twins[tue].key].before],
+      [1, 'old-mon', null], 'an older dismissal of its own is, and a dismissed note has no before');
     x = dm('ed.archy@uw.edu', ask1({ name: tn[mon].name, fingerprint: tn[mon].fingerprint, reason: 'The M/W pair' }));
     assert.deepStrictEqual([x.ok, x.record && x.record.fingerprint, notes.rows.length], [true, tn[mon].fingerprint, 3], 'then the first, in a row of its own');
     const tSplit = V.splitNotes(twins, tp.plan.sections, plain(S('getPlannerData')({ prefix: 'ARCHY' })).dismissals);
@@ -5667,7 +5677,12 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     btnIn(dismissedBox(), /^Bring back$/)[0].click();
     assert.deepStrictEqual([g.runner.backReqs.map(x => x.request), g.el('note').textContent, btnIn(dismissedBox(), /^Bringing back\u2026$/)[0].disabled],
       [[{ id: 'd-1' }], 'Bringing the note back\u2026', true], 'Bring back sends the dismissal\'s id' + tag);
-    g.runner.backReqs[0].ok({ ok: true, message: 'Brought back the note for ' + o1.subject + '.', id: 'd-1' });
+    // A refusal first: the note stays dismissed, and the focus goes back to Bring back.
+    g.runner.backReqs[0].ok({ ok: false, message: 'Another change is being saved. Try again in a moment.', id: '' });
+    assert.deepStrictEqual([g.el('note').textContent, lis('think').length, g.doc.activeElement === btnIn(dismissedBox(), /^Bring back$/)[0]],
+      ['Another change is being saved. Try again in a moment.', 0, true], 'a refused Bring back' + tag);
+    btnIn(dismissedBox(), /^Bring back$/)[0].click();
+    g.runner.backReqs[1].ok({ ok: true, message: 'Brought back the note for ' + o1.subject + '.', id: 'd-1' });
     assert.deepStrictEqual([lis('think').length, dismissedBox(), g.el('note').textContent], [1, undefined, 'Brought back the note for ' + o1.subject + '.'], 'the note is back' + tag);
     assert.strictEqual(g.doc.activeElement, btnIn(lis('think')[0], /^Dismiss$/)[0], 'and its Dismiss button has the focus');
     // A failure, then a refusal: the box and its text stay, and nothing is dismissed.
@@ -5700,6 +5715,38 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert(back && back.textContent.indexOf('Dismissed before by ed@uw.edu on 2026-12-17: Different students take them. Something it checks has changed since, so it is back.') > -1,
       'a note whose courses changed is back, saying who had dismissed it' + tag);
     assert.strictEqual(btnIn(back, /^Dismiss$/).length, 1, 'and it can be dismissed again');
+    // That older dismissal applies again if the courses return, so a person who may bring it back can end it from its
+    // line; the note stays in the list.
+    assert(back.textContent.indexOf('so it is back. If the courses return to how they were, that dismissal applies again.') > -1, 'it says when the old dismissal applies' + tag);
+    const backLi = gx2 => gx2.el('panelBody').all().find(e => e.tagName === 'li' && e.className === 'think');
+    btnIn(back, /^End that dismissal$/)[0].click();
+    assert.deepStrictEqual([g5.runner.backReqs.map(x => x.request), g5.el('note').textContent, btnIn(backLi(g5), /^Ending\u2026$/).map(b => b.disabled)],
+      [[{ id: 'd-1' }], 'Ending the earlier dismissal\u2026', [true]], 'End that dismissal sends its id and waits' + tag);
+    g5.runner.backReqs[0].fail(new Error('Exceeded maximum execution time'));
+    assert.deepStrictEqual([g5.el('note').textContent, /Dismissed before by/.test(backLi(g5).textContent), btnIn(backLi(g5), /^End that dismissal$/).map(b => b.disabled)],
+      ['The server refused or failed, so the earlier dismissal was not ended: Exceeded maximum execution time', true, [false]], 'a failure keeps it' + tag);
+    assert.strictEqual(g5.doc.activeElement, btnIn(backLi(g5), /^End that dismissal$/)[0], 'with the focus on its button, for another try' + tag);
+    btnIn(backLi(g5), /^End that dismissal$/)[0].click();
+    g5.runner.backReqs[1].ok({ ok: true, message: 'Brought back the note for ' + o1.subject + '.', id: 'd-1' });
+    assert.deepStrictEqual([g5.el('note').textContent, /Dismissed before/.test(backLi(g5).textContent), btnIn(backLi(g5), /^End that dismissal$/).length, g5.el('status').textContent],
+      ['Ended the earlier dismissal of the note for ' + o1.subject + '. It does not apply again if the courses return to how they were.', false, 0, 'Autumn 2027: 1 to fix, 1 to look at, 1 waiting for a time.'],
+      'ended: the note stays, without its before line' + tag);
+    assert.strictEqual(g5.doc.activeElement, btnIn(backLi(g5), /^Dismiss$/)[0], 'and its Dismiss button has the focus' + tag);
+    // Two older dismissals end one at a time, the newer first; the Dismissed list (here, C1's) stays closed.
+    const older2 = Object.assign({}, old, { id: 'd-3', at: record.at + 1000, when: '2026-12-18', reason: 'Checked again', fingerprint: 'an older fingerprint' });
+    const c1rec = { id: 'd-4', at: record.at, when: '2026-12-17', who: 'owner@uw.edu', sheets: '', year: '2027-28', quarter: '2027-28', rule: 'C1',
+      note: 'C1|2027-28|ASCI|BIOA 201', courses: 'BIOA 201', reason: 'Offered by Biology every other year', fingerprint: '' };
+    const g6 = runGrid(strip, r => r.ok(withNotes(owner, [old, older2, c1rec], optPlan)));
+    const det6 = () => g6.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed');
+    assert(/Dismissed before by ed@uw\.edu on 2026-12-18: Checked again\./.test(backLi(g6).textContent) && det6().getAttribute('open') === null, 'the newer one shows first' + tag);
+    btnIn(backLi(g6), /^End that dismissal$/)[0].click();
+    g6.runner.backReqs[0].ok({ ok: true, message: 'Brought back the note for ' + o1.subject + '.', id: 'd-3' });
+    assert.deepStrictEqual([g6.runner.backReqs[0].request, /on 2026-12-17: Different students take them\./.test(backLi(g6).textContent), det6().getAttribute('open')],
+      [{ id: 'd-3' }, true, null], 'then the older one, and the Dismissed list stays closed' + tag);
+    btnIn(backLi(g6), /^End that dismissal$/)[0].click();
+    g6.runner.backReqs[1].ok({ ok: true, message: 'That note was brought back already.', id: 'd-1' });
+    assert.deepStrictEqual([g6.runner.backReqs[1].request, /Dismissed before/.test(backLi(g6).textContent), g6.el('note').textContent],
+      [{ id: 'd-1' }, false, 'Ended the earlier dismissal of the note for ' + o1.subject + '. It does not apply again if the courses return to how they were.'], 'then none' + tag);
     // A viewer, and an editor of ANTH only, see the list but cannot dismiss or bring back an ARCHY note.
     for (const who of [{ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, { email: 'anth@uw.edu', isScriptUser: false, sheets: ['ANTH'], editor: true }]) {
       const gv = runGrid(strip, r => r.ok(withNotes(who, [record], optPlan)));
@@ -5709,6 +5756,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       const gw = runGrid(strip, r => r.ok(withNotes(who, [], optPlan)));
       const li = gw.el('panelBody').all().find(e => e.tagName === 'li' && e.className === 'think');
       assert(li && btnIn(li, /^Dismiss$/).length === 0, who.email + ': no Dismiss under the note' + tag);
+      const gb = runGrid(strip, r => r.ok(withNotes(who, [old], optPlan)));
+      const lb = gb.el('panelBody').all().find(e => e.tagName === 'li' && e.className === 'think');
+      assert(lb && /Dismissed before by ed@uw\.edu/.test(lb.textContent) && btnIn(lb, /^(Dismiss|End that dismissal)$/).length === 0, who.email + ': the before line, without buttons' + tag);
     }
     // C1, a note about the whole department: only the account the forecast runs as dismisses it.
     const gc = runGrid(strip, r => r.ok(withNotes(owner, [], optPlan)));
