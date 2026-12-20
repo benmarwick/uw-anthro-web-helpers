@@ -792,6 +792,15 @@ Each of 88 deliberate breaks of the new code made a test fail, and so did each o
 
 At 22:22:55 the exports of all seven tabs were byte-identical to those from 22:20:43, Planner notes and Planner changes included. No course row changed, so the public page cache was not cleared. No sheet's 2027-28 year can be marked until nothing blocks it. Nothing in `markPlannerReady` after the blockers check ran on Google's servers: the second read under the lock, the comparison of the reads, and the write. Also not run there: Mark ready again, Not ready of a real mark, `getPlannerData` reading a mark, and "Changed since marked ready". This commit also moved the Planner notes writes of Dismiss and Bring back into two helpers, `plannerNoteWrite_` and `plannerNoteEnd_`, which the Ready functions share. Dismiss and Bring back did not run in this test, so their writes have not run on Google's servers since that change. The refusal came through a script, so the page's note line, button label and focus after a refusal were not seen. Also not seen: the band as a picture, a viewer, and a real pointer and keyboard.
 
+**Results of the check of the dismissal writes, 19 December 2026.** The times are Pacific. Commit 939dccc moved the Planner notes writes of Dismiss and Bring back into `plannerNoteWrite_` and `plannerNoteEnd_`, so the earlier test of ARCHY 234 A ran again, with Ben's go-ahead. At 22:31:01 the seven tabs were exported as CSV. Each step went through the planner at `/dev`, with events sent by a script in a background tab:
+
+1.  **Added** ARCHY 234 A to Autumn 2027, in row 59 (logged at 22:31:49), and **placed** it for 80 minutes at T/Th 1:00 PM, saved at 22:33:20. The note "ANTH 204 and ARCHY 234 meet at the same time, and both are 200-level courses in different sub-disciplines." appeared with Dismiss.
+2.  **Dismissed** it with "Live test 3, a check of the dismissal write after the Ready push" at 22:33:35, after 6.0 s. An export of Planner notes then had one new row: When "2026-12-19 22:33", Kind Dismissed, Sheets "ANTH, ARCHY", Year "2027-28" as text, Rule O1, and Ended blank.
+3.  **Brought back** from the Dismissed list at 22:33:55, after 4.5 s. Meanwhile the button read "Bringing back…" and was disabled. The reply was "Brought back the note for ANTH 204 & ARCHY 234.", and the note was open again with Dismiss.
+4.  **Removed** at 22:34:06: row 59 blank, and "Autumn 2027: 1 to fix, 4 to look at."
+
+At 22:34:14 the exports of the ARCHY 2027-28 tab, the Conflict Report, the Data Check, TA needs and Reader needs were byte-identical to those from 22:31:01. Planner changes kept its 56 rows, the heading included, and gained 3: Row added, Days and times, and Row removed. Planner notes gained only the dismissal's row. Its Ended cell read "2026-12-19 22:33", to the minute, with Ben's email in Ended by. The public page cache was cleared at 22:34:41. Both helpers have now written on Google's servers. A Ready mark's own write, with its copy of the rows, has still not run there.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.
