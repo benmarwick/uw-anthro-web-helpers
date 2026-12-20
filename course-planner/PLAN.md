@@ -853,6 +853,25 @@ Ben's answers of 19 December 2026:
 2.  **Student-clash shading** comes from DawgPath co-enrollment. Step 3's DawgPath pull request is built after the outlines, the meter and the ghost cards, and the shading after it. The other choices were to shade from the department's own rules now, or to leave shading out of step 7.
 3.  **The hour-load meter** is a bar at the edge of each day column. The other choice was a table of the 50 hours in the panel.
 
+**Outlines, built on branch `planner-outlines` (20 December 2026).** `outlines` (`PlannerView.gs`) picks the sections to draw. They are the other two sheets' sections in the shown quarter of the plan year that have days and times. Each is at the 200 level as O1 reads it (`E.levelOf`, so "2XX" is not one). The page draws each as a button in every day column it meets: a 2 px border in the 200-level colour, no fill, and its course and section ("ANTH 215 A"). Outlines sit behind the cards, side by side only with each other. Each day's outlines come after its cards in the Tab order. Resting the pointer on an outline, or a key moving the focus to it, opens the details box, as for a card. Nothing picks an outline up, even for a person who may change its sheet. The box ends: "Shown because 200-level courses in different sub-disciplines should not meet at the same time. An editor of the ANTH sheet moves it on that sheet's planner page." While a card is picked up, outlines are dimmed and take no taps. The note under the grid now reads "The grid shows ARCHY cards, and the other sheets' 200-level courses as outlines; the rules check every sheet." Only the page changes.
+
+Choices made in building, for Ben:
+
+-   **A card covers any part of an outline it overlaps.** Cards have a white fill and sit in front. Where a card overlaps an outline's top edge, the label is covered, and only an unnamed part of the box shows below the card. That is the usual O1 case: in the live test of 20 December 2026, ARCHY 234 A at T/Th 1:00 PM overlapped ANTH 204 at 1:30 PM. The O1 note in the panel and the marker on a lit slot still name the clash. The other way would give outlines lanes beside the cards, which narrows every card they overlap. The page should be seen in a browser before either is changed.
+-   **The grid widens to fit an outline.** An outline at 7:30 AM moves the top of the grid to 7:30, as a card there would.
+-   **Partners get outlines too.** A joint or withered partner on another sheet at the 200 level is drawn like any other; in its card's slot the card covers it. Its details end instead: "It is a partner of ARCHY 205 A and meets with it. It moves with that card for a person who may change both sheets; otherwise an editor of the ANTH sheet moves it on that sheet's planner page."
+-   **Every outline can take the focus.** Each adds one Tab stop for each day it meets, even where a card covers it.
+-   **A tap opens the details**, and a second tap closes them, as a viewer's tap on a card does.
+-   **The details of an outline have no sheet cells.** The server sends a row's cells only for the focus sheet's plan-year rows (`PlanModel.gs`, `sheetRow`).
+
+Tests in `tests/run.js`:
+
+-   **`outlines`**: the sections it leaves out (ARCHY's own, another quarter, no time, last year's tab, a 300-level course and "2XX"), and its order.
+-   **The page**: each outline's day, top, height and lane, with two at one time side by side; the grid starting at 7:30; outlines after the cards; no `data-id` or `data-drag`; the label and the note under the grid. A tap by the owner, who may change ANTH, opens the details and picks nothing up, and a second tap closes them. The pointer and the keyboard open them. The partner's sentence, also for a partner of two cards, leaves out a partner on a third sheet. A tap while a card is picked up does nothing.
+-   **The style rules**, for what the test page cannot draw: no fill, the 200-level colour, under the cards, and dimmed with no taps while a card is picked up.
+
+Of 29 deliberate breaks of the new code, 28 made a test fail. The one left removes the outline's own check for a picked-up card, which changes nothing a person sees: the details box does not open while a card is picked up. Not seen: the page in a browser, where only a look can check the stacking, the labels and the covered outlines.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.

@@ -4588,6 +4588,72 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.boxes(a5.id).length, 2);
   }
 
+  // Outlines of the other sheets' 200-level courses (PLAN.md, step 7): V.outlines, then the grid.
+  const o215 = mk('ANTH', '2027-28', 'AU', 215, MWF, 450, 500, { instructor: 'Instructor L' });   // 7:30 AM, before the grid's 8:00
+  const o220 = mk('ANTH', '2027-28', 'AU', 220, TTH, 600, 680, { instructor: 'Instructor M' });   // T/Th 10:00, as ARCHY 269
+  const o201 = mk('BIO A', '2027-28', 'AU', 201, TTH, 600, 680, { instructor: 'Instructor N' });  // beside ANTH 220
+  const o205 = mk('ANTH', '2027-28', 'AU', 205, MWF, 540, 590, { joint: 'with ARCHY 205' });      // ARCHY 205's partner, under its card
+  const noOutline = [mk('ANTH', '2027-28', 'WI', 216, MWF, 600, 650), mk('ANTH', '2027-28', 'AU', 230, NONE, null, null),
+    mk('ANTH', '2026-27', 'AU', 217, MWF, 600, 650), mk('BIO A', '2027-28', 'AU', 301, MWF, 600, 650), mk('ANTH', '2027-28', 'AU', '2XX', MWF, 600, 650)];
+  const oSecs = secs.concat(noOutline, [o201, o220, o205, o215]);
+  const a205b = mk('ARCHY', '2027-28', 'AU', 205, MWF, 540, 590, { section: 'B' });                // a second card ANTH 205 is a partner of
+  const b205 = mk('BIO A', '2027-28', 'AU', 205, MWF, 540, 590, { joint: 'with ANTH 205' });        // a partner on a third sheet, not named
+  const oPlan = Object.assign({}, plan, { sections: oSecs });
+  assert.deepStrictEqual([V.outlines(oPlan, oSecs, 'AU').map(c => c.id), V.outlines(oPlan, oSecs, 'WI').map(c => c.fullName)], [[o215.id, o205.id, o220.id, o201.id], ['ANTH 216']],
+    'the other sheets\' 200-level sections of the quarter and plan year with a time, by start and name; not ARCHY\'s, a 300, "2XX", one with no time, or last year\'s');
+  // Stacking, which the test page cannot draw: outlines with no fill under the cards (z-index 1), and no taps while a card is held.
+  assert(/\n    \.outline \{ position: absolute; z-index: 0; [^}]*background: transparent;\s+border: 2px solid var\(--lc\);/.test(html) &&
+    /\n    \.card \{ position: absolute; min-height: 16px; z-index: 1; \}/.test(html) && /\n    \.holding \.outline \{ opacity: \.35; pointer-events: none; \}/.test(html),
+    'outlines: no fill, the 200-level colour, behind the cards, and dimmed and not tappable while a card is held');
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner, oPlan)));
+    const cols = () => g.el('grid').children.filter(e => e.className === 'day-col');
+    const outs = id => g.el('grid').all().filter(e => e.getAttribute('data-outline') === id);
+    const placed = () => cols().map(col => col.children.filter(e => e.getAttribute('data-outline')).map(e => [e.textContent, e.style.top, e.style.height, e.style.left, e.style.width]));
+    const mon = [['ANTH 215 A', '0px', '100px', '0%', '100%'], ['ANTH 205 A', '180px', '100px', '0%', '100%']], tue = [['ANTH 220 A', '300px', '160px', '0%', '50%'], ['BIO A 201 A', '300px', '160px', '50%', '50%']];
+    assert.deepStrictEqual(placed(), [mon, tue, mon, tue, mon], 'an outline on each day at its time; two at one time side by side' + tag);
+    assert.strictEqual(g.boxes(a1.id)[0].style.top, '180px', 'the grid starts at 7:30 to fit ANTH 215, so ARCHY 205 at 9:00 is 180 px down' + tag);
+    assert(cols().every(col => { const k = col.children.map(e => !!e.getAttribute('data-outline')); return k.indexOf(true) === -1 || k.slice(k.indexOf(true)).every(Boolean); }),
+      'each day\'s outlines come after its cards' + tag);
+    const o = outs(o215.id)[0];
+    assert.deepStrictEqual([o.tagName, o.className, o.getAttribute('data-id'), o.getAttribute('data-drag'), o.getAttribute('aria-label')],
+      ['button', 'outline lv200', null, null, 'ANTH 215 A, Course 215, M/W/F 7:30 AM to 8:20 AM, from the ANTH sheet'], 'a button, not a card: nothing drags it' + tag);
+    assert.strictEqual(g.el('gridNote').textContent, 'The grid shows ARCHY cards, and the other sheets\u2019 200-level courses as outlines; the rules check every sheet.', 'the note under the grid' + tag);
+    // A tap, even by the owner, who may change ANTH: the details, and nothing picked up; a second tap closes them.
+    o.click();
+    const oTip = ['ANTH 215 A \u00b7 Course 215', 'Major options: none.', 'Row ' + o215.row + ' of the 2027-28 tab, ANTH planning sheet.',
+      'Shown because 200-level courses in different sub-disciplines should not meet at the same time. An editor of the ANTH sheet moves it on that sheet\u2019s planner page.'];
+    assert.deepStrictEqual([g.el('grid').className, g.cells().length, g.el('tip').hidden, g.el('tip').children.map(c => c.textContent), o.getAttribute('aria-describedby')],
+      ['grid', 0, false, oTip, 'tip'], 'a tap by the owner opens the details and picks nothing up' + tag);
+    outs(o215.id)[0].click();
+    assert.strictEqual(g.el('tip').hidden, true, 'a second tap closes them' + tag);
+    // A partner of an ARCHY card meets with it, so its details say so, and who moves it.
+    outs(o205.id)[0].click();
+    assert.strictEqual(g.el('tip').children.slice(-1)[0].textContent, 'It is a partner of ARCHY 205 A and meets with it. It moves with that card for a person who may change both sheets; ' +
+      'otherwise an editor of the ANTH sheet moves it on that sheet\u2019s planner page.', 'a partner\'s details' + tag);
+    outs(o205.id)[0].click();
+    const g2 = runGrid(strip, r => r.ok(replyFor(owner, Object.assign({}, plan, { sections: secs.concat([a205b, o205, b205]) }))));
+    g2.el('grid').all().filter(e => e.getAttribute('data-outline') === o205.id)[0].click();
+    assert.strictEqual(g2.el('tip').children.slice(-1)[0].textContent, 'It is a partner of ARCHY 205 A and ARCHY 205 B and meets with them. It moves with those cards for a person who may change both ' +
+      'sheets; otherwise an editor of the ANTH sheet moves it on that sheet\u2019s planner page.', 'a partner of two cards' + tag);
+    // A rest of the pointer, and a focus a key moved, open them too.
+    g.fire(outs(o220.id)[0], 'mouseenter');
+    g.flush();
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('tip').children[0].textContent], [false, 'ANTH 220 A \u00b7 Course 220'], 'on a rest of the pointer' + tag);
+    g.fire(outs(o220.id)[0], 'mouseleave');
+    g.flush();
+    g.key('Tab');
+    outs(o201.id)[0].focus();
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('tip').children[0].textContent], [false, 'BIO A 201 A \u00b7 Course 201'], 'on a focus from the keyboard' + tag);
+    g.key('Escape');
+    // While a card is held, a tap on an outline does nothing.
+    g.boxes(a1.id)[0].click();
+    outs(o215.id)[0].click();
+    assert.deepStrictEqual([g.el('grid').className, g.boxes(a1.id)[0].getAttribute('aria-pressed'), g.el('tip').hidden], ['grid holding', 'true', true],
+      'a tap on an outline while ARCHY 205 is held leaves it held and opens nothing' + tag);
+  }
+
   // Tab into the details' links and out again (Ben, 14 December 2026). The box has links, so it has no tooltip role.
   assert(/<div id="tip" class="tip" hidden><\/div>/.test(html) && !/role="tooltip"/.test(html), 'the details box has no tooltip role');
   assert(/\n    a \{ color: inherit; text-decoration: underline; \}\n/.test(html), 'every link keeps its text\'s colour, underlined');
@@ -6304,7 +6370,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between

@@ -107,6 +107,12 @@
     .holding .card { opacity: .35; pointer-events: none; }
     /* The held card stays visible but sits under the cells, so it never hides a slot; its own cell puts it down. */
     .holding .card.held { opacity: 1; pointer-events: auto; z-index: 2; }
+    /* The other sheets' 200-level courses (PLAN.md, step 7): read-only outlines in the 200-level colour, with no fill,
+       behind the cards. */
+    .outline { position: absolute; z-index: 0; min-height: 16px; text-align: left; color: var(--dark); background: transparent;
+      border: 2px solid var(--lc); border-radius: 4px; padding: 2px 6px; overflow: hidden; line-height: 1.25; }
+    .outline .line { display: block; font-weight: 700; }
+    .holding .outline { opacity: .35; pointer-events: none; }
     .cell { position: absolute; left: 2px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
       text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
     .cell.lit { background: rgba(255,255,255,.85); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
@@ -406,7 +412,8 @@
           d.rows.forEach(function(r) { dl.appendChild(make('dt', null, r[0])); dl.appendChild(make('dd', null, r[1])); });
           box.appendChild(dl);
         }
-        box.appendChild(make('p', 'muted', canEdit(c) ? 'Tap the card to move it, send it back to the tray, change its instructor, enrollment, TAs, readers and room request, or remove it from the plan.'
+        box.appendChild(make('p', 'muted', c.sheet !== S.plan.focus ? outlineText(c)
+          : canEdit(c) ? 'Tap the card to move it, send it back to the tray, change its instructor, enrollment, TAs, readers and room request, or remove it from the plan.'
           : 'You can view this course but not change it. To change ' + c.sheet + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.'));
         links.forEach(function(a) {
           a.addEventListener('keydown', function(e) { tipLinkKey(a, e); });
@@ -424,6 +431,15 @@
         tip.el = el;
         el.setAttribute('aria-describedby', 'tip');
         placeTip(box, el);
+      }
+      // The last line of an outline's details: why it is shown, and who moves it. A partner of a focus sheet's card meets
+      // with it, so O1 does not apply, and it moves with that card for a person who may change both sheets.
+      function outlineText(c) {
+        var cards = E.partners(c, S.sections).filter(function(o) { return o.sheet === S.plan.focus; }).map(name);
+        var editor = 'an editor of the ' + c.sheet + ' sheet moves it on that sheet\u2019s planner page.';
+        if (!cards.length) return 'Shown because 200-level courses in different sub-disciplines should not meet at the same time. A' + editor.slice(1);
+        return 'It is a partner of ' + cards.join(' and ') + ' and meets with ' + (cards.length > 1 ? 'them' : 'it') + '. It moves with ' +
+          (cards.length > 1 ? 'those cards' : 'that card') + ' for a person who may change both sheets; otherwise ' + editor;
       }
       // Tab and Shift+Tab at the ends of the box's links.
       function tipLinkKey(a, e) {
@@ -443,9 +459,11 @@
         }
       }
       // A tap on a card: an editor of its sheet picks it up; anyone else sees its details, and a second tap closes them.
-      function tapCard(id, el) {
+      // outline: a tap on an outline, which only opens or closes the details, and does nothing while a card is held.
+      function tapCard(id, el, outline) {
         var c = find(id);
-        if (!c || canEdit(c) || S.held) { pickUp(id); return; }
+        if (outline && (!c || S.held)) return;
+        if (!outline && (!c || canEdit(c) || S.held)) { pickUp(id); return; }
         cancelShow();
         if (tip.id === id && tip.byTap && !byId('tip').hidden) { hideTip(); return; }
         showTip(id, el);
@@ -1017,9 +1035,14 @@
         if (canEdit(c) && E.shapeOf(c)) el.setAttribute('data-drag', 'mouse');
         el.addEventListener('pointerdown', function(e) { dragPress(c.id, e, el, cls === 'card'); });
         fillCard(el, c, badge);
-        el.addEventListener('mouseenter', function() { showTipSoon(c.id, el); });
+        tipEvents(el, c.id);
+        return remember(c.id, el);
+      }
+      // The details box of section id for el, a card or an outline: on a rest of the pointer, or a focus a key moved.
+      function tipEvents(el, id) {
+        el.addEventListener('mouseenter', function() { showTipSoon(id, el); });
         el.addEventListener('mouseleave', function() { cancelShow(); if (tip.el === el) hideTipSoon(); });
-        el.addEventListener('focus', function() { if (tip.keys && !tip.quiet) showTip(c.id, el); });
+        el.addEventListener('focus', function() { if (tip.keys && !tip.quiet) showTip(id, el); });
         el.addEventListener('blur', function(e) {
           var to = e && e.relatedTarget;
           if (tip.el !== el || tip.moving || (to && tip.links.indexOf(to) !== -1) || (!to && tip.pressing)) return;
@@ -1031,7 +1054,16 @@
           if (e.preventDefault) e.preventDefault();
           moveFocus(tip.links[0], false);
         });
-        return remember(c.id, el);
+      }
+      // Another sheet's 200-level course, as an outline (PLAN.md, step 7). Nothing picks it up here, even for a person
+      // who may change its sheet: a tap opens or closes its details, as a viewer's tap on a card does.
+      function outlineButton(c) {
+        var el = button('outline lv200', null, function() { tapCard(c.id, el, true); });
+        el.setAttribute('data-outline', c.id);
+        el.setAttribute('aria-label', name(c) + ', ' + (c.title || 'no title') + ', ' + V.slotLabel(c.days, c.start, c.end) + ', from the ' + c.sheet + ' sheet');
+        el.appendChild(make('span', 'line', name(c)));
+        tipEvents(el, c.id);
+        return remember('outline:' + c.id, el);
       }
 
       function drawHeader(all) {
@@ -1258,7 +1290,8 @@
         var grid = byId('grid');
         grid.textContent = '';
         grid.className = 'grid' + (held ? ' holding' : '');
-        var span = V.range(here.sorted.grid);
+        var outs = V.outlines(S.plan, S.sections, here.t.quarter);
+        var span = V.range(here.sorted.grid.concat(outs));
         var height = (span.to - span.from) * 2 + 'px';
         grid.appendChild(make('div', 'corner'));
         V.DAY_NAMES.forEach(function(d) { grid.appendChild(make('div', 'day-head', d)); });
@@ -1288,6 +1321,16 @@
           el.style.width = (100 / b.lanes) + '%';
           cols[b.day].appendChild(el);
         });
+        // The other sheets' 200-level courses, behind the cards, side by side only with each other. Each day's come after
+        // its cards, so Tab reaches the cards first.
+        V.boxes(outs).forEach(function(b) {
+          var el = outlineButton(find(b.id));
+          el.style.top = (b.start - span.from) * 2 + 'px';
+          el.style.height = (b.end - b.start) * 2 + 'px';
+          el.style.left = (b.lane * 100 / b.lanes) + '%';
+          el.style.width = (100 / b.lanes) + '%';
+          cols[b.day].appendChild(el);
+        });
         var late = false;
         if (held && places) {
           V.cells(held, places, S.chosen, span).forEach(function(cell) {
@@ -1311,7 +1354,7 @@
           });
           late = places.some(function(p) { return p.lit && p.start >= span.to; });
         }
-        byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards only; the rules check every sheet.' +
+        byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards, and the other sheets\u2019 200-level courses as outlines; the rules check every sheet.' +
           (late ? ' Later starts are in the Move to list.' : '');
       }
 
