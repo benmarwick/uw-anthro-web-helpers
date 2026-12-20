@@ -143,6 +143,16 @@
     li.think .rule { color: var(--think); }
     .fix { display: block; margin: 6px 0 0; text-align: left; background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; padding: 6px 10px; }
     .ok-text { color: var(--ok); font-weight: 600; }
+    /* "Ready to submit" (step 6, sixth part): a band under the header's blue band, since its list of changed courses can
+       be long. */
+    .ready-bar { background: var(--tint); border-bottom: 1px solid var(--border); padding: 8px 20px; }
+    .ready-line { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+    .ready-line p { margin: 0; }
+    .ready-mark { color: var(--ok); font-weight: 600; }
+    .ready-bar details { margin: 6px 0 0; }
+    .ready-bar summary { color: var(--think); font-weight: 600; cursor: pointer; }
+    .ready-bar ul { margin: 4px 0 0; padding-left: 20px; }
+    .ready-bar .secondary { min-height: 36px; }
   </style>
 </head>
 <body>
@@ -156,6 +166,7 @@
       </div>
     </div>
   </header>
+  <div id="readyBar" class="ready-bar" hidden></div>
   <div class="statusbar">
     <div class="status-line">
       <span id="spinner" class="spinner" aria-hidden="true"></span>
@@ -228,7 +239,11 @@
         saving: null, draft: null, typed: null, stale: '', saveText: '', busyTries: 0,
         // Dismissed notes (step 6, sixth part): the plan year's dismissals; the note whose reason box is open, with what
         // was typed in it; the dismissal being brought back; whether the Dismissed list is open.
-        dismissals: [], dismissing: null, bringing: null, dismissedOpen: false };
+        dismissals: [], dismissing: null, bringing: null, dismissedOpen: false,
+        // "Ready to submit": the focus sheet's Ready mark and the courses changed since it, as the page loaded them
+        // (getPlannerData); the rows as they were then (V.readySnapshot), and the courses this person saved since, so the
+        // list takes in changes made in the page; which Ready button is waiting for the server; whether the list is open.
+        ready: { mark: null, changed: [] }, loaded: {}, mine: {}, readyBusy: null, readyOpen: true };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -725,8 +740,12 @@
           });
           S.version++;
         }
-        if (r && r.ok) S.draft = null;
+        if (r && r.ok) {
+          S.draft = null;
+          savedByMe([id]);
+        }
         S.note = (r && r.message) || 'No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.';
+        if (r && r.ok) S.note += readySaid([id]);
         S.focusKey = 'save';
         render();
         syncMoves();
@@ -857,7 +876,8 @@
           if (ch.kind === 'add') S.originals[id] = Object.assign({}, sent, slot(x), { row: x.row, present: true });
           else if (ch.kind === 'clear') S.originals[id] = Object.assign({}, o, { present: false });
           else S.originals[id] = Object.assign({}, o, slot(x), { row: x.row, present: true });
-          S.saveText = r.message;
+          savedByMe([id]);
+          S.saveText = r.message + readySaid([id]);
         } else {
           var gone = {};
           gone[id] = true;
@@ -916,7 +936,8 @@
           S.originals[id] = Object.assign({}, S.originals[id], { days: (x.days || []).slice(), start: x.start == null ? null : x.start, end: x.end == null ? null : x.end });
         });
         if (r.ok) {
-          S.saveText = r.message;
+          savedByMe(ids);
+          S.saveText = r.message + readySaid(ids);
         } else {
           var back = {}, names = [];
           ids.forEach(function(id) {
@@ -1389,11 +1410,12 @@
         box.appendChild(make('p', 'muted', 'The reason is kept with your email on the forecast\u2019s Planner notes tab, and everyone who opens the planner sees them.'));
         remember('reason', input);
       }
-      // The notes are worked out from the planning sheets as the server reads them, so changes still waiting to be saved
-      // must go first.
+      // The notes and the Ready mark are worked out from the planning sheets as the server reads them, so changes still
+      // waiting to be saved must go first.
       function notesWait() {
         if (!S.saving && !unsaved().length && !rowChanges().length) return false;
         say(S.saving === 'note' ? 'Wait for the server to answer about the last note, then try again.'
+          : S.saving === 'ready' ? 'Wait for the server to answer about the Ready mark, then try again.'
           : 'Wait until the changes are saved to the planning sheet, then try again.');
         return true;
       }
@@ -1510,6 +1532,174 @@
           S.note = (x && x.message) || (old ? 'No answer came back from the server, so the earlier dismissal was not ended.'
             : 'No answer came back from the server, so the note was not brought back.');
         }
+        render();
+        syncMoves();
+      }
+
+      // ---------- Ready to submit (PLAN.md, step 6, "Sixth Part"; Ben, 17 and 19 December 2026) ----------
+
+      function readyWhat() { return S.plan.focus + ' ' + S.plan.year; }
+      function rowsNow() { return Object.keys(S.originals).map(function(id) { return S.originals[id]; }); }
+      // The rows as the page has them now become the ones that changes are counted from: at the start, and after a mark.
+      function readyBase() {
+        S.loaded = V.readySnapshot(S.plan, rowsNow());
+        S.mine = {};
+      }
+      // After a save of these rows, their courses count as changed by this person (V.readyMerge).
+      function savedByMe(ids) {
+        ids.forEach(function(id) {
+          var o = S.originals[id];
+          if (o && o.sheet === S.plan.focus && o.tab === S.plan.year) S.mine[E.noteCourseName(o)] = true;
+        });
+      }
+      // "Changed since marked ready": the list the page loaded with, and the changes saved in the page since.
+      function readyList() {
+        if (!S.ready.mark) return [];
+        var local = V.readyChanges(S.loaded, V.readySnapshot(S.plan, rowsNow())).map(function(x) {
+          return { name: x.name, kind: x.kind, mine: !!S.mine[x.name] };
+        });
+        return V.readyMerge(S.ready.changed, local, S.access && S.access.email);
+      }
+      // For the save line (Ben, 19 December 2026): a sentence when the year is marked ready and a course just saved now
+      // shows under "Changed since marked ready"; else ''.
+      function readySaid(ids) {
+        if (!S.ready.mark) return '';
+        var names = {};
+        readyList().forEach(function(x) { names[x.name] = true; });
+        var hit = ids.some(function(id) {
+          var o = S.originals[id];
+          return !!o && o.sheet === S.plan.focus && o.tab === S.plan.year && !!names[E.noteCourseName(o)];
+        });
+        return hit ? ' ' + readyWhat() + ' is marked ready to submit, so the change shows under \u201cChanged since marked ready\u201d.' : '';
+      }
+      // The band under the header: the mark, who made it and when, and the courses changed since; for an editor of the
+      // focus sheet, the buttons, with why a button is disabled. Anyone else sees only a mark. all: render's terms, so
+      // the rules are not run again.
+      function drawReady(all) {
+        var bar = byId('readyBar'), r = S.ready, what = readyWhat();
+        var edits = !!(S.access && S.access.editor) && editsFocus();
+        bar.textContent = '';
+        if (!r.mark && !r.error && !edits) { bar.hidden = true; return; }
+        bar.hidden = false;
+        var line = bar.appendChild(make('div', 'ready-line'));
+        // The first line takes the focus when the button that had it is gone or disabled.
+        var first = remember('ready:line', make('p'));
+        first.id = 'readyWhy';
+        first.tabIndex = -1;
+        if (r.error) {
+          first.className = 'muted';
+          first.textContent = r.error;
+          line.appendChild(first);
+          return;
+        }
+        var blocks = V.readyBlockers(S.plan, S.sections, all), busy = S.saving === 'ready';
+        if (!r.mark) {
+          var mark = button('secondary', S.readyBusy === 'mark' ? 'Marking…' : 'Ready to submit', function() { sendReady(''); });
+          mark.disabled = busy || !!blocks.text;
+          mark.setAttribute('aria-describedby', 'readyWhy');
+          line.appendChild(remember('ready:mark', mark));
+          first.textContent = blocks.text ? what + ' cannot be marked ready yet: ' + blocks.text + '.'
+            : 'Nothing blocks ' + what + '. Marking it ready records your email and the time, and sends nothing to anyone.';
+          line.appendChild(first);
+          return;
+        }
+        first.className = 'ready-mark';
+        first.textContent = 'Marked ready to submit by ' + r.mark.who + ' on ' + r.mark.when + '.';
+        line.appendChild(first);
+        var list = readyList(), changed = !!list.length || !!r.broken;
+        if (edits) {
+          // Mark ready again only while something changed (Ben, 19 December 2026).
+          if (changed) {
+            var again = button('secondary', S.readyBusy === 'again' ? 'Marking…' : 'Mark ready again', function() { sendReady(r.mark.id); });
+            again.disabled = busy || !!blocks.text;
+            line.appendChild(remember('ready:again', again));
+          }
+          var not = button('secondary', S.readyBusy === 'not' ? 'Taking the mark away…' : 'Not ready', function() { sendNotReady(r.mark.id); });
+          not.disabled = busy;
+          line.appendChild(remember('ready:not', not));
+          if (changed && blocks.text) {
+            var why = bar.appendChild(make('p', 'muted', 'It cannot be marked ready again yet: ' + blocks.text + '.'));
+            why.id = 'readyAgainWhy';
+            again.setAttribute('aria-describedby', 'readyAgainWhy');
+          }
+        }
+        if (r.unknown) bar.appendChild(make('p', 'muted', 'Reload the page to see whether any course changed since it was marked.'));
+        if (r.broken) bar.appendChild(make('p', 'muted', 'The copy of the rows kept with the mark cannot be read, so the planner cannot tell what changed since.'));
+        if (!list.length) return;
+        var box = make('details');
+        if (S.readyOpen) box.setAttribute('open', '');
+        box.addEventListener('toggle', function() { S.readyOpen = !!box.open; });
+        box.appendChild(make('summary', null, 'Changed since marked ready (' + list.length + ')'));
+        var ul = box.appendChild(make('ul'));
+        list.forEach(function(x) { ul.appendChild(courseText(make('li'), V.readyItemText(x))); });
+        bar.appendChild(box);
+      }
+      // Ready to submit, or, with again (the mark's id), Mark ready again; drawReady disables both while something blocks
+      // the year. The server reads the planning sheets, so changes still waiting to be saved go first (notesWait); its
+      // read takes a few seconds.
+      function sendReady(again) {
+        if (stopped() || notesWait()) return;
+        var what = readyWhat();
+        S.saving = 'ready';
+        S.readyBusy = again ? 'again' : 'mark';
+        S.note = 'Marking ' + what + ' ready' + (again ? ' again' : ' to submit') + '… The server reads the planning sheets first, which takes a few seconds.';
+        render();
+        google.script.run
+          .withSuccessHandler(function(x) { readyMarked(x, again); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            S.readyBusy = null;
+            S.note = 'The server refused or failed, so ' + what + ' was not marked ready: ' + ((err && err.message) || err);
+            S.focusKey = again ? 'ready:again' : 'ready:mark';
+            render();
+            syncMoves();
+          })
+          .markPlannerReady({ sheet: S.plan.focus, year: S.plan.year, again: again });
+      }
+      // The server's answer. A mark replaces the one the page had, and the rows as they are now become the ones that
+      // changes are counted from. After a refusal the page keeps what it had, and the focus goes back to the button.
+      function readyMarked(x, again) {
+        S.saving = null;
+        S.readyBusy = null;
+        if (x && x.ok && x.mark) {
+          S.ready = { mark: x.mark, changed: [], unknown: !!x.already };
+          readyBase();
+          // The save line may say that a change shows under "Changed since marked ready", which a new mark empties.
+          S.saveText = '';
+          S.focusKey = 'ready:not';
+        } else S.focusKey = again ? 'ready:again' : 'ready:mark';
+        S.note = (x && x.message) || 'No answer came back from the server, so the planner cannot tell whether ' + readyWhat() + ' was marked ready. Reload the page to see.';
+        render();
+        syncMoves();
+      }
+      // Not ready: the server ends the mark (endPlannerReady).
+      function sendNotReady(id) {
+        if (stopped() || notesWait()) return;
+        S.saving = 'ready';
+        S.readyBusy = 'not';
+        S.note = 'Taking the Ready mark away…';
+        render();
+        google.script.run
+          .withSuccessHandler(function(x) { readyEnded(id, x); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            S.readyBusy = null;
+            S.note = 'The server refused or failed, so the Ready mark was not taken away: ' + ((err && err.message) || err);
+            S.focusKey = 'ready:not';
+            render();
+            syncMoves();
+          })
+          .endPlannerReady({ id: id });
+      }
+      function readyEnded(id, x) {
+        S.saving = null;
+        S.readyBusy = null;
+        if (x && x.ok) {
+          if (S.ready.mark && S.ready.mark.id === id) S.ready = { mark: null, changed: [] };
+          S.saveText = '';
+          S.focusKey = 'ready:mark';
+        } else S.focusKey = 'ready:not';
+        S.note = (x && x.message) || 'No answer came back from the server, so the planner cannot tell whether the Ready mark was taken away. Reload the page to see.';
         render();
         syncMoves();
       }
@@ -1647,6 +1837,7 @@
         var places = held && E.shapeOf(held) ? E.placements(held, S.sections, S.plan.settings) : null;
         var badge = V.badges(here.res);
         drawHeader(all);
+        drawReady(all);
         var st = V.status(S.plan, here.t, here.counts, year);
         byId('status').textContent = st.text;
         byId('status').className = 'status' + (st.good ? ' good' : '');
@@ -1656,6 +1847,8 @@
         drawPanel(here, held, places);
         var key = S.focusKey;
         S.focusKey = null;
+        // A Ready button that is gone or disabled gives the focus to the band's first line.
+        if (key && /^ready:/.test(key) && (!focusEls[key] || focusEls[key].disabled)) key = 'ready:line';
         // A focus the page sets opens no details, even after a key (Escape, Enter on a slot, Undo).
         tip.quiet = true;
         try { if (key && focusEls[key]) focusEls[key].focus(); } finally { tip.quiet = false; }
@@ -1740,8 +1933,12 @@
         S.plan = p;
         S.access = d.access || {};
         S.dismissals = (d.dismissals || []).slice();
+        // google.script.run drops fields whose value is null, such as a mark that is not there.
+        var ready = d.ready || {};
+        S.ready = { mark: ready.mark || null, changed: (ready.changed || []).slice(), broken: !!ready.broken, error: ready.error || '' };
         S.sections = p.sections.slice();
         p.sections.forEach(function(c) { S.originals[c.id] = c; });
+        readyBase();
         var notes = (p.notes || []).join(' ');
         S.note = notes;
         render();

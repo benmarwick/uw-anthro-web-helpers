@@ -108,19 +108,24 @@ function plannerAccess_() {
 /*
  * Called by the planner page, with { prefix, year } from its address (both optional; buildPlan_ checks them). Returns
  * who the script sees and the sheets they may change, the plan (PlanModel.gs) for every visitor, the plan year's
- * dismissed notes (plannerDismissals_), and how long it took. It never returns sheet IDs. The only other people's
- * addresses it returns are those of whoever dismissed a note, which Ben chose on 17 December 2026 that every visitor
- * sees. When the plan cannot be read, the reply says so in plain words and the reason goes to the script's executions
- * log, for the owner.
+ * dismissed notes (plannerDismissals_), the focus sheet's Ready mark (plannerReadyFor_), and how long it took. It never
+ * returns sheet IDs. The only other people's addresses it returns are those of whoever dismissed a note or marked the
+ * year ready, which Ben chose on 17 December 2026 that every visitor sees, and of whoever changed a course through the
+ * planner after that mark, which the plan names (PLAN.md, step 6) and which is listed there for Ben to review. When the
+ * plan cannot be read, the reply says so in plain words and the reason goes to the script's executions log, for the
+ * owner.
  */
 function getPlannerData(request) {
   const started = Date.now();
   const access = plannerAccess_();
-  const out = { access: access, plan: null, dismissals: [], error: '', ms: 0 };
+  const out = { access: access, plan: null, dismissals: [], ready: { mark: null, changed: [] }, error: '', ms: 0 };
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     out.plan = buildPlan_(ss, request && typeof request === 'object' ? request : {}, access);
-    if (out.plan && out.plan.year) out.dismissals = plannerDismissals_(ss, out.plan.year);
+    if (out.plan && out.plan.year) {
+      out.dismissals = plannerDismissals_(ss, out.plan.year);
+      out.ready = plannerReadyFor_(ss, out.plan);
+    }
   } catch (e) {
     Logger.log('Planner: the plan was not read: ' + (e && e.stack ? e.stack : e));
     out.error = 'The plan could not be read. The script owner can see why in the script\u2019s executions log.';
@@ -1107,6 +1112,28 @@ function plannerNoteOut_(n) {
     note: n.note, courses: n.courses, reason: n.reason, fingerprint: n.fingerprint };
 }
 
+/* Adds one row to PLANNER_NOTES_TAB_, making the tab with its headings first if it is missing. values: by heading. The
+   columns are found by their headings, so a column moved by hand still gets its value. */
+function plannerNoteWrite_(ss, values, when) {
+  const sh = ss.getSheetByName(PLANNER_NOTES_TAB_) || ss.insertSheet(PLANNER_NOTES_TAB_);
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, PLANNER_NOTES_HEADINGS_.length).setValues([PLANNER_NOTES_HEADINGS_]);
+  const head = sh.getRange(1, 1, 1, Math.max(PLANNER_NOTES_HEADINGS_.length, sh.getLastColumn())).getValues()[0].map(function(h) { return String(h == null ? '' : h).trim(); });
+  const row = head.map(function() { return ''; });
+  PLANNER_NOTES_HEADINGS_.forEach(function(h, k) { const i = head.indexOf(h); row[i > -1 ? i : k] = values[h]; });
+  const target = sh.getRange(sh.getLastRow() + 1, 1, 1, row.length);
+  // Every cell but the time is text, so Sheets cannot read a year such as 2027-28, or a reason, as something else.
+  target.setNumberFormats([row.map(function(v) { return v === when ? 'yyyy-mm-dd hh:mm' : '@'; })]);
+  target.setValues([row.map(function(v) { return v === when ? v : cfSanitizeCell_(String(v)); })]);
+}
+
+/* Ends a row of PLANNER_NOTES_TAB_ (plannerNoteRows_'s n): the time and email in its Ended and Ended by cells. */
+function plannerNoteEnd_(ss, n, email) {
+  const sh = ss.getSheetByName(PLANNER_NOTES_TAB_);
+  // Shown to the minute, as When is; without a format the cell showed only the date (live test, 19 December 2026).
+  sh.getRange(n.row, n.endedAt + 1).setNumberFormat('yyyy-mm-dd hh:mm').setValue(new Date());
+  sh.getRange(n.row, n.endedByAt + 1).setNumberFormat('@').setValue(email);
+}
+
 /* The dismissals in force for a plan year (not brought back), for getPlannerData; [] when none or the tab cannot be
    read, and the reason goes to the executions log. */
 function plannerDismissals_(ss, year) {
@@ -1229,20 +1256,11 @@ function dismissPlannerNote(request) {
   try {
     const now = E.dismissalOf(found.r, byId, plannerNoteRows_(ss).filter(function(n) { return n.kind === 'Dismissed' && !n.ended; }));
     if (now.record) return { ok: true, message: 'That note was dismissed already, by ' + now.record.who + ' on ' + now.record.when + '.', record: plannerNoteOut_(now.record) };
-    const sh = ss.getSheetByName(PLANNER_NOTES_TAB_) || ss.insertSheet(PLANNER_NOTES_TAB_);
-    if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, PLANNER_NOTES_HEADINGS_.length).setValues([PLANNER_NOTES_HEADINGS_]);
     const when = new Date();
     const out = { id: Utilities.getUuid(), at: when.getTime(), when: plannerDay_(when.getTime()), who: access.email, sheets: found.note.sheets.join(', '),
       year: year, quarter: quarter, rule: found.r.rule, note: found.note.name, courses: found.r.subject || '', reason: reason, fingerprint: found.note.fingerprint };
-    const values = { 'Id': out.id, 'When': when, 'Who': out.who, 'Kind': 'Dismissed', 'Sheets': out.sheets, 'Year': out.year, 'Quarter': out.quarter,
-      'Rule': out.rule, 'Note': out.note, 'Courses': out.courses, 'Reason': out.reason, 'Fingerprint': out.fingerprint, 'Ended': '', 'Ended by': '' };
-    const head = sh.getRange(1, 1, 1, Math.max(PLANNER_NOTES_HEADINGS_.length, sh.getLastColumn())).getValues()[0].map(function(h) { return String(h == null ? '' : h).trim(); });
-    const row = head.map(function() { return ''; });
-    PLANNER_NOTES_HEADINGS_.forEach(function(h, k) { const i = head.indexOf(h); row[i > -1 ? i : k] = values[h]; });
-    const target = sh.getRange(sh.getLastRow() + 1, 1, 1, row.length);
-    // Every cell but the time is text, so Sheets cannot read a year such as 2027-28, or a reason, as something else.
-    target.setNumberFormats([row.map(function(v) { return v === when ? 'yyyy-mm-dd hh:mm' : '@'; })]);
-    target.setValues([row.map(function(v) { return v === when ? v : cfSanitizeCell_(String(v)); })]);
+    plannerNoteWrite_(ss, { 'Id': out.id, 'When': when, 'Who': out.who, 'Kind': 'Dismissed', 'Sheets': out.sheets, 'Year': out.year, 'Quarter': out.quarter,
+      'Rule': out.rule, 'Note': out.note, 'Courses': out.courses, 'Reason': out.reason, 'Fingerprint': out.fingerprint, 'Ended': '', 'Ended by': '' }, when);
     const label = E.ruleInfo(found.r.rule);
     const what = '“' + (label ? label.name : found.r.rule) + '”' + (found.r.subject ? ' for ' + found.r.subject : '');
     return { ok: true, record: out, message: 'Dismissed ' + what + '. ' + (found.note.department
@@ -1282,14 +1300,200 @@ function bringBackPlannerNote(request) {
         : 'You may not change any course this note names, so you cannot bring it back.');
     }
     if (n.ended) return { ok: true, message: 'That note was brought back already.', id: id };
-    const sh = ss.getSheetByName(PLANNER_NOTES_TAB_);
-    // Shown to the minute, as When is; without a format the cell showed only the date (live test, 19 December 2026).
-    sh.getRange(n.row, n.endedAt + 1).setNumberFormat('yyyy-mm-dd hh:mm').setValue(new Date());
-    sh.getRange(n.row, n.endedByAt + 1).setNumberFormat('@').setValue(access.email);
+    plannerNoteEnd_(ss, n, access.email);
     return { ok: true, message: 'Brought back the note' + (n.courses ? ' for ' + n.courses : '') + '.', id: id };
   } catch (e) {
     Logger.log('Planner: a note was not brought back: ' + (e && e.stack ? e.stack : e));
     return refuse('The note could not be brought back. The script owner can see why in the script’s executions log.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- Ready to submit (step 6, sixth part; Ben, 17 and 19 December 2026) ----------
+
+/* The longest copy of the rows a Ready mark keeps: a Sheets cell can have at most 50,000 characters. */
+const PLANNER_READY_MAX_ = 45000;
+
+/* The Ready mark in force for a sheet and plan year: the newest Ready row of PLANNER_NOTES_TAB_ that has not ended, or
+   null. rows: plannerNoteRows_. */
+function plannerReadyMark_(rows, sheet, year) {
+  let found = null;
+  rows.forEach(function(n) {
+    if (n.kind !== 'Ready' || n.ended || n.sheets !== sheet || n.year !== year) return;
+    if (!found || (Number(n.at) || 0) > (Number(found.at) || 0)) found = n;
+  });
+  return found;
+}
+
+/* A Ready mark as the page receives it: plain text and numbers only. */
+function plannerReadyOut_(n) {
+  return { id: n.id, at: n.at, when: n.when, who: n.who, sheet: n.sheets, year: n.year };
+}
+
+/* The changes made through the planner to a sheet's tab after a time (milliseconds): the Planner changes rows, as
+   { key (readyLogKey of the Course cell), who }. [] when the tab is missing. Columns are found by their headings. */
+function plannerChangesSince_(ss, sheet, tab, after) {
+  const log = ss.getSheetByName(PLANNER_LOG_TAB_);
+  if (!log || log.getLastRow() < 2) return [];
+  const range = log.getRange(1, 1, log.getLastRow(), Math.max(PLANNER_LOG_HEADINGS_.length, log.getLastColumn()));
+  const values = range.getValues(), shown = range.getDisplayValues();
+  const head = shown[0].map(function(h) { return String(h == null ? '' : h).trim(); });
+  const at = {};
+  PLANNER_LOG_HEADINGS_.forEach(function(h, k) { const i = head.indexOf(h); at[h] = i > -1 ? i : k; });
+  const V = planView_(rules_());
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    const when = values[i][at.When], d = shown[i];
+    if (!when || typeof when.getTime !== 'function' || when.getTime() <= after) continue;
+    if (String(d[at.Sheet]).trim() !== sheet || String(d[at.Tab]).trim() !== tab) continue;
+    out.push({ key: V.readyLogKey(d[at.Course]), who: String(d[at.Who]).trim() });
+  }
+  return out;
+}
+
+/* The Ready mark of the plan's focus sheet and year: { mark (plannerReadyOut_) or null, changed: [{ name, kind, who }] }.
+   changed compares the rows as buildPlan_ read them (readyDigests) with the copy the mark kept (readyChanges); who lists
+   the people whose changes through the planner after the mark name the course. A copy that cannot be read, or whose
+   entries are not lists, gives broken: true and no list. rows: plannerNoteRows_. */
+function plannerReady_(ss, plan, rows) {
+  const n = plannerReadyMark_(rows, plan.focus, plan.year);
+  if (!n) return { mark: null, changed: [] };
+  let kept = null;
+  try { kept = JSON.parse(n.fingerprint); } catch (e) { kept = null; }
+  const lists = function(x) { return Object.keys(x).every(function(k) { return Array.isArray(x[k]); }); };
+  if (!kept || typeof kept !== 'object' || Array.isArray(kept) || !lists(kept)) return { mark: plannerReadyOut_(n), changed: [], broken: true };
+  const V = planView_(rules_());
+  const changes = V.readyChanges(kept, V.readyDigests(plan, plan.sections));
+  const log = changes.length ? plannerChangesSince_(ss, plan.focus, plan.year, Number(n.at) || 0) : [];
+  return { mark: plannerReadyOut_(n), changed: changes.map(function(x) {
+    const key = V.readyLogKey(x.name), who = [];
+    log.forEach(function(l) { if (l.key === key && l.who && who.indexOf(l.who) === -1) who.push(l.who); });
+    return { name: x.name, kind: x.kind, who: who };
+  }) };
+}
+
+/* plannerReady_ for getPlannerData: when PLANNER_NOTES_TAB_ or PLANNER_LOG_TAB_ cannot be read, no mark and a sentence
+   that says so; the reason goes to the executions log. */
+function plannerReadyFor_(ss, plan) {
+  try {
+    return plannerReady_(ss, plan, plannerNoteRows_(ss));
+  } catch (e) {
+    Logger.log('Planner: the Ready mark was not read: ' + (e && e.stack ? e.stack : e));
+    return { mark: null, changed: [], error: 'Whether ' + plan.focus + ' ' + plan.year + ' is marked ready could not be read. The script owner can see why in the script\u2019s executions log.' };
+  }
+}
+
+/* readyDigests of one sheet's year tab, read now (src.sheets' entry file): markPlannerReady's second read, under the
+   lock. The cells are read as buildPlan_ reads them, so rows that did not change give the same digests. */
+function plannerTabDigests_(file, year) {
+  const tab = SpreadsheetApp.openById(file.id).getSheetByName(year);
+  if (!tab || tab.getLastRow() < 1) return {};
+  const range = tab.getRange(1, 1, tab.getLastRow(), Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn()));
+  const shown = range.getDisplayValues();
+  if (!hasReadersColumn_(shown[0])) return {};
+  const sections = planTabSections_(file.label, year, range.getValues(), shown, settings_().exemptRooms || [], true);
+  return planView_(rules_()).readyDigests({ focus: file.label, year: year }, sections);
+}
+
+/**
+ * Called by the planner page to mark a sheet's plan year ready to submit, or, with again, to mark it ready again
+ * (PLAN.md, step 6, "Sixth Part"). request: { sheet (a planning sheet's label, the page's focus), year (the plan year),
+ * again (the id of the mark in force, for "Mark ready again"; else '') }.
+ * It checks that the person may change the sheet, then reads the plan as getPlannerData does (buildPlan_) before taking
+ * the script lock, since that read takes seconds. It refuses while a must-fix note or a course waiting for a time
+ * blocks the year (readyBlockers in PlannerView.gs, which the page's button also uses). Under the lock it reads the
+ * year's tab again and refuses if any row differs from the first read; then it adds a Ready row to PLANNER_NOTES_TAB_
+ * with a copy of the rows (readyDigests, as JSON in the Fingerprint cell), and with again ends the mark it replaces.
+ * Returns { ok, message, mark (plannerReadyOut_) or null }, with no Google error text, and already: true when someone
+ * else's mark was in force, so the page cannot tell what changed since it.
+ */
+function markPlannerReady(request) {
+  const refuse = function(message) { return { ok: false, message: message, mark: null }; };
+  const q = request && typeof request === 'object' ? request : {};
+  const access = plannerAccess_();
+  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  if (!access.editor) return refuse('You can view this plan but not change it, so you cannot mark it ready.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const src = planningSources_(ss);
+  const sheet = typeof q.sheet === 'string' ? q.sheet : '', year = typeof q.year === 'string' ? q.year : '';
+  const again = typeof q.again === 'string' ? q.again : '';
+  const file = src.sheets.filter(function(x) { return x.label === sheet; })[0];
+  if (!file || again.length > 64) return refuse('The page did not say which planning sheet to mark ready, so nothing was saved.');
+  if (src.years.indexOf(year) === -1) return refuse('The planner marks only the academic years on the Dashboard ready, so nothing was saved.');
+  if (access.sheets.indexOf(sheet) === -1) return refuse('You may not change the ' + sheet + ' planning sheet, so you cannot mark it ready.');
+  const what = sheet + ' ' + year;
+  const V = planView_(rules_());
+  let digests = '';
+  try {
+    const plan = buildPlan_(ss, { prefix: sheet, year: year }, access, src);
+    if (plan.focus !== sheet || plan.year !== year) return refuse('The plan for ' + what + ' could not be read, so it was not marked ready.');
+    const blocks = V.readyBlockers(plan, plan.sections);
+    if (blocks.text) return refuse(what + ' cannot be marked ready yet: ' + blocks.text + '.' + PLANNER_NOTES_RELOAD_);
+    const kept = V.readyDigests(plan, plan.sections);
+    // A tab that is missing, on the old layout, or with no course rows has nothing to keep a copy of.
+    if (!Object.keys(kept).length) return refuse('The planner found no course rows on the ' + year + ' tab of the ' + sheet + ' planning sheet, so it did not mark the year ready.');
+    digests = JSON.stringify(kept);
+  } catch (e) {
+    Logger.log('Planner: a year was not marked ready: ' + (e && e.stack ? e.stack : e));
+    return refuse('The year could not be marked ready. The script owner can see why in the script\u2019s executions log.');
+  }
+  if (digests.length > PLANNER_READY_MAX_) return refuse(what + ' has too many rows for the ' + PLANNER_NOTES_TAB_ + ' tab to keep a copy, so it was not marked ready.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.');
+  try {
+    if (JSON.stringify(plannerTabDigests_(file, year)) !== digests) {
+      return refuse('A row of ' + what + ' changed while the planner checked the year, so it was not marked ready. Try again in a moment.');
+    }
+    const now = plannerReadyMark_(plannerNoteRows_(ss), sheet, year);
+    if (now && now.id !== again) {
+      if (again) return refuse('The Ready mark of ' + what + ' has changed since the page read it, so nothing was saved.' + PLANNER_NOTES_RELOAD_);
+      return { ok: true, already: true, message: what + ' was marked ready already, by ' + now.who + ' on ' + now.when + '.', mark: plannerReadyOut_(now) };
+    }
+    const kept = JSON.parse(digests);
+    const rows = Object.keys(kept).reduce(function(n, k) { return n + kept[k].length; }, 0);
+    const when = new Date();
+    const out = { id: Utilities.getUuid(), at: when.getTime(), when: plannerDay_(when.getTime()), who: access.email, sheet: sheet, year: year };
+    plannerNoteWrite_(ss, { 'Id': out.id, 'When': when, 'Who': out.who, 'Kind': 'Ready', 'Sheets': sheet, 'Year': year, 'Quarter': '', 'Rule': '',
+      'Note': 'Ready | ' + sheet + ' | ' + year, 'Courses': rows + (rows === 1 ? ' row' : ' rows'), 'Reason': '', 'Fingerprint': digests, 'Ended': '', 'Ended by': '' }, when);
+    // The new mark is written first, so a failure in between leaves the year marked.
+    if (now) plannerNoteEnd_(ss, now, access.email);
+    return { ok: true, mark: out, message: now ? 'Marked ' + what + ' ready again, with its rows as they are now.'
+      : 'Marked ' + what + ' ready to submit. Everyone who opens the planner sees the mark, with your email.' };
+  } catch (e) {
+    Logger.log('Planner: a year was not marked ready: ' + (e && e.stack ? e.stack : e));
+    return refuse('The year could not be marked ready. The script owner can see why in the script\u2019s executions log.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Called by the planner page for Not ready: ends a Ready mark. request: { id (the mark's id) }. It refuses unless the
+ * person may change the mark's sheet, and under the script lock writes the time and the person's email in the row's
+ * Ended and Ended by cells. Returns { ok, message, id }.
+ */
+function endPlannerReady(request) {
+  const refuse = function(message) { return { ok: false, message: message, id: '' }; };
+  const q = request && typeof request === 'object' ? request : {};
+  const access = plannerAccess_();
+  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  if (!access.editor) return refuse('You can view this plan but not change it, so you cannot take its Ready mark away.');
+  const id = typeof q.id === 'string' ? q.id : '';
+  if (!id || id.length > 64) return refuse('The page did not say which Ready mark to take away, so nothing was saved.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.');
+  try {
+    const n = plannerNoteRows_(ss).filter(function(x) { return x.id === id && x.kind === 'Ready'; })[0];
+    if (!n) return refuse('That Ready mark is no longer on the ' + PLANNER_NOTES_TAB_ + ' tab, so nothing was saved.' + PLANNER_NOTES_RELOAD_);
+    if (access.sheets.indexOf(n.sheets) === -1) return refuse('You may not change the ' + n.sheets + ' planning sheet, so you cannot take its Ready mark away.');
+    if (n.ended) return { ok: true, message: 'That Ready mark was taken away already.', id: id };
+    plannerNoteEnd_(ss, n, access.email);
+    return { ok: true, message: n.sheets + ' ' + n.year + ' is no longer marked ready.', id: id };
+  } catch (e) {
+    Logger.log('Planner: a Ready mark was not taken away: ' + (e && e.stack ? e.stack : e));
+    return refuse('The Ready mark could not be taken away. The script owner can see why in the script\u2019s executions log.');
   } finally {
     lock.releaseLock();
   }

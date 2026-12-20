@@ -12,7 +12,8 @@
  *   tbd (whether the start and end cells have TBD, so a save that empties them can put TBD back: savePlannerMoves),
  *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (the row's filled
  *   cells with their headings, but not the sort key, the course, the days or the times: planSheetRow_), roomRequest (the
- *   Room Request cell, left out when the tab has no such column) and assignedRoom (the assigned room cell, or '').
+ *   Room Request cell, left out when the tab has no such column), assignedRoom (the assigned room cell, or '') and
+ *   digest (planRowDigest_, for "Ready to submit").
  * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
  * those two differ, the planner does this:
  *   - quarter in capitals and prefix with single spaces, as the Conflict Report has them (Data Check only trims, and
@@ -49,6 +50,22 @@ function planSheetRow_(headings, shown) {
     out.push([head || 'Column ' + colLetter_(k + 1), text]);
   });
   return out;
+}
+
+/* A short digest of a row as the sheet shows it, for "Ready to submit" (course-planner/PLAN.md, step 6, "Sixth Part"):
+   8 hex digits (FNV-1a, 32 bits) of every cell from column B to the row's last cell that is not blank. Column A, the
+   sort key, is left out, so sorting the tab changes no digest; so are blank cells at the end, so a column typed into on
+   one row changes no other row's digest. Two rows with the same cells have the same digest. */
+function planRowDigest_(shown) {
+  const cells = (shown || []).slice(1).map(function(x) { return String(x == null ? '' : x); });
+  while (cells.length && !cells[cells.length - 1].trim()) cells.pop();
+  const text = cells.join('\u001f');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ('0000000' + h.toString(16)).slice(-8);
 }
 
 /* Sections from one planning tab: values (getValues) and shown (getDisplayValues) of the same cells, headings first.
@@ -96,6 +113,7 @@ function planTabSections_(label, tab, values, shown, exemptRooms, withRow) {
       const asked = planRequestColumn_(shown[0] || []);
       if (asked > -1) last.roomRequest = String(d[asked] == null ? '' : d[asked]).trim();
       last.assignedRoom = cols.assigned > -1 ? String(d[cols.assigned] == null ? '' : d[cols.assigned]).trim() : '';
+      last.digest = planRowDigest_(d);
     }
   }
   return out;

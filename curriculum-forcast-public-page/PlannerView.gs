@@ -537,6 +537,129 @@ function planView_(E) {
     return { text: term.label + ': ' + parts.join(', ') + '.', good: false };
   }
 
+  // ---------- Ready to submit (PLAN.md, step 6, "Sixth Part"; Ben, 17 and 19 December 2026) ----------
+
+  /* "a", "a and b", "a, b and c". */
+  function listText(parts) {
+    return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+  }
+
+  /**
+   * What keeps the focus sheet's plan year from being marked ready: { must, waiting, text }. must: the must-fix results
+   * of the three quarters, as the status line counts them (results); waiting: the cards waiting for a time, with the
+   * year's rows whose quarter is not AU, WI or SP. text names them by quarter ("1 to fix in Autumn 2027 and 1 waiting
+   * for a time in Winter 2028"), or is '' when nothing blocks. The page's button and the server's check both use this.
+   * byTerm: what the page has already worked out for each term ({ t, sorted, counts }, in terms order), so it does not
+   * run the rules twice; a dismissal changes only think-about-it counts, which this does not read.
+   */
+  function readyBlockers(plan, sections, byTerm) {
+    const parts = [];
+    let must = 0, waiting = 0, other = 0;
+    const list = byTerm || terms(plan).map(function(t) {
+      const sorted = sortCards(plan, sections, t.quarter);
+      return { t: t, sorted: sorted, counts: counts(results(plan, sections, t), sorted) };
+    });
+    list.forEach(function(a, i) {
+      const n = a.counts, t = a.t;
+      if (n.must) parts.push(count(n.must, 'to fix') + ' in ' + t.label);
+      if (n.waiting) parts.push(count(n.waiting, 'waiting for a time') + ' in ' + t.label);
+      must += n.must;
+      waiting += n.waiting;
+      if (i === 0) other = a.sorted.other.length;
+    });
+    if (other) parts.push(count(other, other === 1 ? 'row' : 'rows') + ' with a quarter other than AU, WI or SP');
+    return { must: must, waiting: waiting + other, text: listText(parts) };
+  }
+
+  /* The focus sheet's plan-year rows as a Ready mark keeps them: { course name (E.noteCourseName): [digests, sorted] },
+     with the names in order, so the same rows give the same text whatever their order on the tab. Two rows may share a
+     name. Sections without a digest (PlanModel.gs gives one to the focus sheet's plan-year rows only) are left out. */
+  function readyDigests(plan, sections) {
+    const by = {};
+    sections.forEach(function(c) {
+      if (!mine(plan, c) || typeof c.digest !== 'string') return;
+      const name = E.noteCourseName(c);
+      (by[name] = by[name] || []).push(c.digest);
+    });
+    const out = {};
+    Object.keys(by).sort().forEach(function(k) { out[k] = by[k].sort(); });
+    return out;
+  }
+
+  /* The courses whose rows differ between two readyDigests: [{ name, kind }], kind added, removed or changed, by name. */
+  function readyChanges(before, now) {
+    const names = Object.keys(before || {}).concat(Object.keys(now || {}).filter(function(k) { return !(before && k in before); })).sort();
+    const out = [];
+    names.forEach(function(name) {
+      const a = (before && before[name]) || [], b = (now && now[name]) || [];
+      if (a.join() === b.join()) return;
+      out.push({ name: name, kind: !a.length ? 'added' : !b.length ? 'removed' : 'changed' });
+    });
+    return out;
+  }
+
+  /* A course name ("AU 2027 ARCHY 205 A") as the Planner changes tab writes the course: no year, since the tab gives it
+     ("AU ARCHY 205 A"); and a Course cell from that tab written the same way, for comparing the two. */
+  function readyLogKey(text) {
+    return String(text == null ? '' : text).replace(/\s+/g, ' ').trim().toUpperCase().replace(/^(\S+) \d{4} /, '$1 ');
+  }
+
+  /* The focus sheet's plan-year rows as the page last read or saved them, in readyDigests' form: { course name: [texts,
+     sorted] }, each text the cells the page can change (days, start, end, instructor, TAs, readers, enrollment and room
+     request). rows: the page's copies of the rows (S.originals); one the planner has cleared (present false) is left out.
+     readyChanges of two of these gives the courses changed in the page between them. */
+  function readySnapshot(plan, rows) {
+    const t = function(x) { return String(x == null ? '' : x).trim(); };
+    const by = {};
+    (rows || []).forEach(function(c) {
+      if (!c || c.present === false || !mine(plan, c)) return;
+      const days = [0, 1, 2, 3, 4].map(function(i) { return t(c.days && c.days[i]).toUpperCase() === 'X' ? 'X' : '-'; }).join('');
+      const name = E.noteCourseName(c);
+      (by[name] = by[name] || []).push(JSON.stringify([days, t(c.start), t(c.end), t(c.instructor), t(c.tas), t(c.readers), t(c.enrollment), t(c.roomRequest)]));
+    });
+    const out = {};
+    Object.keys(by).sort().forEach(function(k) { out[k] = by[k].sort(); });
+    return out;
+  }
+
+  /* "Changed since marked ready" as the page shows it: server, the list the page loaded with ({ name, kind, who }:
+     plannerReady_ in Planner.gs), and local, the courses changed in the page since then ({ name, kind, mine }: mine when
+     this person saved the change; else the save found the row changed in the sheet). A course in both keeps the server's
+     kind, unless the page removed it (removed) or added it back (changed); one the server lists as added and the page
+     has removed again is left out, since the mark's copy did not have it either. me joins who for a change of mine;
+     sheet says that a change did not come through the planner, as an empty who does in the server's list. */
+  function readyMerge(server, local, me) {
+    const by = {}, names = [];
+    (server || []).forEach(function(x) {
+      if (!by[x.name]) names.push(x.name);
+      by[x.name] = { name: x.name, kind: x.kind, who: (x.who || []).slice(), sheet: !(x.who && x.who.length) };
+    });
+    (local || []).forEach(function(x) {
+      let y = by[x.name];
+      if (!y) {
+        names.push(x.name);
+        y = by[x.name] = { name: x.name, kind: x.kind, who: [], sheet: false };
+      } else if (y.kind === 'added' && x.kind === 'removed') {
+        y.gone = true;
+        return;
+      } else if (x.kind === 'removed') y.kind = 'removed';
+      else if (y.kind === 'removed' && x.kind === 'added') y.kind = 'changed';
+      if (!x.mine) y.sheet = true;
+      else if (me && y.who.indexOf(me) === -1) y.who.push(me);
+    });
+    return names.sort().filter(function(n) { return !by[n].gone; }).map(function(n) {
+      const y = by[n];
+      return { name: y.name, kind: y.kind, who: y.who, sheet: y.sheet && !!y.who.length };
+    });
+  }
+
+  /* One line of "Changed since marked ready": "AU 2027 ARCHY 205 A: changed by ed@uw.edu", or "... in the sheet" when no
+     change through the planner names the course after the mark, or "... in the sheet and by ed@uw.edu" (readyMerge). */
+  function readyItemText(x) {
+    const who = x.who && x.who.length ? x.who : [];
+    return x.name + ': ' + x.kind + (!who.length ? ' in the sheet' : (x.sheet ? ' in the sheet and' : '') + ' by ' + listText(who));
+  }
+
   // ---------- Major options (Ben, 13 December 2026: feedback on the undergraduate options) ----------
 
   function truthy(v) { return v === true || String(v == null ? '' : v).trim().toUpperCase() === 'TRUE'; }
@@ -787,6 +910,8 @@ function planView_(E) {
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
     offSheet: offSheet, results: results, splitNotes: splitNotes, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
+    readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
+    readyMerge: readyMerge, readyItemText: readyItemText,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, details: details,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts
   };

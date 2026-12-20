@@ -392,10 +392,10 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
-// getPlannerData, savePlannerFields, savePlannerMoves, savePlannerRow, dismissPlannerNote and bringBackPlannerNote check access
-// themselves (plannerAccess_): the planner block at the end tests them.
+// getPlannerData, savePlannerFields, savePlannerMoves, savePlannerRow, dismissPlannerNote, bringBackPlannerNote,
+// markPlannerReady and endPlannerReady check access themselves (plannerAccess_): the planner block at the end tests them.
 const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow',
-  'dismissPlannerNote', 'bringBackPlannerNote'];
+  'dismissPlannerNote', 'bringBackPlannerNote', 'markPlannerReady', 'endPlannerReady'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
@@ -3700,6 +3700,224 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const still = plain(S('getPlannerData')({ prefix: 'ARCHY' }));
     assert.deepStrictEqual([still.error, still.dismissals, S('plannerDismissalMarks_')(nss)(o1r, nById)], ['', [], ''], 'an unreadable tab: no dismissals, no marks');
 
+    // "Ready to submit" (PLAN.md, step 6, "Sixth Part"; Ben, 17 and 19 December 2026) on the same made-up forecast: ARCHY
+    // 2027-28 has ARCHY 205 (M/W 10:30 to 11:50) and ARCHY 310 (M/W/F 9:00), each a P1 must-fix.
+    {
+      notes = null;
+      nlock.length = 0;
+      let onLock = null;
+      ctx.LockService = { getScriptLock: () => ({ tryLock: ms => { nlock.push('try ' + ms); if (onLock) onLock(); return lockOk; }, releaseLock: () => nlock.push('release') }) };
+      const logRows = [];
+      const keepGet = nss.getSheetByName;
+      nss.getSheetByName = n => n === 'Planner changes' ? (logRows.length ? tabOf(logRows) : null) : keepGet(n);
+      const mk = (who, req) => { as(who); const y = S('markPlannerReady')(req); walk(y, 'mark reply'); return plain(y); };
+      const nr = (who, req) => { as(who); const y = S('endPlannerReady')(req); walk(y, 'Not ready reply'); return plain(y); };
+      const rd = who => { as(who); const y = S('getPlannerData')({ prefix: 'ARCHY' }); walk(y, 'reply with a Ready mark'); return plain(y); };
+      const dg = row => S('planRowDigest_')(row.map(shownOf));
+      const pd_ = S('planRowDigest_');
+      assert.deepStrictEqual([pd_(['x', 'AU', '2027', '', ' ']), pd_(['y', 'AU', '2027']), pd_([]), pd_(null), /^[0-9a-f]{8}$/.test(pd_(['', 'BIO A', 201]))],
+        [pd_(['z', 'AU', '2027']), pd_(['z', 'AU', '2027']), '811c9dc5', '811c9dc5', true], 'a digest leaves out column A and blank cells at the end');
+      assert.notStrictEqual(pd_(['x', 'AU', '', '2027']), pd_(['x', 'AU', '2027']), 'a blank cell inside the row counts');
+      assert.notStrictEqual(pd_(['x', 'AU 2027']), pd_(['x', 'AU', '2027']), 'cells are kept apart');
+      const want = { sheet: 'ARCHY', year: '2027-28', again: '' };
+      const reload = ' Reload the page to read the planning sheets again; a reload loses Undo, Redo and the list of removed courses.';
+      const rows0 = nfiles[ids.ARCHY]['2027-28'];
+      // Starts that P1 allows: 10:00 for 80 minutes before 2:30, 9:30 for 50 minutes, 1:00 PM for 80 minutes.
+      const MW10 = { N: 'X', P: 'X', S: t(10, 0), T: t(11, 20) }, MWF930 = { N: 'X', P: 'X', R: 'X', S: t(9, 30), T: t(10, 20) };
+      const TTH10 = { O: 'X', Q: 'X', S: t(10, 0), T: t(11, 20) }, TTH1 = { O: 'X', Q: 'X', S: t(13, 0), T: t(14, 20) };
+      const r205 = course('AU', 2027, 'ARCHY', 205, MW10);
+      let pd = rd('owner@uw.edu');
+      assert.deepStrictEqual(pd.ready, { mark: null, changed: [] }, 'no mark yet');
+      // What blocks the year, for the page's button and the server's check; the page passes the terms it has worked out.
+      const byTerm = pl => V.terms(pl).map(tm => { const sorted = V.sortCards(pl, pl.sections, tm.quarter); return { t: tm, sorted, counts: V.counts(V.results(pl, pl.sections, tm), sorted) }; });
+      assert.deepStrictEqual(plain(V.readyBlockers(pd.plan, pd.plan.sections)), { must: 2, waiting: 0, text: '2 to fix in Autumn 2027' }, 'P1 blocks the year');
+      assert.deepStrictEqual(plain(V.readyBlockers(pd.plan, pd.plan.sections, byTerm(pd.plan))), plain(V.readyBlockers(pd.plan, pd.plan.sections)), 'the same from the page\'s terms');
+      // Two rows with one name: the copy lists both digests, in one order whatever the rows' order.
+      const twinA = Object.assign({}, pd.plan.sections.find(c => c.number === '205'), { id: 'ta', digest: 'bbbbbbbb' }), twinB = Object.assign({}, twinA, { id: 'tb', digest: 'aaaaaaaa' });
+      assert.deepStrictEqual([plain(V.readyDigests(pd.plan, [twinA, twinB])), plain(V.readyDigests(pd.plan, [twinB, twinA]))],
+        [{ 'AU 2027 ARCHY 205 A': ['aaaaaaaa', 'bbbbbbbb'] }, { 'AU 2027 ARCHY 205 A': ['aaaaaaaa', 'bbbbbbbb'] }], 'two rows with one name, in either order');
+      assert.deepStrictEqual(plain(V.readyDigests(pd.plan, [Object.assign({}, twinA, { digest: undefined }), Object.assign({}, twinA, { sheet: 'ANTH' })])), {}, 'only the focus sheet\'s rows with a digest');
+
+      // Refusals, each before anything is written and before the lock is asked for.
+      const noSheet = 'The page did not say which planning sheet to mark ready, so nothing was saved.';
+      const readyRefusals = [
+        ['', want, 'The planner cannot see which account you are signed in with, so it saved nothing.'],
+        ['student@uw.edu', want, 'You can view this plan but not change it, so you cannot mark it ready.'],
+        ['ed.archy@uw.edu', Object.assign({}, want, { sheet: 'HIST' }), noSheet],
+        ['ed.archy@uw.edu', Object.assign({}, want, { sheet: 5 }), noSheet],
+        ['ed.archy@uw.edu', Object.assign({}, want, { again: 'x'.repeat(65) }), noSheet],
+        ['ed.archy@uw.edu', Object.assign({}, want, { year: '2030-31' }), 'The planner marks only the academic years on the Dashboard ready, so nothing was saved.'],
+        ['ed.bioa@uw.edu', want, 'You may not change the ARCHY planning sheet, so you cannot mark it ready.'],
+        ['ed.archy@uw.edu', want, 'ARCHY 2027-28 cannot be marked ready yet: 2 to fix in Autumn 2027.' + reload],
+        ['ed.bioa@uw.edu', { sheet: 'BIO A', year: '2027-28', again: '' }, 'The planner found no course rows on the 2027-28 tab of the BIO A planning sheet, so it did not mark the year ready.']
+      ];
+      readyRefusals.forEach(([who, req, msg], i) => {
+        const y = mk(who, req);
+        assert.deepStrictEqual([y.ok, y.message, y.mark], [false, msg, null], 'mark refusal ' + i);
+      });
+      assert.deepStrictEqual([notes, nlock], [null, []], 'the refusals wrote nothing and took no lock');
+
+      // ARCHY 205 moves to 10:00 and ARCHY 310 to 9:30: nothing blocks the year.
+      const r310b = course('AU', 2027, 'ARCHY', 310, MWF930);
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r205, r310b];
+      pd = rd('owner@uw.edu');
+      assert.strictEqual(V.readyBlockers(pd.plan, pd.plan.sections).text, '', 'nothing blocks');
+      const waits = pd.plan.sections.map(c => c.number === '310' ? Object.assign({}, c, { start: null, end: null }) : c);
+      const c205 = pd.plan.sections.find(c => c.number === '205' && c.tab === '2027-28');
+      waits.push(Object.assign({}, c205, { id: 'x1', quarter: 'WI', year: '2028', start: null, end: null }), Object.assign({}, c205, { id: 'x2', quarter: 'SU' }));
+      assert.deepStrictEqual(plain(V.readyBlockers(pd.plan, waits)), { must: 0, waiting: 3,
+        text: '1 waiting for a time in Autumn 2027, 1 waiting for a time in Winter 2028 and 1 row with a quarter other than AU, WI or SP' }, 'courses waiting for a time, and a quarter the grid does not have');
+      assert.strictEqual(V.readyBlockers(pd.plan, waits.filter(c => c.id !== 'x2' && c.id !== 'x1')).text, '1 waiting for a time in Autumn 2027', 'one course waiting');
+      lockOk = false;
+      assert.strictEqual(mk('ed.archy@uw.edu', want).message, 'Another change is being saved. Try again in a moment.', 'the lock is busy');
+      assert.deepStrictEqual([notes, nlock], [null, ['try 10000']], 'nothing written');
+      lockOk = true;
+      nlock.length = 0;
+      // A row changed between the plan's read and the lock: refused.
+      onLock = () => { nfiles[ids.ARCHY]['2027-28'][1] = course('AU', 2027, 'ARCHY', 205, Object.assign({ I: 'Someone' }, MW10)); };
+      let x = mk('ed.archy@uw.edu', want);
+      assert.deepStrictEqual([x.ok, x.message, notes, nlock], [false, 'A row of ARCHY 2027-28 changed while the planner checked the year, so it was not marked ready. Try again in a moment.', null, ['try 10000', 'release']],
+        'a row changed meanwhile');
+      // Sorted meanwhile: the same rows, so the year is marked.
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r205, r310b];
+      nlock.length = 0;
+      onLock = () => { const tb = nfiles[ids.ARCHY]['2027-28']; tb.splice(1, 2, tb[2], tb[1]); };
+      x = mk('ed.archy@uw.edu', want);
+      onLock = null;
+      assert.deepStrictEqual([x.ok, x.message, x.already], [true, 'Marked ARCHY 2027-28 ready to submit. Everyone who opens the planner sees the mark, with your email.', undefined], 'marked, though the tab was sorted');
+      const mark1 = x.mark;
+      assert.deepStrictEqual(mark1, { id: mark1.id, at: mark1.at, when: '2026-12-17', who: 'ed.archy@uw.edu', sheet: 'ARCHY', year: '2027-28' }, 'the mark, for the page');
+      assert.deepStrictEqual(nlock, ['try 10000', 'release'], 'under the lock');
+      const fp1 = JSON.stringify({ 'AU 2027 ARCHY 205 A': [dg(r205)], 'AU 2027 ARCHY 310 A': [dg(r310b)] });
+      assert.deepStrictEqual(notes.rows[1].filter((v, i) => i !== 1), [mark1.id, 'ed.archy@uw.edu', 'Ready', 'ARCHY', '2027-28', '', '', 'Ready | ARCHY | 2027-28', '2 rows', '', fp1, '', ''], 'the Ready row, with a copy of the rows');
+      assert(typeof notes.rows[1][1].getTime === 'function' && notes.rows[1][1].getTime() === mark1.at, 'When is the time');
+      assert.deepStrictEqual(Array.from({ length: 14 }, (_, j) => notes.formats['2,' + (j + 1)]), ['@', 'yyyy-mm-dd hh:mm'].concat(Array(12).fill('@')), 'every cell is text but the time');
+      // Asked again (two pages): no second row.
+      x = mk('owner@uw.edu', want);
+      assert.deepStrictEqual([x.ok, x.already, x.message, x.mark.id, notes.rows.length], [true, true, 'ARCHY 2027-28 was marked ready already, by ed.archy@uw.edu on 2026-12-17.', mark1.id, 2], 'marked already');
+      // Every visitor sees the mark, with the email (Ben, 17 December 2026).
+      pd = rd('student@uw.edu');
+      assert.deepStrictEqual(pd.ready, { mark: mark1, changed: [] }, 'the mark for a viewer, with nothing changed');
+
+      // Changes after the mark: ARCHY 205 in the sheet, ARCHY 310 through the planner, ARCHY 234 added through the
+      // planner. Planner changes rows before the mark, or for another tab or sheet, name no one.
+      const later = new Date(mark1.at + 60000), earlier = new Date(mark1.at - 3600000);
+      const r205b = course('AU', 2027, 'ARCHY', 205, Object.assign({ I: 'Someone' }, MW10));
+      const r310c = course('AU', 2027, 'ARCHY', 310, Object.assign({ M: 35 }, MWF930));
+      const r234 = course('AU', 2027, 'ARCHY', 234, TTH1);
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, r205b];
+      logRows.push(['When', 'Who', 'Sheet', 'Tab', 'Row', 'Course', 'Field', 'Was', 'Now'],
+        [earlier, 'early@uw.edu', 'ARCHY', '2027-28', 2, 'AU ARCHY 205 A', 'Instructor', 'TBA', 'Someone'],
+        [later, 'tab@uw.edu', 'ARCHY', '2026-27', 2, 'AU ARCHY 205 A', 'Instructor', 'TBA', 'Someone'],
+        [later, 'sheet@uw.edu', 'ANTH', '2027-28', 2, 'AU ARCHY 205 A', 'Instructor', 'TBA', 'Someone'],
+        [later, 'ed.archy@uw.edu', 'ARCHY', '2027-28', 3, 'AU ARCHY 310 A', 'Enrollment', '40', '35'],
+        [later, 'owner@uw.edu', 'ARCHY', '2027-28', 3, ' au  archy 310 a ', 'Enrollment', '35', '35'],
+        [later, 'ed.archy@uw.edu', 'ARCHY', '2027-28', 3, 'AU ARCHY 310 A', 'Enrollment', '35', '35'],
+        ['', 'blank@uw.edu', 'ARCHY', '2027-28', 3, 'AU ARCHY 205 A', 'Enrollment', '35', '35'],
+        [later, 'ed.archy@uw.edu', 'ARCHY', '2027-28', 4, 'AU ARCHY 234 A', 'Row added', 'blank row', 'Quarter: AU']);
+      const changed1 = [{ name: 'AU 2027 ARCHY 205 A', kind: 'changed', who: [] }, { name: 'AU 2027 ARCHY 234 A', kind: 'added', who: ['ed.archy@uw.edu'] },
+        { name: 'AU 2027 ARCHY 310 A', kind: 'changed', who: ['ed.archy@uw.edu', 'owner@uw.edu'] }];
+      pd = rd('student@uw.edu');
+      assert.deepStrictEqual(pd.ready, { mark: mark1, changed: changed1 }, 'changed since marked ready, with who changed each course through the planner');
+      assert.deepStrictEqual(pd.ready.changed.map(V.readyItemText), ['AU 2027 ARCHY 205 A: changed in the sheet', 'AU 2027 ARCHY 234 A: added by ed.archy@uw.edu',
+        'AU 2027 ARCHY 310 A: changed by ed.archy@uw.edu and owner@uw.edu'], 'as the page writes them');
+      // The Planner changes columns are found by their headings.
+      const moved = logRows.map(rw => [rw[5], rw[0], rw[1], rw[2], rw[3], rw[4], rw[6], rw[7], rw[8]]);
+      logRows.splice(0, logRows.length, ...moved);
+      assert.deepStrictEqual(rd('student@uw.edu').ready.changed, changed1, 'Planner changes columns found by heading');
+      // A course removed.
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r234, r205b];
+      assert.deepStrictEqual(rd('student@uw.edu').ready.changed.map(c => [c.name, c.kind]), [['AU 2027 ARCHY 205 A', 'changed'], ['AU 2027 ARCHY 234 A', 'added'], ['AU 2027 ARCHY 310 A', 'removed']], 'removed');
+      // A copy that cannot be read: the mark, and no list.
+      const keepFp = notes.rows[1][11];
+      notes.rows[1][11] = 'not a copy';
+      assert.deepStrictEqual(rd('student@uw.edu').ready, { mark: mark1, changed: [], broken: true }, 'a copy that cannot be read');
+      notes.rows[1][11] = '[]';
+      assert.strictEqual(rd('student@uw.edu').ready.broken, true, 'a list is not a copy either');
+      notes.rows[1][11] = '{"AU 2027 ARCHY 205 A":"abc"}';
+      assert.deepStrictEqual(rd('student@uw.edu').ready, { mark: mark1, changed: [], broken: true }, 'nor is one whose entries are not lists: the mark still shows');
+      notes.rows[1][11] = keepFp;
+
+      // Mark ready again.
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, r205b];
+      nlock.length = 0;
+      x = mk('owner@uw.edu', Object.assign({}, want, { again: 'not-the-mark' }));
+      assert.deepStrictEqual([x.ok, x.message, notes.rows.length], [false, 'The Ready mark of ARCHY 2027-28 has changed since the page read it, so nothing was saved.' + reload, 2], 'again, with a mark the page did not read');
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, course('AU', 2027, 'ARCHY', 205, Object.assign({ I: 'Someone' }, MWF9))];
+      x = mk('owner@uw.edu', Object.assign({}, want, { again: mark1.id }));
+      assert.deepStrictEqual([x.ok, x.message, notes.rows.length], [false, 'ARCHY 2027-28 cannot be marked ready yet: 1 to fix in Autumn 2027.' + reload, 2], 'again, while P1 blocks');
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, r205b];
+      nlock.length = 0;
+      x = mk('owner@uw.edu', Object.assign({}, want, { again: mark1.id }));
+      assert.deepStrictEqual([x.ok, x.message, x.mark.who, nlock], [true, 'Marked ARCHY 2027-28 ready again, with its rows as they are now.', 'owner@uw.edu', ['try 10000', 'release']], 'marked ready again');
+      const mark2 = x.mark;
+      assert.deepStrictEqual([notes.rows.length, notes.rows[2][0], notes.rows[2][9], notes.rows[2][11], notes.rows[2][12]],
+        [3, mark2.id, '3 rows', JSON.stringify({ 'AU 2027 ARCHY 205 A': [dg(r205b)], 'AU 2027 ARCHY 234 A': [dg(r234)], 'AU 2027 ARCHY 310 A': [dg(r310c)] }), ''], 'a new row with a new copy');
+      assert.deepStrictEqual([typeof notes.rows[1][12].getTime, notes.formats['2,13'], notes.rows[1][13]], ['function', 'yyyy-mm-dd hh:mm', 'owner@uw.edu'], 'the old mark ends, with who');
+      pd = rd('ed.archy@uw.edu');
+      assert.deepStrictEqual(pd.ready, { mark: mark2, changed: [] }, 'the new mark, with nothing changed since');
+      // Of two marks not ended, the newer is in force.
+      notes.rows.push(['old-open', earlier, 'ed.archy@uw.edu', 'Ready', 'ARCHY', '2027-28', '', '', 'Ready | ARCHY | 2027-28', '1 row', '', '{}', '', '']);
+      notes.rows.push(['other-year', later, 'ed.archy@uw.edu', 'Ready', 'ARCHY', '2026-27', '', '', 'Ready | ARCHY | 2026-27', '1 row', '', '{}', '', '']);
+      notes.rows.push(['other-sheet', later, 'ed.anth@uw.edu', 'Ready', 'ANTH', '2027-28', '', '', 'Ready | ANTH | 2027-28', '1 row', '', '{}', '', '']);
+      notes.rows.push(['a-dismissal', later, 'ed.archy@uw.edu', 'Dismissed', 'ARCHY', '2027-28', 'AU 2027', 'O1', 'O1 | x', '', 'why', 'fp', '', '']);
+      assert.strictEqual(rd('student@uw.edu').ready.mark.id, mark2.id, 'the newest mark of the sheet and year, of the Ready rows only');
+
+      // Not ready.
+      const notRefusals = [
+        ['', { id: mark2.id }, 'The planner cannot see which account you are signed in with, so it saved nothing.'],
+        ['student@uw.edu', { id: mark2.id }, 'You can view this plan but not change it, so you cannot take its Ready mark away.'],
+        ['ed.archy@uw.edu', { id: '' }, 'The page did not say which Ready mark to take away, so nothing was saved.'],
+        ['ed.archy@uw.edu', { id: 7 }, 'The page did not say which Ready mark to take away, so nothing was saved.'],
+        ['ed.archy@uw.edu', { id: 'x'.repeat(65) }, 'The page did not say which Ready mark to take away, so nothing was saved.'],
+        ['ed.archy@uw.edu', { id: 'id-none' }, 'That Ready mark is no longer on the Planner notes tab, so nothing was saved.' + reload],
+        ['ed.archy@uw.edu', { id: 'a-dismissal' }, 'That Ready mark is no longer on the Planner notes tab, so nothing was saved.' + reload],
+        ['ed.archy@uw.edu', { id: 'other-sheet' }, 'You may not change the ANTH planning sheet, so you cannot take its Ready mark away.'],
+        ['ed.bioa@uw.edu', { id: mark2.id }, 'You may not change the ARCHY planning sheet, so you cannot take its Ready mark away.']
+      ];
+      notRefusals.forEach(([who, req, msg], i) => {
+        const y = nr(who, req);
+        assert.deepStrictEqual([y.ok, y.message, y.id], [false, msg, ''], 'Not ready refusal ' + i);
+      });
+      lockOk = false;
+      assert.strictEqual(nr('ed.archy@uw.edu', { id: mark2.id }).message, 'Another change is being saved. Try again in a moment.', 'the lock is busy');
+      lockOk = true;
+      assert.deepStrictEqual([notes.rows[2][12], notes.rows[3][12], notes.rows[5][12], notes.rows[6][12]], ['', '', '', ''], 'the refusals ended nothing');
+      nlock.length = 0;
+      x = nr('ed.archy@uw.edu', { id: mark2.id });
+      assert.deepStrictEqual([x, nlock], [{ ok: true, message: 'ARCHY 2027-28 is no longer marked ready.', id: mark2.id }, ['try 10000', 'release']], 'Not ready, under the lock');
+      assert.deepStrictEqual([typeof notes.rows[2][12].getTime, notes.formats['3,13'], notes.rows[2][13], notes.formats['3,14']], ['function', 'yyyy-mm-dd hh:mm', 'ed.archy@uw.edu', '@'], 'Ended and Ended by');
+      assert.deepStrictEqual(nr('owner@uw.edu', { id: mark2.id }), { ok: true, message: 'That Ready mark was taken away already.', id: mark2.id }, 'taken away already');
+      assert.strictEqual(rd('student@uw.edu').ready.mark.id, 'old-open', 'the older mark not ended is in force again');
+      assert.strictEqual(nr('owner@uw.edu', { id: 'old-open' }).ok, true, 'and ends the same way');
+      assert.deepStrictEqual(rd('student@uw.edu').ready, { mark: null, changed: [] }, 'no mark now');
+
+      // A copy too long for one cell is refused before the lock.
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, r205b, course('AU', 2027, 'ARCHY', 999, Object.assign({ F: 'A'.repeat(46000) }, TTH10))];
+      nlock.length = 0;
+      x = mk('ed.archy@uw.edu', want);
+      assert.deepStrictEqual([x.ok, x.message, nlock, notes.rows.length], [false, 'ARCHY 2027-28 has too many rows for the Planner notes tab to keep a copy, so it was not marked ready.', [], 7], 'too long');
+      nfiles[ids.ARCHY]['2027-28'] = [planHeads, r310c, r234, r205b];
+      // A failed write: a plain sentence for the page, Google's text for the log only.
+      notes.fail = true;
+      logged.length = 0;
+      x = mk('ed.archy@uw.edu', want);
+      assert.deepStrictEqual([x.ok, x.message], [false, 'The year could not be marked ready. The script owner can see why in the script’s executions log.'], 'a failed write');
+      assert(!JSON.stringify(x).includes('secret-detail') && logged.some(m => /secret-detail/.test(m)), 'the reason is logged, not sent');
+      x = nr('ed.archy@uw.edu', { id: 'other-year' });
+      assert.deepStrictEqual([x.ok, x.message], [false, 'The Ready mark could not be taken away. The script owner can see why in the script’s executions log.'], 'a failed Not ready');
+      notes.fail = false;
+      // A tab that cannot be read: no mark, a sentence that says so, and the plan.
+      notes = badNotes;
+      logged.length = 0;
+      pd = rd('student@uw.edu');
+      assert.deepStrictEqual([pd.error, !!pd.plan, pd.ready], ['', true, { mark: null, changed: [],
+        error: 'Whether ARCHY 2027-28 is marked ready could not be read. The script owner can see why in the script’s executions log.' }], 'an unreadable Planner notes tab');
+      assert(!JSON.stringify(pd).includes('secret-detail') && logged.some(m => /secret-detail/.test(m)), 'logged, not sent');
+      nfiles[ids.ARCHY]['2027-28'] = rows0;
+      nss.getSheetByName = keepGet;
+    }
+
     ctx.SpreadsheetApp = keep.app;
     ctx.LockService = keep.lock;
     ctx.Utilities = keep.util;
@@ -3710,7 +3928,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
 
   ctx.SpreadsheetApp = savedApp;
   vm.runInContext('settingsCache_ = null', ctx);
-  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log; Instructor, Enrollment and Room Request: entry rules, plain text, formulas, read-back and undo), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells), dismissPlannerNote and bringBackPlannerNote (refusals, lock, rows, headings found by name, history, marks): all checks pass');
+  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log; Instructor, Enrollment and Room Request: entry rules, plain text, formulas, read-back and undo), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells), dismissPlannerNote and bringBackPlannerNote (refusals, lock, rows, headings found by name, history, marks), markPlannerReady and endPlannerReady (blockers, refusals, lock, a copy of the rows, changes since and who made them, again, Not ready): all checks pass');
 }
 
 // ---------- Course planner, step 4: the grid (PlannerView.gs, PlannerPage.html) ----------
@@ -4013,9 +4231,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const el = id => els[id] || (els[id] = new El('div', id));
     doc.getElementById = el;
     doc.createElement = tag => new El(tag);
-    // The elements Tab can reach, in the page's order: the header, the note and save lines, the tray and its lists, the
-    // grid, the panel, then the box.
-    doc.querySelectorAll = () => ['quarters', 'undo', 'redo', 'note', 'saveState', 'trayList', 'newCourse', 'newList', 'noMeetList', 'otherBox', 'removedBox', 'grid',
+    // The elements Tab can reach, in the page's order: the header, the Ready band, the note and save lines, the tray and
+    // its lists, the grid, the panel, then the box.
+    doc.querySelectorAll = () => ['quarters', 'undo', 'redo', 'readyBar', 'note', 'saveState', 'trayList', 'newCourse', 'newList', 'noMeetList', 'otherBox', 'removedBox', 'grid',
       'panelHead', 'panelBody', 'tip']
       .flatMap(id => el(id).all()).filter(e => /^(button|a|input|select|textarea|summary)$/.test(e.tagName));
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
@@ -4028,7 +4246,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       savePlannerRow(request) { (this.rowSaves = this.rowSaves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
       // And a dismissal, or a note brought back (step 6, sixth part).
       dismissPlannerNote(request) { (this.noteReqs = this.noteReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
-      bringBackPlannerNote(request) { (this.backReqs = this.backReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); } };
+      bringBackPlannerNote(request) { (this.backReqs = this.backReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
+      // And a Ready mark made, or taken away ("Ready to submit").
+      markPlannerReady(request) { (this.readyReqs = this.readyReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
+      endPlannerReady(request) { (this.endReqs = this.endReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); } };
     // Timers wait in a queue until the test runs them (flush), so a delay can be checked step by step.
     const timers = new Map(), intervals = new Map();
     let timerId = 0;
@@ -5787,12 +6008,197 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const nc = gn.el('panelBody').all().find(e => e.tagName === 'p' && e.className === 'think-text');
     const outside = btnIn(gn.el('panelBody'), /^Dismiss$/).filter(b => !gn.el('panelBody').all().filter(e => e.tagName === 'li').some(li => li.contains(b)));
     assert.deepStrictEqual([/has no Core courses/.test(nc.textContent), gn.el('panelBody').children.slice(-1)[0] === nc, outside.length], [true, true, 0], 'a not-checked C1 note has no controls' + tag);
+    // "Ready to submit" (PLAN.md, step 6, "Sixth Part"; Ben, 17 and 19 December 2026): the band under the header.
+    const withReady = (access, ready, p) => Object.assign(replyFor(access, p), { dismissals: [] }, ready === undefined ? {} : { ready: dropNulls(ready) });
+    const rBar = gg => gg.el('readyBar');
+    const rParas = gg => rBar(gg).all().filter(e => e.tagName === 'p').map(e => e.textContent);
+    const rBtns = gg => btnIn(rBar(gg), /./).map(b => [b.textContent, b.disabled]);
+    const rBtn = (gg, re) => btnIn(rBar(gg), re)[0];
+    const rItems = gg => rBar(gg).all().filter(e => e.tagName === 'li').map(e => e.textContent);
+    const viewerAccess = { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false };
+    const anthAccess = { email: 'anth@uw.edu', isScriptUser: false, sheets: ['ANTH'], editor: true };
+    const blocked = 'ARCHY 2027-28 cannot be marked ready yet: 1 to fix in Autumn 2027, 1 waiting for a time in Autumn 2027 and 1 row with a quarter other than AU, WI or SP.';
+    const afterMark = ' ARCHY 2027-28 is marked ready to submit, so the change shows under “Changed since marked ready”.';
+    // An editor while the year is blocked: the button is disabled and the line beside it says why.
+    let gr = runGrid(strip, r => r.ok(withReady(owner)));
+    assert.deepStrictEqual([rBar(gr).hidden, rBtns(gr), rParas(gr)], [false, [['Ready to submit', true]], [blocked]], 'blocked: a disabled button and why' + tag);
+    assert.deepStrictEqual([rBtn(gr, /^Ready to submit$/).getAttribute('aria-describedby'), rBar(gr).all().find(e => e.id === 'readyWhy').textContent], ['readyWhy', blocked],
+      'the button is described by the line' + tag);
+    // A viewer, and an editor of another sheet, see nothing while the year is not marked.
+    for (const who of [viewerAccess, anthAccess]) assert.strictEqual(rBar(runGrid(strip, r => r.ok(withReady(who)))).hidden, true, who.email + ': no band' + tag);
+
+    // Nothing blocks the year: Ready to submit, a failure, a Dismiss while the mark waits, then the mark.
+    const fineSecs = optSecs.filter(c => c.id !== a6.id && c.id !== a8.id).map(c => c.id === a1.id ? Object.assign({}, c, { start: 510, end: 560 }) : c);
+    const finePlan = Object.assign({}, optPlan, { sections: fineSecs });
+    const nothing = 'Nothing blocks ARCHY 2027-28. Marking it ready records your email and the time, and sends nothing to anyone.';
+    gr = runGrid(strip, r => r.ok(withReady(owner, { mark: null, changed: [] }, finePlan)));
+    assert.deepStrictEqual([rBtns(gr), rParas(gr), gr.el('status').className], [[['Ready to submit', false]], [nothing], 'status good'], 'nothing blocks: the button' + tag);
+    rBtn(gr, /^Ready to submit$/).click();
+    assert.deepStrictEqual([gr.runner.readyReqs.map(x => x.request), gr.el('note').textContent, rBtns(gr)],
+      [[{ sheet: 'ARCHY', year: '2027-28', again: '' }], 'Marking ARCHY 2027-28 ready to submit… The server reads the planning sheets first, which takes a few seconds.', [['Marking…', true]]],
+      'Ready to submit sends the sheet and the year, and waits' + tag);
+    const rThink = () => gr.el('panelBody').all().find(e => e.tagName === 'li' && e.className === 'think');
+    btnIn(rThink(), /^Dismiss$/)[0].click();
+    assert.deepStrictEqual([gr.el('note').textContent, gr.runner.noteReqs], ['Wait for the server to answer about the Ready mark, then try again.', undefined], 'notes wait for the mark' + tag);
+    gr.runner.readyReqs[0].fail(new Error('Exceeded maximum execution time'));
+    assert.deepStrictEqual([gr.el('note').textContent, rBtns(gr), gr.doc.activeElement === rBtn(gr, /^Ready to submit$/)],
+      ['The server refused or failed, so ARCHY 2027-28 was not marked ready: Exceeded maximum execution time', [['Ready to submit', false]], true], 'a failure: the button again, with the focus' + tag);
+    rBtn(gr, /^Ready to submit$/).click();
+    const m1 = { id: 'm-1', at: 1797600000000, when: '2026-12-19', who: 'owner@uw.edu', sheet: 'ARCHY', year: '2027-28' };
+    const marked = 'Marked ARCHY 2027-28 ready to submit. Everyone who opens the planner sees the mark, with your email.';
+    gr.runner.readyReqs[1].ok({ ok: true, message: marked, mark: m1 });
+    assert.deepStrictEqual([rParas(gr), rBtns(gr), gr.el('note').textContent, gr.doc.activeElement === rBtn(gr, /^Not ready$/)],
+      [['Marked ready to submit by owner@uw.edu on 2026-12-19.'], [['Not ready', false]], marked, true], 'marked: who and when, and Not ready, with the focus; no Mark ready again' + tag);
+    // A move saved after the mark: the save line says so, the course is listed, and Mark ready again appears.
+    gr.boxes(a1.id)[0].click();
+    gr.cell(0, 630).click();
+    const moveMsg = 'Saved to the ARCHY planning sheet: ARCHY 205 A now meets M/W/F 10:30 AM to 11:20 AM.';
+    gr.runner.moves[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: moveMsg, rows: [{ days: MWF, start: 630, end: 680 }] }));
+    assert.deepStrictEqual([gr.el('saveState').textContent, rItems(gr), rBtns(gr)],
+      [moveMsg + afterMark, ['AU 2027 ARCHY 205 A: changed by owner@uw.edu'], [['Mark ready again', false], ['Not ready', false]]], 'a move saved after the mark' + tag);
+    const rDet = () => rBar(gr).all().find(e => e.tagName === 'details');
+    assert.deepStrictEqual([rDet().children[0].textContent, rDet().getAttribute('open')], ['Changed since marked ready (1)', ''], 'the list, open' + tag);
+    // Undo puts the course back where the mark had it: nothing is listed, and the save line says nothing of the mark.
+    gr.el('undo').click();
+    gr.runner.moves[1].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: MWF, start: 510, end: 560 }] }));
+    assert.deepStrictEqual([gr.el('saveState').textContent, rItems(gr), rBtns(gr)], ['Saved.', [], [['Not ready', false]]], 'back as marked: no list' + tag);
+    gr.el('redo').click();
+    gr.runner.moves[2].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: 'Saved.', rows: [{ days: MWF, start: 630, end: 680 }] }));
+    // The list's open state lasts through a redraw.
+    rDet().open = false;
+    gr.fire(rDet(), 'toggle');
+    gr.el('quarters').children[1].click();
+    assert.deepStrictEqual([rDet().getAttribute('open'), (gr.runner.moves || []).length], [null, 3], 'closed stays closed through a redraw' + tag);
+    gr.el('quarters').children[0].click();
+    rDet().open = true;
+    gr.fire(rDet(), 'toggle');
+    // Mark ready again: refused, then done.
+    rBtn(gr, /^Mark ready again$/).click();
+    assert.deepStrictEqual([gr.runner.readyReqs[2].request, gr.el('note').textContent, rBtns(gr)],
+      [{ sheet: 'ARCHY', year: '2027-28', again: 'm-1' }, 'Marking ARCHY 2027-28 ready again… The server reads the planning sheets first, which takes a few seconds.', [['Marking…', true], ['Not ready', true]]],
+      'Mark ready again sends the mark\'s id' + tag);
+    const moved = 'The Ready mark of ARCHY 2027-28 has changed since the page read it, so nothing was saved.';
+    gr.runner.readyReqs[2].ok({ ok: false, message: moved, mark: null });
+    assert.deepStrictEqual([gr.el('note').textContent, rItems(gr).length, gr.doc.activeElement === rBtn(gr, /^Mark ready again$/)], [moved, 1, true], 'a refusal keeps the mark and the list' + tag);
+    assert.strictEqual(gr.el('saveState').textContent, 'Saved.' + afterMark, 'before: the save line names the list' + tag);
+    rBtn(gr, /^Mark ready again$/).click();
+    gr.runner.readyReqs[3].ok({ ok: true, message: 'Marked ARCHY 2027-28 ready again, with its rows as they are now.', mark: Object.assign({}, m1, { id: 'm-2' }) });
+    assert.deepStrictEqual([rParas(gr), rItems(gr), rBtns(gr), gr.doc.activeElement === rBtn(gr, /^Not ready$/), gr.el('saveState').textContent],
+      [['Marked ready to submit by owner@uw.edu on 2026-12-19.'], [], [['Not ready', false]], true, ''], 'marked again: the list starts over, and the save line no longer names it' + tag);
+    // Not ready: refused, then done; the focus goes back to Ready to submit.
+    rBtn(gr, /^Not ready$/).click();
+    assert.deepStrictEqual([gr.runner.endReqs.map(x => x.request), gr.el('note').textContent, rBtns(gr)], [[{ id: 'm-2' }], 'Taking the Ready mark away…', [['Taking the mark away…', true]]],
+      'Not ready sends the mark\'s id' + tag);
+    gr.runner.endReqs[0].ok({ ok: false, message: 'Another change is being saved. Try again in a moment.', id: '' });
+    assert.deepStrictEqual([rBtns(gr), gr.doc.activeElement === rBtn(gr, /^Not ready$/)], [[['Not ready', false]], true], 'a refusal: Not ready again, with the focus' + tag);
+    rBtn(gr, /^Not ready$/).click();
+    gr.runner.endReqs[1].ok({ ok: true, message: 'ARCHY 2027-28 is no longer marked ready.', id: 'm-2' });
+    assert.deepStrictEqual([rParas(gr), rBtns(gr), gr.el('note').textContent, gr.doc.activeElement === rBtn(gr, /^Ready to submit$/)],
+      [[nothing], [['Ready to submit', false]], 'ARCHY 2027-28 is no longer marked ready.', true], 'not marked: Ready to submit, with the focus' + tag);
+    // Someone else marked it first: their mark, and no list, since the page cannot tell what changed since.
+    rBtn(gr, /^Ready to submit$/).click();
+    gr.runner.readyReqs[4].ok({ ok: true, already: true, message: 'ARCHY 2027-28 was marked ready already, by ed@uw.edu on 2026-12-19.', mark: Object.assign({}, m1, { id: 'm-3', who: 'ed@uw.edu' }) });
+    assert.deepStrictEqual(rParas(gr), ['Marked ready to submit by ed@uw.edu on 2026-12-19.', 'Reload the page to see whether any course changed since it was marked.'], 'marked already' + tag);
+    // Changes waiting to be saved go first.
+    gr.boxes(a1.id)[0].click();
+    gr.cell(0, 690).click();
+    rBtn(gr, /^Not ready$/).click();
+    assert.deepStrictEqual([gr.el('note').textContent, gr.runner.endReqs.length], ['Wait until the changes are saved to the planning sheet, then try again.', 2], 'no Not ready while a move waits' + tag);
+
+    // Ready to submit waits for changes still to be saved.
+    const gw3 = runGrid(strip, r => r.ok(withReady(owner, undefined, finePlan)));
+    gw3.boxes(a1.id)[0].click();
+    gw3.cell(0, 630).click();
+    btnIn(gw3.el('readyBar'), /^Ready to submit$/)[0].click();
+    assert.deepStrictEqual([gw3.el('note').textContent, gw3.runner.readyReqs], ['Wait until the changes are saved to the planning sheet, then try again.', undefined], 'no mark while a move waits' + tag);
+
+    // Marked, with courses changed: a viewer and an editor of ANTH see the mark and the list, without buttons.
+    const mEd = { id: 'm-9', at: 1797500000000, when: '2026-12-18', who: 'ed@uw.edu', sheet: 'ARCHY', year: '2027-28' };
+    const serverList = [{ name: 'AU 2027 ARCHY 269 A', kind: 'changed', who: [] }, { name: 'AU 2027 ARCHY 300 A', kind: 'changed', who: ['ed@uw.edu'] }];
+    for (const who of [viewerAccess, anthAccess]) {
+      const gv2 = runGrid(strip, r => r.ok(withReady(who, { mark: mEd, changed: serverList })));
+      assert.deepStrictEqual([rBar(gv2).hidden, rParas(gv2), rBtns(gv2), rItems(gv2)], [false, ['Marked ready to submit by ed@uw.edu on 2026-12-18.'], [],
+        ['AU 2027 ARCHY 269 A: changed in the sheet', 'AU 2027 ARCHY 300 A: changed by ed@uw.edu']], who.email + ' sees the mark and the list' + tag);
+    }
+    // An editor while the year is blocked: Mark ready again is disabled, and a line says why.
+    gr = runGrid(strip, r => r.ok(withReady(owner, { mark: mEd, changed: serverList })));
+    const blockedAgain = 'It cannot be marked ready again yet: 1 to fix in Autumn 2027, 1 waiting for a time in Autumn 2027 and 1 row with a quarter other than AU, WI or SP.';
+    assert.deepStrictEqual([rBtns(gr), rParas(gr), rBtn(gr, /^Mark ready again$/).getAttribute('aria-describedby')],
+      [[['Mark ready again', true], ['Not ready', false]], ['Marked ready to submit by ed@uw.edu on 2026-12-18.', blockedAgain], 'readyAgainWhy'], 'blocked: Mark ready again disabled, and why' + tag);
+    // A saved field of a course the sheet changed: changed in the sheet and by this person.
+    gr.boxes(a2.id)[0].click();
+    gr.el('panelBody').all().find(e => e.tagName === 'input' && e.id === 'field-tas').value = '2';
+    gr.buttons('panelBody', /^Save to the planning sheet$/)[0].click();
+    gr.runner.ok({ ok: true, conflict: false, message: 'Saved to the ARCHY planning sheet: ARCHY 269 A now has 2 TAs.', row: { tas: '2', readers: '', sheetRow: [] } });
+    assert.deepStrictEqual([gr.el('note').textContent, rItems(gr)], ['Saved to the ARCHY planning sheet: ARCHY 269 A now has 2 TAs.' + afterMark,
+      ['AU 2027 ARCHY 269 A: changed in the sheet and by owner@uw.edu', 'AU 2027 ARCHY 300 A: changed by ed@uw.edu']], 'a saved field' + tag);
+    // A save that finds the row changed in the sheet: the change is not this person's.
+    gr.key('Escape');
+    gr.boxes(a4.id)[0].click();
+    gr.el('panelBody').all().find(e => e.tagName === 'input' && e.id === 'field-tas').value = '2';
+    gr.buttons('panelBody', /^Save to the planning sheet$/)[0].click();
+    gr.runner.ok({ ok: false, conflict: true, sameCourse: true, message: 'The planning sheet changed since the page read it, so nothing was saved.', row: { tas: '3', readers: '', sheetRow: [] } });
+    assert.deepStrictEqual([gr.el('note').textContent, rItems(gr)[2]], ['The planning sheet changed since the page read it, so nothing was saved.', 'AU 2027 ARCHY 482 A: changed in the sheet'],
+      'a change found by a conflict is listed as made in the sheet, and the refusal says nothing of the mark' + tag);
+    // A removed course.
+    gr.key('Escape');
+    gr.boxes(a10.id)[0].click();
+    gr.buttons('panelBody', /^Remove from the plan$/)[0].click();
+    const removedMsg = 'Removed from the ARCHY planning sheet: ARCHY 410 A, row ' + a10.row + '.';
+    gr.runner.rowSaves[0].ok(dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message: removedMsg, row: null }));
+    assert.deepStrictEqual([gr.el('saveState').textContent, rItems(gr)], [removedMsg + afterMark, ['AU 2027 ARCHY 269 A: changed in the sheet and by owner@uw.edu',
+      'AU 2027 ARCHY 300 A: changed by ed@uw.edu', 'AU 2027 ARCHY 410 A: removed by owner@uw.edu', 'AU 2027 ARCHY 482 A: changed in the sheet']], 'a removed course, in order by name' + tag);
+    // Not ready while the year is blocked: Ready to submit is disabled, so the line takes the focus.
+    rBtn(gr, /^Not ready$/).click();
+    gr.runner.endReqs[0].ok({ ok: true, message: 'ARCHY 2027-28 is no longer marked ready.', id: 'm-9' });
+    assert.deepStrictEqual([rBtns(gr), gr.doc.activeElement === rBar(gr).all().find(e => e.id === 'readyWhy'), gr.el('saveState').textContent], [[['Ready to submit', true]], true, ''],
+      'the focus goes to the line, and the save line no longer says the year is marked' + tag);
+    // A mark whose copy cannot be read, and a Planner notes tab that cannot be read.
+    gr = runGrid(strip, r => r.ok(withReady(owner, { mark: mEd, changed: [], broken: true }, finePlan)));
+    assert.deepStrictEqual([rParas(gr), rBtns(gr)], [['Marked ready to submit by ed@uw.edu on 2026-12-18.', 'The copy of the rows kept with the mark cannot be read, so the planner cannot tell what changed since.'],
+      [['Mark ready again', false], ['Not ready', false]]], 'a copy that cannot be read: Mark ready again' + tag);
+    const unread = 'Whether ARCHY 2027-28 is marked ready could not be read. The script owner can see why in the script’s executions log.';
+    for (const who of [owner, viewerAccess]) {
+      const ge2 = runGrid(strip, r => r.ok(withReady(who, { mark: null, changed: [], error: unread })));
+      assert.deepStrictEqual([rBar(ge2).hidden, rParas(ge2), rBtns(ge2)], [false, [unread], []], who.email + ': the sentence, and no buttons' + tag);
+    }
+  }
+  // "Changed since marked ready" in the page: the rows as the page read or saved them (readySnapshot), and the server's
+  // list with the page's own changes (readyMerge).
+  {
+    const sp = { focus: 'ARCHY', year: '2027-28' };
+    const snap = rows => plain(V.readySnapshot(sp, rows));
+    const base = snap([a1, a2, Object.assign({}, a3, { present: false }), n1, secs[9]]);
+    assert.deepStrictEqual(Object.keys(base), ['AU 2027 ARCHY 205 A', 'AU 2027 ARCHY 269 A'], 'the focus sheet\'s plan-year rows the planner has not cleared');
+    assert.deepStrictEqual(snap([a2, a1]), base, 'in any order');
+    assert.deepStrictEqual(snap([Object.assign({}, a1, { days: ['x', '', ' X ', '', 'x'] }), a2]), base, 'an x in any case counts as X');
+    const twice = snap([a1, a2, Object.assign({}, a1, { id: 'z', start: 600, end: 650 })]);
+    assert.strictEqual(twice['AU 2027 ARCHY 205 A'].length, 2, 'two rows with one name are both kept');
+    for (const [k, v] of [['days', ['X', '', '', '', '']], ['start', 600], ['end', 600], ['instructor', 'Someone'], ['tas', '1'], ['readers', '1'], ['enrollment', '30'], ['roomRequest', 'DEN 201']]) {
+      assert.deepStrictEqual(plain(V.readyChanges(base, snap([Object.assign({}, a1, { [k]: v }), a2]))), [{ name: 'AU 2027 ARCHY 205 A', kind: 'changed' }], k + ' counts as a change');
+    }
+    assert.deepStrictEqual(plain(V.readyChanges(base, snap([Object.assign({}, a1, { title: 'Another title', credits: '3', joint: 'x', sheetRow: [] }), a2]))), [], 'other fields are not compared');
+    assert.deepStrictEqual(plain(V.readyChanges(base, snap([Object.assign({}, a1, { present: false }), a3]))),
+      [{ name: 'AU 2027 ARCHY 205 A', kind: 'removed' }, { name: 'AU 2027 ARCHY 269 A', kind: 'removed' }, { name: 'AU 2027 ARCHY 300 A', kind: 'added' }], 'removed and added');
+    const srv = [{ name: 'A', kind: 'changed', who: [] }, { name: 'B', kind: 'added', who: ['x@uw.edu'] }, { name: 'C', kind: 'removed', who: ['x@uw.edu'] },
+      { name: 'D', kind: 'changed', who: ['me@uw.edu'] }, { name: 'G', kind: 'changed', who: ['x@uw.edu'] }];
+    const loc = [{ name: 'A', kind: 'changed', mine: true }, { name: 'B', kind: 'removed', mine: true }, { name: 'C', kind: 'added', mine: true },
+      { name: 'D', kind: 'removed', mine: true }, { name: 'E', kind: 'changed', mine: false }, { name: 'F', kind: 'added', mine: true }, { name: 'G', kind: 'changed', mine: false }];
+    const merged = plain(V.readyMerge(srv, loc, 'me@uw.edu'));
+    assert.deepStrictEqual(merged, [
+      { name: 'A', kind: 'changed', who: ['me@uw.edu'], sheet: true }, { name: 'C', kind: 'changed', who: ['x@uw.edu', 'me@uw.edu'], sheet: false },
+      { name: 'D', kind: 'removed', who: ['me@uw.edu'], sheet: false }, { name: 'E', kind: 'changed', who: [], sheet: false },
+      { name: 'F', kind: 'added', who: ['me@uw.edu'], sheet: false }, { name: 'G', kind: 'changed', who: ['x@uw.edu'], sheet: true }],
+      'merged: added then removed is no change; removed wins; added back is changed; a change not made here is in the sheet');
+    assert.deepStrictEqual(merged.map(V.readyItemText), ['A: changed in the sheet and by me@uw.edu', 'C: changed by x@uw.edu and me@uw.edu', 'D: removed by me@uw.edu',
+      'E: changed in the sheet', 'F: added by me@uw.edu', 'G: changed in the sheet and by x@uw.edu'], 'as the page writes them');
+    assert.deepStrictEqual([plain(V.readyMerge(srv, [], 'me@uw.edu')).map(V.readyItemText)[0], plain(V.readyMerge(undefined, undefined, ''))], ['A: changed in the sheet', []], 'the server\'s list alone');
   }
   const pageHtml = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8');
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
