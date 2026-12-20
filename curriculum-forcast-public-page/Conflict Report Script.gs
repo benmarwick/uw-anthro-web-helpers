@@ -10,7 +10,8 @@ function runScheduleChecks() {
   const sheetNames = settings_().prefixes.map(function(p) { return adminTabName_(p.prefix); });
   
   const sections = [];
-  let report = [["Type of Issue", "Quarter & Year", "Courses Involved", "Details"]];
+  // Dismissed: the planner's dismissal of a think-about-it row, if one applies (course-planner/PLAN.md, step 6, "Sixth Part").
+  let report = [["Type of Issue", "Quarter & Year", "Courses Involved", "Details", "Dismissed"]];
 
   // Rooms come from the planning sheets (the forAdmin tabs stop at column S); see planningRooms_.
   let rooms = {};
@@ -72,6 +73,9 @@ function runScheduleChecks() {
         prefix: prefix,
         number: courseNum,
         fullName: `${prefix} ${courseNum}`,
+        // The section letter, so a dismissal in the planner, which names each course by quarter, year, prefix, number
+        // and section, finds its row here (noteOf in Rules.gs).
+        section: colIdx.section > -1 ? String(row[colIdx.section] == null ? "" : row[colIdx.section]).trim() : "",
         days: [row[colIdx.mon], row[colIdx.tue], row[colIdx.wed], row[colIdx.thu], row[colIdx.fri]].map(function(d) { return d == null ? "" : String(d); }),
         start: getMinutesFromMidnight_(row[colIdx.start]),
         end: getMinutesFromMidnight_(row[colIdx.end]),
@@ -92,8 +96,11 @@ function runScheduleChecks() {
   // The engine also checks O3 to O5, which only the course planner will show (Ben, 13 December 2026); see CONFLICT_REPORT_RULES_.
   // ==========================================
   // Ref_GenEd's catalog titles pair undergraduate and graduate courses taught together, such as ARCHY 450 and 550.
+  const dismissed = typeof plannerDismissalMarks_ === 'function' ? plannerDismissalMarks_(ss) : function() { return ''; };
+  const byId = {};
+  sections.forEach(function(c) { byId[c.id] = c; });
   rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options"), genEdRows: refTabRows_(ss, "Ref_GenEd") }).forEach(function(r) {
-    if (CONFLICT_REPORT_RULES_.indexOf(r.rule) !== -1) report.push([rules_().ruleInfo(r.rule).name, r.quarter, r.subject, r.detail]);
+    if (CONFLICT_REPORT_RULES_.indexOf(r.rule) !== -1) report.push([rules_().ruleInfo(r.rule).name, r.quarter, r.subject, r.detail, dismissed(r, byId)]);
   });
 
   // ==========================================
@@ -115,8 +122,8 @@ function runScheduleChecks() {
     reportSheet.getRange(1, 1, safeReport.length, safeReport[0].length).setValues(safeReport);
     
     // Formatting to make it pretty
-    reportSheet.getRange("A1:D1").setFontWeight("bold").setBackground("#d9d9d9");
-    reportSheet.autoResizeColumns(1, 4);
+    reportSheet.getRange("A1:E1").setFontWeight("bold").setBackground("#d9d9d9");
+    reportSheet.autoResizeColumns(1, 5);
   } else {
     reportSheet.getRange("A1").setValue("Great news! No conflicts found.");
   }

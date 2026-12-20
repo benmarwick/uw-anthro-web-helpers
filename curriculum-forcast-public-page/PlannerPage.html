@@ -134,6 +134,10 @@
     ol.results li.must { border-left-color: var(--must); background: var(--must-bg); }
     ol.results li.think { border-left-color: var(--think); background: var(--think-bg); border-color: var(--think-border); }
     ol.results p { margin: 4px 0; }
+    /* Dismissed notes (step 6, sixth part): a list at the end of the panel, closed until opened. */
+    details.dismissed { margin: 12px 0 0; }
+    .dismissed-note { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
+    .dismissed-note p { margin: 4px 0; }
     .rule { font-size: 14px; font-weight: 700; }
     li.must .rule { color: var(--must); }
     li.think .rule { color: var(--think); }
@@ -221,7 +225,10 @@
 
       var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
         history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {},
-        saving: null, draft: null, typed: null, stale: '', saveText: '', busyTries: 0 };
+        saving: null, draft: null, typed: null, stale: '', saveText: '', busyTries: 0,
+        // Dismissed notes (step 6, sixth part): the plan year's dismissals; the note whose reason box is open, with what
+        // was typed in it; the dismissal being brought back; whether the Dismissed list is open.
+        dismissals: [], dismissing: null, bringing: null, dismissedOpen: false };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -1312,15 +1319,183 @@
             fixesFor(r).forEach(function(f) {
               li.appendChild(button('fix', f.message.replace(/\.$/, ''), function() { useFix(f); }));
             });
-          }
+          } else if (here.notes[r.key]) noteControls(li, r, here.notes[r.key]);
           ol.appendChild(li);
         });
         body.appendChild(ol);
-        drawOptions(body, here);
+        var core = coreNotes();
+        drawOptions(body, here, core);
+        drawDismissed(body, here.dismissed.concat(core.dismissed));
+      }
+
+      // ---------- Dismissed notes (PLAN.md, step 6, "Sixth Part") ----------
+
+      // C1 for the year (the "Major options" block), split as the quarter's notes are; a dismissed one keeps its text.
+      function coreNotes() {
+        var missing = V.coreCoverage(S.plan, S.sections);
+        var split = V.splitNotes(missing.map(function(m) { return m.result; }), S.sections, S.dismissals);
+        var textOf = {};
+        missing.forEach(function(m) { textOf[m.result.key] = m.text; });
+        return { open: missing.filter(function(m) { return split.open.indexOf(m.result) !== -1; }), notes: split.notes,
+          dismissed: split.dismissed.map(function(x) { return { result: x.result, note: x.note, record: x.record, text: textOf[x.result.key] }; }) };
+      }
+      // Under an open think-about-it note: when it came back, who had dismissed it and why; and, for a person who may
+      // dismiss it, a Dismiss button, which opens a reason box in place (no pop-up). n: { note, before } (splitNotes).
+      function noteControls(box, r, n) {
+        if (n.before) {
+          box.appendChild(make('p', 'muted', 'Dismissed before by ' + n.before.who + ' on ' + n.before.when + ': ' + n.before.reason +
+            '. Something it checks has changed since, so it is back.'));
+        }
+        if (!(S.access && S.access.editor) || /not checked/.test(n.note.why)) return;
+        if (n.note.why) { box.appendChild(make('p', 'muted', n.note.why)); return; }
+        if (!V.mayDismiss(S.access, n.note.department, n.note.sheets)) {
+          if (n.note.department) box.appendChild(make('p', 'muted', 'Only the account the forecast runs as can dismiss a note about the whole department.'));
+          return;
+        }
+        if (!S.dismissing || S.dismissing.key !== r.key) {
+          box.appendChild(remember('dismiss:' + r.key, button('secondary', 'Dismiss', function() { startDismiss(r.key); })));
+          return;
+        }
+        var row = make('div', 'typed');
+        var label = make('label', null, 'Why dismiss this note?');
+        var input = make('input');
+        input.type = 'text';
+        input.id = 'dismissReason';
+        input.setAttribute('maxlength', String(REASON_MAX));
+        input.setAttribute('autocomplete', 'off');
+        input.value = S.dismissing.text;
+        input.addEventListener('input', function() { if (S.dismissing) S.dismissing.text = input.value; });
+        input.addEventListener('keydown', function(e) {
+          if (e.key !== 'Enter') return;
+          if (e.preventDefault) e.preventDefault();
+          sendDismiss(r, n, input.value);
+        });
+        label.appendChild(input);
+        row.appendChild(label);
+        var go = button('secondary', S.saving === 'note' ? 'Dismissing\u2026' : 'Dismiss note', function() { sendDismiss(r, n, input.value); });
+        go.disabled = S.saving === 'note';
+        row.appendChild(go);
+        var cancel = button('secondary', 'Cancel', function() { S.dismissing = null; S.focusKey = 'dismiss:' + r.key; render(); });
+        cancel.disabled = S.saving === 'note';
+        row.appendChild(cancel);
+        box.appendChild(row);
+        box.appendChild(make('p', 'muted', 'The reason is kept with your email on the forecast\u2019s Planner notes tab, and everyone who opens the planner sees them.'));
+        remember('reason', input);
+      }
+      // The notes are worked out from the planning sheets as the server reads them, so changes still waiting to be saved
+      // must go first.
+      function notesWait() {
+        if (!S.saving && !unsaved().length && !rowChanges().length) return false;
+        say(S.saving === 'note' ? 'Wait for the server to answer about the last note, then try again.'
+          : 'Wait until the changes are saved to the planning sheet, then try again.');
+        return true;
+      }
+      function startDismiss(key) {
+        if (stopped() || notesWait()) return;
+        S.dismissing = { key: key, text: '' };
+        S.focusKey = 'reason';
+        render();
+      }
+      // A reason the server keeps (plannerReasonIn_ in Planner.gs): '' or why not.
+      var REASON_MAX = 200;
+      function reasonProblem(t) {
+        if (!t) return 'Type a reason for dismissing the note. Nothing was saved.';
+        if (t.length > REASON_MAX) return 'A reason may have at most ' + REASON_MAX + ' characters. Nothing was saved.';
+        if (/^[=+\-@]/.test(t)) return 'A reason may not start with =, +, - or @, which Sheets would read as a formula. Nothing was saved.';
+        if (/[\u0000-\u001f\u007f]/.test(t)) return 'A reason must be one line of text. Nothing was saved.';
+        return '';
+      }
+      function sendDismiss(r, n, text) {
+        if (stopped() || notesWait()) return;
+        var reason = String(text == null ? '' : text).trim();
+        var problem = reasonProblem(reason);
+        if (problem) { say(problem); return; }
+        S.saving = 'note';
+        S.dismissing = { key: r.key, text: String(text) };
+        S.note = 'Dismissing the note\u2026';
+        S.focusKey = 'reason';
+        render();
+        google.script.run
+          .withSuccessHandler(function(x) { noteDismissed(x); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            S.note = 'The server refused or failed, so the note was not dismissed: ' + ((err && err.message) || err);
+            S.focusKey = 'reason';
+            render();
+            syncMoves();
+          })
+          .dismissPlannerNote({ year: S.plan.year, quarter: r.quarter, name: n.note.name, fingerprint: n.note.fingerprint, reason: reason });
+      }
+      // The server's answer: a dismissal leaves the list and joins the Dismissed list; a refusal keeps the box and its text.
+      function noteDismissed(x) {
+        S.saving = null;
+        if (x && x.ok && x.record) {
+          S.dismissals = S.dismissals.filter(function(d) { return d.id !== x.record.id; }).concat([x.record]);
+          S.dismissing = null;
+          // The note and its buttons are gone: the focus goes to the Dismissed list, which now has it.
+          S.focusKey = 'dismissed';
+        } else S.focusKey = 'reason';
+        S.note = (x && x.message) || 'No answer came back from the server, so the note was not dismissed.';
+        render();
+        syncMoves();
+      }
+      // The dismissed notes, at the end of the panel: each with who, when and why, and Bring back for a person who may
+      // dismiss it. list: [{ result, note, record, text }].
+      function drawDismissed(body, list) {
+        if (!list.length) return;
+        var box = make('details', 'dismissed');
+        if (S.dismissedOpen) box.setAttribute('open', '');
+        box.addEventListener('toggle', function() { S.dismissedOpen = !!box.open; });
+        box.appendChild(remember('dismissed', make('summary', null, 'Dismissed (' + list.length + ')')));
+        list.forEach(function(x) {
+          var item = make('div', 'dismissed-note');
+          var head = make('span', 'rule', 'Dismissed \u00b7 ');
+          head.appendChild(ruleName(x.result.rule));
+          item.appendChild(head);
+          item.appendChild(courseText(make('p'), x.text || x.result.message));
+          item.appendChild(make('p', 'muted', 'Dismissed by ' + x.record.who + ' on ' + x.record.when + ': ' + x.record.reason));
+          if (V.mayDismiss(S.access, E.departmentNotes.indexOf(x.record.rule) !== -1, x.record.sheets)) {
+            var b = button('secondary', S.bringing === x.record.id ? 'Bringing back\u2026' : 'Bring back', function() { sendBringBack(x.record.id, x.result.key); });
+            b.disabled = S.saving === 'note';
+            item.appendChild(remember('back:' + x.record.id, b));
+          }
+          box.appendChild(item);
+        });
+        body.appendChild(box);
+      }
+      function sendBringBack(id, key) {
+        if (stopped() || notesWait()) return;
+        S.saving = 'note';
+        S.bringing = id;
+        S.dismissedOpen = true;
+        S.note = 'Bringing the note back\u2026';
+        render();
+        google.script.run
+          .withSuccessHandler(function(x) { broughtBack(id, key, x); })
+          .withFailureHandler(function(err) {
+            S.saving = null;
+            S.bringing = null;
+            S.note = 'The server refused or failed, so the note was not brought back: ' + ((err && err.message) || err);
+            render();
+            syncMoves();
+          })
+          .bringBackPlannerNote({ id: id });
+      }
+      // The note is back in the list, with its Dismiss button, which takes the focus.
+      function broughtBack(id, key, x) {
+        S.saving = null;
+        S.bringing = null;
+        if (x && x.ok) {
+          S.dismissals = S.dismissals.filter(function(d) { return d.id !== id; });
+          S.focusKey = 'dismiss:' + key;
+        }
+        S.note = (x && x.message) || 'No answer came back from the server, so the note was not brought back.';
+        render();
+        syncMoves();
       }
 
       // The major options in this quarter, on every sheet, and the year's Core courses not planned (C1).
-      function drawOptions(body, here) {
+      function drawOptions(body, here, core) {
         var list = V.optionSummary(S.plan, S.sections, here.t);
         if (!list.length) return;
         body.appendChild(make('h3', null, 'Major options, ' + here.t.label));
@@ -1331,18 +1506,24 @@
             ? o.required.length + ' Core or Reqd (' + o.required.join(', ') + ')' : 'no Core or Reqd course') + '; ' + o.approved + ' Aprvd.'));
           body.appendChild(p);
         });
-        var missing = V.coreCoverage(S.plan, S.sections);
+        var missing = core.open;
         missing.forEach(function(m) {
           // The option's code in the sentence ("the ASCI option") links to its page.
           var p = make('p', 'think-text'), at = m.option ? m.text.indexOf(m.option + ' option') : -1;
           // The course it names comes before the option ("BIO A 201, a Core course of the ASCI option, ..."), and links too.
-          if (at === -1) { p.textContent = m.text; body.appendChild(p); return; }
-          if (at) p.appendChild(courseText(make('span'), m.text.slice(0, at)));
-          p.appendChild(linkOr(m.option, optionUrl(m.option)));
-          p.appendChild(make('span', null, m.text.slice(at + m.option.length)));
+          if (at === -1) p.textContent = m.text;
+          else {
+            if (at) p.appendChild(courseText(make('span'), m.text.slice(0, at)));
+            p.appendChild(linkOr(m.option, optionUrl(m.option)));
+            p.appendChild(make('span', null, m.text.slice(at + m.option.length)));
+          }
           body.appendChild(p);
+          // Only the account the forecast runs as dismisses these (a note about the whole department).
+          var wrap = make('div');
+          noteControls(wrap, m.result, core.notes[m.result.key]);
+          if (wrap.children.length) body.appendChild(wrap);
         });
-        if (!missing.length) body.appendChild(make('p', 'muted', 'Every Core course of every option is planned in ' + S.plan.year + '.'));
+        if (!missing.length && !core.dismissed.length) body.appendChild(make('p', 'muted', 'Every Core course of every option is planned in ' + S.plan.year + '.'));
       }
 
       // A day and time typed in the panel (PLAN.md, step 6, "Fourth Part"), moved with Enter or the Move button. A refusal
@@ -1429,7 +1610,9 @@
         focusEls = {};
         var all = V.terms(S.plan).map(function(t) {
           var res = V.results(S.plan, S.sections, t), sorted = V.sortCards(S.plan, S.sections, t.quarter);
-          return { t: t, res: res, sorted: sorted, counts: V.counts(res, sorted) };
+          // A dismissed note leaves the list, the counts and the badges (step 6, sixth part).
+          var split = V.splitNotes(res, S.sections, S.dismissals);
+          return { t: t, res: split.open, dismissed: split.dismissed, notes: split.notes, sorted: sorted, counts: V.counts(split.open, sorted) };
         });
         var here = all.filter(function(a) { return a.t.quarter === S.quarter; })[0];
         if (!here) { byId('status').textContent = 'The plan has no year, so the grid cannot be drawn.'; return; }
@@ -1536,6 +1719,7 @@
         restoreNulls(p);
         S.plan = p;
         S.access = d.access || {};
+        S.dismissals = (d.dismissals || []).slice();
         S.sections = p.sections.slice();
         p.sections.forEach(function(c) { S.originals[c.id] = c; });
         var notes = (p.notes || []).join(' ');

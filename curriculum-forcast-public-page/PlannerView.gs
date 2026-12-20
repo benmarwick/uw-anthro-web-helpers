@@ -460,6 +460,34 @@ function planView_(E) {
       .sort(function(a, b) { return (a.level === 'must' ? 0 : 1) - (b.level === 'must' ? 0 : 1) || compareText(a.rule, b.rule) || compareText(a.message, b.message); });
   }
 
+  /**
+   * Dismissed notes (PLAN.md, step 6, "Sixth Part"): the results list split by the dismissals records ([{ note,
+   * fingerprint, at, ... }], from getPlannerData and the page's own dismissals). open: the results no dismissal applies
+   * to, in their order; dismissed: [{ result, note, record }] for the others (dismissalOf in Rules.gs); notes: by
+   * result key, { note, before }, before being the newest dismissal of a note that came back, or null.
+   */
+  function splitNotes(list, sections, records) {
+    const byId = {};
+    sections.forEach(function(c) { byId[c.id] = c; });
+    const out = { open: [], dismissed: [], notes: {} };
+    list.forEach(function(r) {
+      const d = E.dismissalOf(r, byId, records || []);
+      out.notes[r.key] = { note: d.note, before: d.before };
+      if (d.record) out.dismissed.push({ result: r, note: d.note, record: d.record });
+      else out.open.push(r);
+    });
+    return out;
+  }
+
+  /* Whether access lets its person dismiss, or bring back, a note: noteOf's department and sheets, or a dismissal's
+     rule and sheets ("ANTH, ARCHY"). The same rule as plannerMayDismiss_ in Planner.gs. */
+  function mayDismiss(access, department, sheets) {
+    if (!access || !access.editor) return false;
+    if (department) return !!access.isScriptUser;
+    const list = Array.isArray(sheets) ? sheets : String(sheets || '').split(',').map(function(x) { return x.trim(); }).filter(String);
+    return list.some(function(x) { return (access.sheets || []).indexOf(x) !== -1; });
+  }
+
   /* For each card, how many results name it, by level: the badge on the card. */
   function badges(list) {
     const out = {};
@@ -580,15 +608,15 @@ function planView_(E) {
   }
 
   /* C1 for the plan year (every Core course of an option planned at least once), on every sheet's plan-year rows as
-     the planner now has them: { text, option } for each result, or one saying it was not checked (option ''). The
-     engine names a course by its key ("BIOA 201"); the text here names it as the sheets do. option lets the page link
-     the option's page. */
+     the planner now has them: { text, option, result } for each result, or one saying it was not checked (option '').
+     The engine names a course by its key ("BIOA 201"); the text here names it as the sheets do. option lets the page
+     link the option's page; result is the engine's, for dismissing it (splitNotes). */
   function coreCoverage(plan, sections) {
     return E.coverageChecks(sections.filter(function(c) { return c.tab === plan.year; }), plan.settings || {})
       .filter(function(r) { return r.rule === 'C1'; })
       .map(function(r) {
         return { text: r.value && r.message.indexOf(r.value + ',') === 0 ? keyName(plan, r.value) + r.message.slice(r.value.length) : r.message,
-          option: r.option || '' };
+          option: r.option || '', result: r };
       });
   }
 
@@ -747,7 +775,7 @@ function planView_(E) {
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
-    offSheet: offSheet, results: results, badges: badges, counts: counts, status: status,
+    offSheet: offSheet, results: results, splitNotes: splitNotes, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, details: details,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts
   };

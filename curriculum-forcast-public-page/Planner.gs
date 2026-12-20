@@ -107,16 +107,20 @@ function plannerAccess_() {
 
 /*
  * Called by the planner page, with { prefix, year } from its address (both optional; buildPlan_ checks them). Returns
- * who the script sees and the sheets they may change, the plan (PlanModel.gs) for every visitor, and how long it took.
- * It never returns sheet IDs or anyone else's address. When the plan cannot be read, the reply says so in plain words
- * and the reason goes to the script's executions log, for the owner.
+ * who the script sees and the sheets they may change, the plan (PlanModel.gs) for every visitor, the plan year's
+ * dismissed notes (plannerDismissals_), and how long it took. It never returns sheet IDs. The only other people's
+ * addresses it returns are those of whoever dismissed a note, which Ben chose on 17 December 2026 that every visitor
+ * sees. When the plan cannot be read, the reply says so in plain words and the reason goes to the script's executions
+ * log, for the owner.
  */
 function getPlannerData(request) {
   const started = Date.now();
   const access = plannerAccess_();
-  const out = { access: access, plan: null, error: '', ms: 0 };
+  const out = { access: access, plan: null, dismissals: [], error: '', ms: 0 };
   try {
-    out.plan = buildPlan_(SpreadsheetApp.getActiveSpreadsheet(), request && typeof request === 'object' ? request : {}, access);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    out.plan = buildPlan_(ss, request && typeof request === 'object' ? request : {}, access);
+    if (out.plan && out.plan.year) out.dismissals = plannerDismissals_(ss, out.plan.year);
   } catch (e) {
     Logger.log('Planner: the plan was not read: ' + (e && e.stack ? e.stack : e));
     out.error = 'The plan could not be read. The script owner can see why in the script\u2019s executions log.';
@@ -1053,4 +1057,259 @@ function savePlannerRow(request) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- Dismissed notes (step 6, sixth part) ----------
+
+/* The forecast spreadsheet's tab that keeps dismissed think-about-it notes (course-planner/PLAN.md, step 6, "Sixth
+   Part"): one row each, never deleted, so it is their history. Bring back fills the last two cells. The first dismissal
+   makes the tab with its headings, as the first change makes PLANNER_LOG_TAB_. The columns are found by their headings,
+   so a column moved by hand is still read. */
+const PLANNER_NOTES_TAB_ = 'Planner notes';
+const PLANNER_NOTES_HEADINGS_ = ['Id', 'When', 'Who', 'Kind', 'Sheets', 'Year', 'Quarter', 'Rule', 'Note', 'Courses', 'Reason', 'Fingerprint', 'Ended', 'Ended by'];
+
+/* The longest reason a dismissal keeps. */
+const PLANNER_REASON_MAX_ = 200;
+
+/* The end of a message that asks for a reload when the page's picture of the notes is out of date. */
+const PLANNER_NOTES_RELOAD_ = ' Reload the page to read the planning sheets again; a reload loses Undo, Redo and the list of removed courses.';
+
+/* A date as the page shows it: 2026-12-17. */
+function plannerDay_(ms) {
+  return typeof ms === 'number' && isFinite(ms) ? Utilities.formatDate(new Date(ms), Session.getScriptTimeZone(), 'yyyy-MM-dd') : '';
+}
+
+/* The rows of PLANNER_NOTES_TAB_ below its headings, as { row, id, at (milliseconds, or null), when (plannerDay_), who,
+   kind, sheets, year, quarter, rule, note, courses, reason, fingerprint, ended }; [] when the tab is missing. Rows with no
+   id or kind are left out. */
+function plannerNoteRows_(ss) {
+  const sh = ss.getSheetByName(PLANNER_NOTES_TAB_);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const width = Math.max(PLANNER_NOTES_HEADINGS_.length, sh.getLastColumn());
+  const values = sh.getRange(1, 1, sh.getLastRow(), width).getValues();
+  const head = values[0].map(function(h) { return String(h == null ? '' : h).trim(); });
+  const at = {};
+  PLANNER_NOTES_HEADINGS_.forEach(function(h, k) { const i = head.indexOf(h); at[h] = i > -1 ? i : k; });
+  const text = function(v) { return v == null ? '' : v && typeof v.getTime === 'function' ? String(v.getTime()) : String(v).trim(); };
+  return values.slice(1).map(function(v, i) {
+    const when = v[at.When], ended = v[at.Ended];
+    const ms = when && typeof when.getTime === 'function' ? when.getTime() : null;
+    return { row: i + 2, id: text(v[at.Id]), at: ms, when: plannerDay_(ms), who: text(v[at.Who]), kind: text(v[at.Kind]),
+      sheets: text(v[at.Sheets]), year: text(v[at.Year]), quarter: text(v[at.Quarter]), rule: text(v[at.Rule]), note: text(v[at.Note]),
+      courses: text(v[at.Courses]), reason: text(v[at.Reason]), fingerprint: text(v[at.Fingerprint]),
+      ended: !!(ended && (typeof ended.getTime === 'function' || String(ended).trim())), endedAt: at.Ended, endedByAt: at['Ended by'] };
+  }).filter(function(n) { return n.id && n.kind; });
+}
+
+/* A dismissal as the page receives it: plain text and numbers only, since google.script.run fails on a Date. */
+function plannerNoteOut_(n) {
+  return { id: n.id, at: n.at, when: n.when, who: n.who, sheets: n.sheets, year: n.year, quarter: n.quarter, rule: n.rule,
+    note: n.note, courses: n.courses, reason: n.reason, fingerprint: n.fingerprint };
+}
+
+/* The dismissals in force for a plan year (not brought back), for getPlannerData; [] when none or the tab cannot be
+   read, and the reason goes to the executions log. */
+function plannerDismissals_(ss, year) {
+  try {
+    return plannerNoteRows_(ss).filter(function(n) { return n.kind === 'Dismissed' && !n.ended && n.year === year; }).map(plannerNoteOut_);
+  } catch (e) {
+    Logger.log('Planner: the ' + PLANNER_NOTES_TAB_ + ' tab was not read: ' + (e && e.stack ? e.stack : e));
+    return [];
+  }
+}
+
+/* A reason the planner keeps: one line, 1 to PLANNER_REASON_MAX_ characters after trimming, not starting with a
+   character that makes Sheets read a formula. The trimmed text, or null. */
+function plannerReasonIn_(v) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  if (!t || t.length > PLANNER_REASON_MAX_ || /[\u0000-\u001f\u007f]/.test(t) || /^[=+\-@]/.test(t)) return null;
+  return t;
+}
+
+/* Why plannerReasonIn_ refused v, as a sentence. */
+function plannerReasonProblem_(v) {
+  const t = typeof v === 'string' ? v.trim() : '';
+  if (!t) return 'Type a reason for dismissing the note. Nothing was saved.';
+  if (t.length > PLANNER_REASON_MAX_) return 'A reason may have at most ' + PLANNER_REASON_MAX_ + ' characters. Nothing was saved.';
+  if (/^[=+\-@]/.test(t)) return 'A reason may not start with =, +, - or @, which Sheets would read as a formula. Nothing was saved.';
+  return 'A reason must be one line of text. Nothing was saved.';
+}
+
+/* The plan year's sections on every planning sheet, from the year's tab only, and the settings the rules read, as
+   buildPlan_ reads them: { sections, settings }. A note the page shows comes from one term, or from the whole year (C1),
+   so the tabs of the years before and after are not needed. */
+function plannerYearContext_(ss, src, year) {
+  const s = settings_();
+  const sections = [];
+  src.sheets.forEach(function(sh) {
+    let file;
+    try { file = SpreadsheetApp.openById(sh.id); } catch (e) { return; }
+    const tab = file.getSheetByName(year);
+    if (!tab || tab.getLastRow() < 1) return;
+    const range = tab.getRange(1, 1, tab.getLastRow(), Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn()));
+    const shown = range.getDisplayValues();
+    if (!hasReadersColumn_(shown[0])) return;
+    planTabSections_(sh.label, year, range.getValues(), shown, s.exemptRooms || [], false).forEach(function(c) { sections.push(c); });
+  });
+  return { sections: sections, settings: { prefixes: s.prefixes.map(function(p) { return p.prefix; }), options: planRefRows_(ss, 'Ref_Options'),
+    genEd: (s.genEd || []).slice(), genEdRows: planRefRows_(ss, 'Ref_GenEd') } };
+}
+
+/* The rule results the page shows for quarter (a term, "AU 2027": the schedule checks and linked courses on the term's
+   sections, as PlannerView.gs's results) or for the year itself (C1), from plannerYearContext_. */
+function plannerNoteResults_(context, year, quarter) {
+  const E = rules_();
+  if (quarter === year) return E.coverageChecks(context.sections, context.settings).filter(function(r) { return r.rule === 'C1'; });
+  const inTerm = context.sections.filter(function(c) { return c.quarter + ' ' + c.year === quarter; });
+  return E.scheduleChecks(inTerm, context.settings).concat(E.linkedCourses(inTerm, context.settings.prefixes || []));
+}
+
+/* Whether access lets its person dismiss, or bring back, a note: the script's owner for a department note; else anyone
+   allowed to change one of the note's sheets (Ben, 17 December 2026). */
+function plannerMayDismiss_(access, department, sheets) {
+  if (department) return !!access.isScriptUser;
+  return sheets.some(function(s) { return access.sheets.indexOf(s) > -1; });
+}
+
+/**
+ * Called by the planner page to dismiss a think-about-it note (PLAN.md, step 6, "Sixth Part"). request: { year (the
+ * plan year, such as 2027-28), quarter (the note's quarter, such as AU 2027, or the year for C1), name and fingerprint
+ * (from noteOf in Rules.gs, as the page worked them out), reason (typed) }.
+ * It checks the reason and the person's access, then reads the plan year's tabs and works the note's results out again,
+ * before taking the script lock, since that read takes seconds and saves wait at most 10 s for the lock. It refuses a
+ * note it does not find, one that cannot be dismissed (noteOf's why), one whose fingerprint differs from the page's, and
+ * a person who may not dismiss it (plannerMayDismiss_). Under the lock it adds a row to PLANNER_NOTES_TAB_, as text.
+ * A change saved between the read and the lock gives a row whose fingerprint no longer matches, so the note simply
+ * shows again. Returns { ok, message, record (plannerNoteOut_) or null }, with no Google error text.
+ */
+function dismissPlannerNote(request) {
+  const refuse = function(message) { return { ok: false, message: message, record: null }; };
+  const q = request && typeof request === 'object' ? request : {};
+  const access = plannerAccess_();
+  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  if (!access.editor) return refuse('You can view this plan but not change it, so you cannot dismiss its notes.');
+  const reason = plannerReasonIn_(q.reason);
+  if (reason === null) return refuse(plannerReasonProblem_(q.reason));
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const src = planningSources_(ss);
+  const year = typeof q.year === 'string' ? q.year : '';
+  if (src.years.indexOf(year) === -1) return refuse('The planner dismisses notes only for the academic years on the Dashboard, so nothing was saved.');
+  const quarter = typeof q.quarter === 'string' ? q.quarter : '';
+  const y0 = Number(year.slice(0, 4));
+  if (quarter !== year && ['AU ' + y0, 'WI ' + (y0 + 1), 'SP ' + (y0 + 1)].indexOf(quarter) === -1) return refuse('That note is not about ' + year + ', so nothing was saved.');
+  const name = typeof q.name === 'string' ? q.name : '', fingerprint = typeof q.fingerprint === 'string' ? q.fingerprint : '';
+  if (!name || name.length > 2000 || fingerprint.length > 20000) return refuse('The page did not say which note to dismiss, so nothing was saved.');
+  const E = rules_();
+  let found = null, byId = {};
+  try {
+    const context = plannerYearContext_(ss, src, year);
+    context.sections.forEach(function(c) { byId[c.id] = c; });
+    // Two sections can share a name (the section letter A copied onto two rows), so two notes can too: the one with the
+    // page's fingerprint first, then any think-about-it note, then a must-fix one, which gets noteOf's why.
+    const named = plannerNoteResults_(context, year, quarter).map(function(r) { return { r: r, note: E.noteOf(r, byId) }; })
+      .filter(function(x) { return x.note.name === name; });
+    const think = named.filter(function(x) { return x.r.level === 'think'; });
+    found = think.filter(function(x) { return x.note.fingerprint === fingerprint; })[0] || think[0] || named[0] || null;
+  } catch (e) {
+    Logger.log('Planner: a note was not dismissed: ' + (e && e.stack ? e.stack : e));
+    return refuse('The note could not be dismissed. The script owner can see why in the script’s executions log.');
+  }
+  if (!found) return refuse('That note is no longer there: the planning sheets have changed since the page read them. Nothing was saved.' + PLANNER_NOTES_RELOAD_);
+  if (found.note.why) return refuse(found.note.why);
+  if (found.note.fingerprint !== fingerprint) {
+    return refuse('Something that note checks has changed since the page read the planning sheets, so it was not dismissed.' + PLANNER_NOTES_RELOAD_);
+  }
+  if (!plannerMayDismiss_(access, found.note.department, found.note.sheets)) {
+    return refuse(found.note.department ? 'Only the account the forecast runs as can dismiss a note about the whole department.'
+      : 'You may not change any course this note names, so you cannot dismiss it.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.');
+  try {
+    const now = E.dismissalOf(found.r, byId, plannerNoteRows_(ss).filter(function(n) { return n.kind === 'Dismissed' && !n.ended; }));
+    if (now.record) return { ok: true, message: 'That note was dismissed already, by ' + now.record.who + ' on ' + now.record.when + '.', record: plannerNoteOut_(now.record) };
+    const sh = ss.getSheetByName(PLANNER_NOTES_TAB_) || ss.insertSheet(PLANNER_NOTES_TAB_);
+    if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, PLANNER_NOTES_HEADINGS_.length).setValues([PLANNER_NOTES_HEADINGS_]);
+    const when = new Date();
+    const out = { id: Utilities.getUuid(), at: when.getTime(), when: plannerDay_(when.getTime()), who: access.email, sheets: found.note.sheets.join(', '),
+      year: year, quarter: quarter, rule: found.r.rule, note: found.note.name, courses: found.r.subject || '', reason: reason, fingerprint: found.note.fingerprint };
+    const values = { 'Id': out.id, 'When': when, 'Who': out.who, 'Kind': 'Dismissed', 'Sheets': out.sheets, 'Year': out.year, 'Quarter': out.quarter,
+      'Rule': out.rule, 'Note': out.note, 'Courses': out.courses, 'Reason': out.reason, 'Fingerprint': out.fingerprint, 'Ended': '', 'Ended by': '' };
+    const head = sh.getRange(1, 1, 1, Math.max(PLANNER_NOTES_HEADINGS_.length, sh.getLastColumn())).getValues()[0].map(function(h) { return String(h == null ? '' : h).trim(); });
+    const row = head.map(function() { return ''; });
+    PLANNER_NOTES_HEADINGS_.forEach(function(h, k) { const i = head.indexOf(h); row[i > -1 ? i : k] = values[h]; });
+    const target = sh.getRange(sh.getLastRow() + 1, 1, 1, row.length);
+    // Every cell but the time is text, so Sheets cannot read a year such as 2027-28, or a reason, as something else.
+    target.setNumberFormats([row.map(function(v) { return v === when ? 'yyyy-mm-dd hh:mm' : '@'; })]);
+    target.setValues([row.map(function(v) { return v === when ? v : cfSanitizeCell_(String(v)); })]);
+    const label = E.ruleInfo(found.r.rule);
+    const what = '“' + (label ? label.name : found.r.rule) + '”' + (found.r.subject ? ' for ' + found.r.subject : '');
+    return { ok: true, record: out, message: 'Dismissed ' + what + '. ' + (found.note.department
+      ? 'It stays dismissed for the rest of ' + year + '.' : 'It comes back if something the rule checks for those courses changes.') };
+  } catch (e) {
+    Logger.log('Planner: a note was not dismissed: ' + (e && e.stack ? e.stack : e));
+    return refuse('The note could not be dismissed. The script owner can see why in the script’s executions log.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Called by the planner page to bring back a dismissed note. request: { id (the dismissal's id) }. It refuses unless
+ * the person may dismiss that note (plannerMayDismiss_, from the row's rule and sheets), and under the script lock it
+ * writes the time and the person's email in the row's Ended and Ended by cells. Returns { ok, message, id }.
+ */
+function bringBackPlannerNote(request) {
+  const refuse = function(message) { return { ok: false, message: message, id: '' }; };
+  const q = request && typeof request === 'object' ? request : {};
+  const access = plannerAccess_();
+  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  if (!access.editor) return refuse('You can view this plan but not change it, so you cannot bring back its notes.');
+  const id = typeof q.id === 'string' ? q.id : '';
+  if (!id || id.length > 64) return refuse('The page did not say which note to bring back, so nothing was saved.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.');
+  try {
+    const n = plannerNoteRows_(ss).filter(function(x) { return x.id === id && x.kind === 'Dismissed'; })[0];
+    if (!n) return refuse('That dismissal is no longer on the ' + PLANNER_NOTES_TAB_ + ' tab, so nothing was saved.' + PLANNER_NOTES_RELOAD_);
+    const department = rules_().departmentNotes.indexOf(n.rule) > -1;
+    const sheets = n.sheets.split(',').map(function(s) { return s.trim(); }).filter(String);
+    if (!plannerMayDismiss_(access, department, sheets)) {
+      return refuse(department ? 'Only the account the forecast runs as can bring back a note about the whole department.'
+        : 'You may not change any course this note names, so you cannot bring it back.');
+    }
+    if (n.ended) return { ok: true, message: 'That note was brought back already.', id: id };
+    const sh = ss.getSheetByName(PLANNER_NOTES_TAB_);
+    sh.getRange(n.row, n.endedAt + 1).setValue(new Date());
+    sh.getRange(n.row, n.endedByAt + 1).setNumberFormat('@').setValue(access.email);
+    return { ok: true, message: 'Brought back the note' + (n.courses ? ' for ' + n.courses : '') + '.', id: id };
+  } catch (e) {
+    Logger.log('Planner: a note was not brought back: ' + (e && e.stack ? e.stack : e));
+    return refuse('The note could not be brought back. The script owner can see why in the script’s executions log.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* For the Conflict Report and Data Check: a function that gives a rule result the text of the dismissal that applies to
+   it (dismissalOf in Rules.gs), "Dismissed: reason (who, date)", or ''. byId: section id -> section, as the report has
+   them. When the Planner notes tab cannot be read, every result gets '' and the reason goes to the executions log. */
+function plannerDismissalMarks_(ss) {
+  let records = [];
+  try {
+    records = plannerNoteRows_(ss).filter(function(n) { return n.kind === 'Dismissed' && !n.ended; });
+  } catch (e) {
+    Logger.log('Planner: the ' + PLANNER_NOTES_TAB_ + ' tab was not read for a report: ' + (e && e.stack ? e.stack : e));
+  }
+  const E = rules_();
+  const mark = function(r, byId) {
+    // A must-fix result never has a dismissal: dismissalOf gives none for a note noteOf says cannot be dismissed.
+    if (!records.length) return '';
+    const d = E.dismissalOf(r, byId, records).record;
+    return d ? 'Dismissed: ' + d.reason + ' (' + d.who + ', ' + d.when + ')' : '';
+  };
+  mark.rules = records.map(function(n) { return n.rule; });
+  return mark;
 }

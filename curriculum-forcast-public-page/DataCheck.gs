@@ -37,7 +37,16 @@ function runDataCheck() {
   });
   let problems = [];
   all.forEach(function(t) { problems = problems.concat(checkPlanningRows_(t.rows, { y0: t.y0, prefixes: prefixes, catalog: catalog })); });
-  problems = problems.concat(checkPartners_(all, prefixes));
+  // L1 rows the planner dismissed are marked (course-planner/PLAN.md, step 6, "Sixth Part"); the rooms a dismissal's
+  // fingerprint has are read only when some dismissal is of an L1 note.
+  const mark = typeof plannerDismissalMarks_ === 'function' ? plannerDismissalMarks_(ss) : null;
+  let dismissed = null;
+  if (mark && mark.rules.indexOf('L1') > -1) {
+    let rooms = {};
+    try { rooms = planningRooms_(ss); } catch (e) { Logger.log('Data Check: rooms not read for the dismissed notes: ' + (e && e.stack ? e.stack : e)); }
+    dismissed = { mark: mark, rooms: rooms };
+  }
+  problems = problems.concat(checkPartners_(all, prefixes, dismissed));
   problems = problems.concat(checkRepeats_(all));
   writeDataCheck_(ss, problems, notes);
 }
@@ -172,6 +181,7 @@ function dataCheckSections_(tabs) {
   tabs.forEach(function(t, ti) {
     t.rows.forEach(function(r) {
       const v = r.values;
+      const q = String(v[1] == null ? '' : v[1]).trim().toUpperCase();
       out.push({
         id: ti + ':' + (r.sheet || '') + '|' + (r.tab || '') + '!' + r.rowNum,
         quarter: String(v[1] == null ? '' : v[1]).trim(),
@@ -181,6 +191,18 @@ function dataCheckSections_(tabs) {
         joint: String(v[9] || ''),
         start: cellMinutes_(v[PLAN_COLS_.start]),
         label: courseLabel_(v),
+        // What a dismissal in the planner names and checks besides the fields above (noteOf in Rules.gs), read as the
+        // planner reads them: the year from the tab and the quarter, the section, the days, and times also when typed
+        // as a fraction of a day. The rules do not read these.
+        noteFacts: {
+          year: q === 'AU' ? String(t.y0) : q === 'WI' || q === 'SP' ? String(t.y0 + 1) : String(v[2] == null ? '' : v[2]).replace(/\.0$/, '').trim(),
+          section: String(v[5] == null ? '' : v[5]).trim(),
+          days: [PLAN_COLS_.mon, PLAN_COLS_.tue, PLAN_COLS_.wed, PLAN_COLS_.thu, PLAN_COLS_.fri].map(function(k) { return String(v[k] == null ? '' : v[k]); }),
+          start: getMinutesFromMidnight_(v[PLAN_COLS_.start]),
+          end: getMinutesFromMidnight_(v[PLAN_COLS_.end]),
+          // The row's key in planningRooms_, which keys a room by the year cell (C) as the sheet has it.
+          roomKey: roomKey_(v[1], v[2], v[3], v[4], v[5])
+        },
         ref: { sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, url: r.url || '' }
       });
     });
@@ -201,10 +223,25 @@ function dataCheckRows_(results, sections) {
 /**
  * Joint and withered partners (rules L1 and L2): when column J names a course with one of our prefixes, that
  * course should be planned in the same quarter of the same year, at the same start time. Returns 'Check' rows.
+ * dismissed: { mark (plannerDismissalMarks_), rooms (planningRooms_) }, or nothing; a row whose result the planner
+ * dismissed gets the mark's text as dismissed.
  */
-function checkPartners_(tabs, prefixes) {
+function checkPartners_(tabs, prefixes, dismissed) {
   const sections = dataCheckSections_(tabs);
-  return dataCheckRows_(rules_().linkedCourses(sections, prefixes), sections);
+  const results = rules_().linkedCourses(sections, prefixes);
+  const rows = dataCheckRows_(results, sections);
+  if (dismissed) {
+    const byId = {};
+    sections.forEach(function(c) {
+      const f = c.noteFacts, found = f.roomKey ? dismissed.rooms[f.roomKey] : null;
+      byId[c.id] = Object.assign({}, c, f, { rooms: found ? parseRooms_(found.room).map(function(r) { return r.building + ' ' + r.room; }) : [] });
+    });
+    results.forEach(function(res, i) {
+      const text = dismissed.mark(res, byId);
+      if (text) rows[i].dismissed = text;
+    });
+  }
+  return rows;
 }
 
 /**
@@ -237,14 +274,16 @@ function writeDataCheck_(ss, problems, notes) {
   sh.getRange(1, 1).setFontWeight('bold');
   sh.getRange(1, 1, top.length, 2).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
   sh.getRange(3, 1, Math.max(1, top.length - 2), 1).setHorizontalAlignment('right');
-  const head = ['Level', 'Problem', 'Planning sheet', 'Tab', 'Row', 'Course', 'Value', 'Open'];
+  // Dismissed: the planner's dismissal of the row's note, if one applies (checkPartners_).
+  const head = ['Level', 'Problem', 'Planning sheet', 'Tab', 'Row', 'Course', 'Value', 'Open', 'Dismissed'];
   const start = top.length + 1;
   const textVal = function(v) {
     const s = String(v == null ? '' : v);
     return typeof cfSanitizeCell_ === 'function' ? cfSanitizeCell_(s) : (/^[\s\t\r]*[=+\-@]/.test(s) ? "'" + s : s);
   };
   const body = problems.map(function(p) {
-    return [textVal(p.level), textVal(p.type), textVal(p.sheet), textVal(p.tab), p.rowNum, textVal(p.course), textVal(p.value), p.url ? '=HYPERLINK("' + p.url + '","Open")' : ''];
+    return [textVal(p.level), textVal(p.type), textVal(p.sheet), textVal(p.tab), p.rowNum, textVal(p.course), textVal(p.value), p.url ? '=HYPERLINK("' + p.url + '","Open")' : '',
+      textVal(p.dismissed || '')];
   });
   sh.getRange(start, 1, 1, head.length).setValues([head]).setFontWeight('bold');
   if (body.length) {
