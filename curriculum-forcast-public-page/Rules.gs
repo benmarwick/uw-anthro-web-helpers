@@ -1209,7 +1209,85 @@ function planRules_() {
     });
   }
 
+  // ---------- Dismissed notes (PLAN.md, step 6, "Sixth Part") ----------
+
+  /* Notes about the whole department (Ben, 17 December 2026): only the script's owner dismisses them. Each is named by
+     its key, which has its quarter or plan year, and has no fingerprint: it stays dismissed until its plan year ends. */
+  const DEPARTMENT_NOTES = ['P3', 'C1', 'C2'];
+
+  /* A section as a dismissal names it: quarter, year, prefix, number and section ("AU 2027 ARCHY 450 A"), which last
+     when rows are sorted, added or removed. The planner, the Conflict Report and Data Check write some of these
+     differently (a number 450 or "450", a quarter "au"), so each is written one way here. */
+  function noteCourseName(c) {
+    const text = function(x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); };
+    return [text(c.quarter).toUpperCase(), text(c.year).replace(/\.0$/, ''), text(c.prefix).toUpperCase(),
+      text(c.number).replace(/\.0$/, ''), text(c.section).toUpperCase()].filter(String).join(' ');
+  }
+
+  /**
+   * What a dismissal of rule result r records, and whether r can be dismissed. byId: section id -> section, for the
+   * sections r names. Returns { name, fingerprint, sheets, department, why }:
+   *   name: the rule and the names of its courses (noteCourseName, sorted), and for L1 the course the cell names; for a
+   *     department note, its key;
+   *   fingerprint: for each course, what the rule reads of it (Ben, 17 December 2026: days, times and rooms for every
+   *     note, and seats for O3; also, as the rule reads them, whether each room is only requested for O4 and the
+   *     linked-course cell for L1); '' for a department note;
+   *   sheets: the planning sheets of its courses (a section's sheet; '' where the caller's sections have none);
+   *   department: whether only the script's owner may dismiss it;
+   *   why: '' when it can be dismissed, else a sentence saying why not.
+   */
+  function noteOf(r, byId) {
+    const department = DEPARTMENT_NOTES.indexOf(r.rule) !== -1;
+    const courses = (r.sections || []).map(function(id) { return byId[id]; });
+    const threeDigits = function(c) { return !!c && /^\d{3}$/.test(String(c.number == null ? '' : c.number).trim().replace(/\.0$/, '')); };
+    const why = r.level !== 'think' ? 'Only a think-about-it note can be dismissed.'
+      : /\|(not checked|no core)$/.test(r.key) ? 'A note that says something was not checked cannot be dismissed.'
+      : !department && (!courses.length || !courses.every(threeDigits)) ? 'This note names a course without a three-digit number, so it cannot be dismissed.'
+      : '';
+    const sheets = [];
+    courses.forEach(function(c) { if (c && c.sheet && sheets.indexOf(c.sheet) === -1) sheets.push(c.sheet); });
+    sheets.sort();
+    if (department) return { name: r.key, fingerprint: '', sheets: sheets, department: true, why: why };
+    const named = courses.filter(Boolean).map(function(c) { return { c: c, name: noteCourseName(c) }; })
+      .sort(function(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+    const clean = function(x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().toUpperCase(); };
+    const minutes = function(m) { return typeof m === 'number' && isFinite(m) ? String(m) : ''; };
+    const fingerprint = named.map(function(x) {
+      const c = x.c, days = [];
+      for (let i = 0; i < 5; i++) days.push(clean(c.days && c.days[i]));
+      const parts = [x.name, days.join(','), minutes(c.start), minutes(c.end), (c.rooms || []).map(clean).sort().join('+')];
+      if (r.rule === 'O3') parts.push(typeof c.seats === 'number' && isFinite(c.seats) ? String(c.seats) : '');
+      if (r.rule === 'O4') parts.push(c.roomRequested ? 'requested' : 'assigned');
+      if (r.rule === 'L1') parts.push(clean(c.joint));
+      return parts.join(' | ');
+    }).join(' ; ');
+    const name = [r.rule].concat(named.map(function(x) { return x.name; })).concat(r.rule === 'L1' ? [String(r.value == null ? '' : r.value)] : []).join(' | ');
+    return { name: name, fingerprint: fingerprint, sheets: sheets, department: false, why: why };
+  }
+
+  /* The dismissal that applies to rule result r, from records [{ note, fingerprint, at, ... }] (rows of the Planner
+     notes tab not brought back): when r can be dismissed, the newest record with r's name and, unless r is a department
+     note, r's fingerprint. Any such record counts, not only the newest with r's name: two rows can share a name (the
+     section letter A copied onto two sections, as in the golden fixture's 2025-26 ARCHY tab), and dismissing one note
+     must not bring the other back. Returns { note: noteOf(r), record (or null), before (when no record applies, the
+     newest with r's name, or null) }. */
+  function dismissalOf(r, byId, records) {
+    const note = noteOf(r, byId);
+    // The Planner notes tab is read with each cell's outer spaces trimmed, and a fingerprint ends in a space when the
+    // last course has no room, so both texts are compared trimmed.
+    const trim = function(x) { return String(x == null ? '' : x).trim(); };
+    const newer = function(a, b) { return !b || (Number(a.at) || 0) > (Number(b.at) || 0); };
+    let named = null, applies = null;
+    (records || []).forEach(function(d) {
+      if (!d || trim(d.note) !== trim(note.name)) return;
+      if (newer(d, named)) named = d;
+      if (!note.why && (note.department || trim(d.fingerprint) === trim(note.fingerprint)) && newer(d, applies)) applies = d;
+    });
+    return { note: note, record: applies, before: applies ? null : named };
+  }
+
   return {
+    noteOf: noteOf, dismissalOf: dismissalOf, noteCourseName: noteCourseName, departmentNotes: DEPARTMENT_NOTES.slice(),
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
     sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
     // Copies, so a caller cannot change the remembered results.
