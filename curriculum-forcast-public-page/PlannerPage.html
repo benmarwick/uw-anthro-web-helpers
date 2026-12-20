@@ -1322,11 +1322,14 @@
         return info ? linkOr(info.name, info.url) : make('span', null, code);
       }
 
-      function drawPanel(here, held, places) {
+      function drawPanel(here, held, places, all) {
         var body = byId('panelBody');
         body.textContent = '';
         if (held) { drawHeld(body, held, places); return; }
         byId('panelHead').textContent = 'Rules for ' + S.plan.focus + ', ' + here.t.label;
+        // The heading takes the focus when the button that had it is gone, such as the last End in the Dismissed list.
+        byId('panelHead').tabIndex = -1;
+        remember('panel', byId('panelHead'));
         if (!(S.access && S.access.editor)) body.appendChild(make('p', 'muted', 'You can view this plan but not change it.'));
         if (!here.res.length) body.appendChild(make('p', 'ok-text', 'No rule results for ' + S.plan.focus + ' in ' + here.t.label + '.'));
         var ol = make('ol', 'results');
@@ -1346,7 +1349,7 @@
         body.appendChild(ol);
         var core = coreNotes();
         drawOptions(body, here, core);
-        drawDismissed(body, here.dismissed.concat(core.dismissed));
+        drawDismissed(body, here.dismissed.concat(core.dismissed), V.waitingDismissals(S.plan, S.sections, S.dismissals, (all || []).concat([core]), here.t));
       }
 
       // ---------- Dismissed notes (PLAN.md, step 6, "Sixth Part") ----------
@@ -1469,13 +1472,15 @@
         syncMoves();
       }
       // The dismissed notes, at the end of the panel: each with who, when and why, and Bring back for a person who may
-      // dismiss it. list: [{ result, note, record, text }].
-      function drawDismissed(body, list) {
-        if (!list.length) return;
+      // dismiss it. list: [{ result, note, record, text }]. waiting: the dismissals no note uses (V.waitingDismissals),
+      // each with End that dismissal (Ben, 19 December 2026).
+      function drawDismissed(body, list, waiting) {
+        waiting = waiting || [];
+        if (!list.length && !waiting.length) return;
         var box = make('details', 'dismissed');
         if (S.dismissedOpen) box.setAttribute('open', '');
         box.addEventListener('toggle', function() { S.dismissedOpen = !!box.open; });
-        box.appendChild(remember('dismissed', make('summary', null, 'Dismissed (' + list.length + ')')));
+        box.appendChild(remember('dismissed', make('summary', null, 'Dismissed (' + (list.length + waiting.length) + ')')));
         list.forEach(function(x) {
           var item = make('div', 'dismissed-note');
           var head = make('span', 'rule', 'Dismissed \u00b7 ');
@@ -1490,8 +1495,28 @@
           }
           box.appendChild(item);
         });
+        waiting.forEach(function(d) {
+          var item = make('div', 'dismissed-note');
+          var head = make('span', 'rule', 'Dismissed earlier \u00b7 ');
+          head.appendChild(ruleName(d.rule));
+          item.appendChild(head);
+          if (d.courses) item.appendChild(courseText(make('p'), dismissalCourses(d)));
+          item.appendChild(make('p', 'muted', 'Dismissed by ' + d.who + ' on ' + d.when + ': ' + d.reason));
+          // A note about the whole department applies by its name alone; any other by its courses as they were.
+          var department = E.departmentNotes.indexOf(d.rule) !== -1;
+          item.appendChild(make('p', 'muted', department ? 'Its note is not showing now. If the note returns, this dismissal applies to it again.'
+            : 'It was made for the courses as they were then, and they have changed since. If they return to how they were, it applies again.'));
+          if (V.mayDismiss(S.access, department, d.sheets)) {
+            var end = button('secondary', S.bringing === d.id ? 'Ending\u2026' : 'End that dismissal', function() { sendBringBack(d.id, '', true); });
+            end.disabled = S.saving === 'note';
+            item.appendChild(remember('end:' + d.id, end));
+          }
+          box.appendChild(item);
+        });
         body.appendChild(box);
       }
+      // A dismissal's courses as the page names them: C1's is a course key ("BIOA 201"), named as the sheets write it.
+      function dismissalCourses(d) { return d.rule === 'C1' && d.courses ? V.keyName(S.plan, d.courses) : d.courses; }
       // Bring back, from the Dismissed list; or, with old, the end of an older dismissal of a note that is back, from its
       // "Dismissed before" line. The server does the same for both (bringBackPlannerNote).
       function sendBringBack(id, key, old) {
@@ -1523,11 +1548,13 @@
         var was = S.dismissals.filter(function(d) { return d.id === id; })[0];
         if (x && x.ok) {
           S.dismissals = S.dismissals.filter(function(d) { return d.id !== id; });
-          S.focusKey = 'dismiss:' + key;
+          // Ended from the Dismissed list (no key), the item is gone: the list takes the focus, or the panel's heading.
+          S.focusKey = key ? 'dismiss:' + key : 'dismissed';
         } else S.focusKey = (old ? 'end:' : 'back:') + id;
         if (old && x && x.ok) {
-          S.note = 'Ended the earlier dismissal' + (was && was.courses ? ' of the note for ' + was.courses : '') +
-            '. It does not apply again if the courses return to how they were.';
+          var whole = !!was && E.departmentNotes.indexOf(was.rule) !== -1;
+          S.note = 'Ended the earlier dismissal' + (was && was.courses ? ' of the note for ' + dismissalCourses(was) : '') +
+            (whole ? '. It does not apply again if the note returns.' : '. It does not apply again if the courses return to how they were.');
         } else {
           S.note = (x && x.message) || (old ? 'No answer came back from the server, so the earlier dismissal was not ended.'
             : 'No answer came back from the server, so the note was not brought back.');
@@ -1844,9 +1871,10 @@
         courseText(byId('note'), S.note);
         drawTray(here, other, badge);
         drawGrid(here, held, places, badge);
-        drawPanel(here, held, places);
+        drawPanel(here, held, places, all);
         var key = S.focusKey;
         S.focusKey = null;
+        if (key === 'dismissed' && !focusEls[key]) key = 'panel';
         // A Ready button that is gone or disabled gives the focus to the band's first line.
         if (key && /^ready:/.test(key) && (!focusEls[key] || focusEls[key].disabled)) key = 'ready:line';
         // A focus the page sets opens no details, even after a key (Escape, Enter on a slot, Undo).

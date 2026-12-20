@@ -5968,6 +5968,107 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g6.runner.backReqs[1].ok({ ok: true, message: 'That note was brought back already.', id: 'd-1' });
     assert.deepStrictEqual([g6.runner.backReqs[1].request, /Dismissed before/.test(backLi(g6).textContent), g6.el('note').textContent],
       [{ id: 'd-1' }, false, 'Ended the earlier dismissal of the note for ' + o1.subject + '. It does not apply again if the courses return to how they were.'], 'then none' + tag);
+
+    // Dismissals no note uses (Ben, 19 December 2026): V.waitingDismissals, then the Dismissed list's "Dismissed earlier"
+    // items with End that dismissal.
+    const gone = Object.assign({}, record, { id: 'd-5', note: 'O2 | AU 2027 ARCHY 300 A | AU 2027 ARCHY 999 A', courses: 'ARCHY 300 & ARCHY 999', fingerprint: 'then' });
+    const c1gone = Object.assign({}, c1rec, { id: 'd-6', note: 'C1|2027-28|ASCI|BIOA 999', courses: 'BIOA 999', reason: 'Not needed' });
+    const wiGone = Object.assign({}, gone, { id: 'd-7', quarter: 'WI 2028' });
+    const anthGone = Object.assign({}, gone, { id: 'd-8', sheets: 'ANTH' });
+    const both = Object.assign({}, gone, { id: 'd-9', sheets: 'ANTH, ARCHY' });
+    const optTerms = V.terms(optPlan);
+    const waitingIn = (recs, t) => {
+      const splits = optTerms.map(x => V.splitNotes(V.results(optPlan, optSecs, x), optSecs, recs))
+        .concat([V.splitNotes(V.coreCoverage(optPlan, optSecs).map(m => m.result), optSecs, recs)]);
+      return V.waitingDismissals(optPlan, optSecs, recs, splits, t).map(d => d.id);
+    };
+    assert.deepStrictEqual([waitingIn([record], optTerms[0]), waitingIn([old], optTerms[0]), waitingIn([c1rec], optTerms[0])], [[], [], []],
+      'a dismissal that applies, a note\'s before and a C1 dismissal that applies are in use' + tag);
+    assert.deepStrictEqual([waitingIn([old, older2], optTerms[0]), waitingIn([old, older2], optTerms[1])], [['d-1'], []],
+      'of two with one name, the one that is not the before waits, in its own quarter' + tag);
+    assert.deepStrictEqual(waitingIn([null, gone, c1gone, wiGone, anthGone, both], optTerms[0]), ['d-5', 'd-6', 'd-9'],
+      'a dismissal of a note not shown waits; one of another quarter or of another sheet only does not' + tag);
+    assert.deepStrictEqual([waitingIn([gone, c1gone, wiGone], optTerms[1]), waitingIn([gone, c1gone, wiGone], optTerms[2])], [['d-6', 'd-7'], ['d-6']],
+      'a C1 dismissal, with its year as its quarter, waits in every quarter' + tag);
+    assert.deepStrictEqual(plain(V.waitingDismissals(optPlan, optSecs, undefined, undefined, optTerms[0])), [], 'no records, none');
+    // A P3 note of an hour where only ANTH cards meet: ARCHY's list leaves it out, but its dismissal (made when an ARCHY
+    // card met in that hour too) still applies on ANTH's page, so it does not wait. One of an hour with no note does.
+    const busy = [0, 1, 2, 3, 4, 5, 6].map(i => mk('ANTH', '2027-28', 'AU', 310 + i, MWF, 690, 740, { instructor: 'Instructor ' + 'EFGHIJK'[i] }));
+    const busySecs = optSecs.concat(busy), busyPlan = Object.assign({}, optPlan, { sections: busySecs });
+    assert.deepStrictEqual([E.scheduleChecks(busySecs.filter(c => c.quarter === 'AU' && c.tab === '2027-28'), busyPlan.settings).some(r => r.key === 'P3|AU 2027|Mon 11:30'),
+      V.results(busyPlan, busySecs, optTerms[0]).some(r => r.rule === 'P3')], [true, false], 'the Mon 11:30 hour has a P3 note, which names no ARCHY card' + tag);
+    const p3rec = { id: 'd-10', at: record.at, when: '2026-12-17', who: 'owner@uw.edu', sheets: 'ANTH, ARCHY', year: '2027-28', quarter: 'AU 2027', rule: 'P3',
+      note: 'P3|AU 2027|Mon 11:30', courses: 'ANTH 310, ARCHY 300', reason: 'Rooms are free then', fingerprint: '' };
+    const p3free = Object.assign({}, p3rec, { id: 'd-11', note: 'P3|AU 2027|Tue 11:30' });
+    const busySplits = recs => optTerms.map(x => V.splitNotes(V.results(busyPlan, busySecs, x), busySecs, recs))
+      .concat([V.splitNotes(V.coreCoverage(busyPlan, busySecs).map(m => m.result), busySecs, recs)]);
+    assert.deepStrictEqual(V.waitingDismissals(busyPlan, busySecs, [p3rec, p3free], busySplits([p3rec, p3free]), optTerms[0]).map(d => d.id), ['d-11'],
+      'a P3 dismissal another sheet\'s note uses does not wait; one no note uses does' + tag);
+    // On the page.
+    const g7 = runGrid(strip, r => r.ok(withNotes(owner, [gone], optPlan)));
+    const det7 = () => g7.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed');
+    const endIn = root => btnIn(root, /^End that dismissal$/);
+    assert.deepStrictEqual([g7.el('panelBody').all().filter(e => e.tagName === 'li').map(li => li.className), det7().children[0].textContent, det7().getAttribute('open')],
+      [['must', 'think'], 'Dismissed (1)', null], 'the note stays open, and the Dismissed list, closed, has the waiting dismissal' + tag);
+    const item7 = det7().children[1];
+    assert.deepStrictEqual(item7.children.map(e => e.textContent),
+      ['Dismissed earlier \u00b7 Option courses at the same time', 'ARCHY 300 & ARCHY 999', 'Dismissed by ed@uw.edu on 2026-12-17: Different students take them',
+        'It was made for the courses as they were then, and they have changed since. If they return to how they were, it applies again.', 'End that dismissal'],
+      'its rule, courses, who, when and why, when it applies, and End that dismissal' + tag);
+    endIn(det7())[0].click();
+    assert.deepStrictEqual([g7.runner.backReqs.map(x => x.request), g7.el('note').textContent, btnIn(det7(), /^Ending\u2026$/).map(b => b.disabled)],
+      [[{ id: 'd-5' }], 'Ending the earlier dismissal\u2026', [true]], 'End sends its id and waits' + tag);
+    g7.runner.backReqs[0].fail(new Error('Exceeded maximum execution time'));
+    assert.deepStrictEqual([g7.el('note').textContent, endIn(det7()).map(b => b.disabled), g7.doc.activeElement === endIn(det7())[0]],
+      ['The server refused or failed, so the earlier dismissal was not ended: Exceeded maximum execution time', [false], true], 'a failure keeps it, with the focus on its button' + tag);
+    endIn(det7())[0].click();
+    g7.runner.backReqs[1].ok({ ok: false, message: 'Another change is being saved. Try again in a moment.', id: '' });
+    assert.deepStrictEqual([g7.el('note').textContent, g7.doc.activeElement === endIn(det7())[0]], ['Another change is being saved. Try again in a moment.', true], 'so does a refusal' + tag);
+    endIn(det7())[0].click();
+    g7.runner.backReqs[2].ok({ ok: true, message: 'Brought back the note for ARCHY 300 & ARCHY 999.', id: 'd-5' });
+    assert.deepStrictEqual([g7.el('note').textContent, det7(), g7.doc.activeElement === g7.el('panelHead'), g7.el('status').textContent],
+      ['Ended the earlier dismissal of the note for ARCHY 300 & ARCHY 999. It does not apply again if the courses return to how they were.', undefined, true,
+        'Autumn 2027: 1 to fix, 1 to look at, 1 waiting for a time.'], 'ended: the list goes, and the panel\'s heading takes the focus' + tag);
+    assert.strictEqual(g7.el('panelHead').tabIndex, -1, 'the heading can take the focus from the page, not by Tab' + tag);
+    // A C1 dismissal waits in every quarter, with its own sentence; with one left, the list keeps the focus.
+    const g8 = runGrid(strip, r => r.ok(withNotes(owner, [gone, c1gone], optPlan)));
+    const det8 = () => g8.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed');
+    assert.strictEqual(det8().children[0].textContent, 'Dismissed (2)', 'two waiting' + tag);
+    const c1item = det8().children.find(e => /Dismissed earlier \u00b7 /.test(e.textContent) && /Not needed/.test(e.textContent));
+    assert(c1item && c1item.children[1].textContent === 'BIO A 999' && c1item.textContent.indexOf('Its note is not showing now. If the note returns, this dismissal applies to it again.') > -1,
+      'the C1 one names its course as the sheets write it, and says when it applies' + tag);
+    endIn(det8())[0].click();
+    g8.runner.backReqs[0].ok({ ok: true, message: 'Brought back.', id: 'd-5' });
+    assert.deepStrictEqual([det8().children[0].textContent, g8.doc.activeElement === det8().children[0]], ['Dismissed (1)', true], 'one left: the list keeps the focus' + tag);
+    g8.el('quarters').children.filter(b => b.tagName)[1].click();
+    assert.strictEqual(det8().children[0].textContent, 'Dismissed (1)', 'and the C1 one shows in Winter too' + tag);
+    endIn(det8())[0].click();
+    g8.runner.backReqs[1].ok({ ok: true, message: 'Brought back.', id: 'd-6' });
+    assert.deepStrictEqual([g8.runner.backReqs[1].request, g8.el('note').textContent, det8()],
+      [{ id: 'd-6' }, 'Ended the earlier dismissal of the note for BIO A 999. It does not apply again if the note returns.', undefined], 'a C1 one ended' + tag);
+    // A C1 dismissal that applies is listed once, as dismissed, and not also as waiting.
+    const g10 = runGrid(strip, r => r.ok(withNotes(owner, [c1rec], optPlan)));
+    const det10 = g10.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed');
+    assert.deepStrictEqual([det10.children[0].textContent, /Dismissed earlier/.test(det10.textContent)], ['Dismissed (1)', false], 'a C1 dismissal that applies is not waiting' + tag);
+    // A dismissal of another sheet's note only, or of another quarter, is not listed.
+    const g9 = runGrid(strip, r => r.ok(withNotes(owner, [anthGone, wiGone], optPlan)));
+    assert.strictEqual(g9.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed'), undefined, 'none in Autumn' + tag);
+    // On the page too, the P3 dismissal that ANTH's note uses is not listed on ARCHY's.
+    const g12 = runGrid(strip, r => r.ok(withNotes(owner, [p3rec], busyPlan)));
+    assert.strictEqual(g12.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed'), undefined, 'no P3 dismissal waits' + tag);
+    // How a dismissal comes to wait: its courses move apart. ARCHY 300 leaves the hour it shares with ARCHY 482, so the
+    // O2 note goes and its dismissal waits, with End; Undo brings the note back, dismissed again, with Bring back.
+    const g11 = runGrid(strip, r => r.ok(withNotes(owner, [record], optPlan)));
+    const det11 = () => g11.el('panelBody').all().find(e => e.tagName === 'details' && e.className === 'dismissed');
+    const state11 = () => [/Dismissed \u00b7 Option courses at the same time/.test(det11().textContent), /Dismissed earlier/.test(det11().textContent),
+      btnIn(det11(), /^Bring back$/).length, endIn(det11()).length];
+    assert.deepStrictEqual(state11(), [true, false, 1, 0], 'at first the note is dismissed' + tag);
+    g11.boxes(a3.id)[0].click();
+    g11.cell(0, 780).click();
+    assert.strictEqual(g11.el('note').textContent, 'Moved ARCHY 300 A to M/W 1:00 PM to 2:20 PM.', 'ARCHY 300 moves' + tag);
+    assert.deepStrictEqual(state11(), [false, true, 0, 1], 'its courses apart, the dismissal waits, with End' + tag);
+    g11.el('undo').click();
+    assert.deepStrictEqual(state11(), [true, false, 1, 0], 'Undo: the note is back, and the dismissal applies again' + tag);
     // A viewer, and an editor of ANTH only, see the list but cannot dismiss or bring back an ARCHY note.
     for (const who of [{ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, { email: 'anth@uw.edu', isScriptUser: false, sheets: ['ANTH'], editor: true }]) {
       const gv = runGrid(strip, r => r.ok(withNotes(who, [record], optPlan)));
@@ -5980,7 +6081,12 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       const gb = runGrid(strip, r => r.ok(withNotes(who, [old], optPlan)));
       const lb = gb.el('panelBody').all().find(e => e.tagName === 'li' && e.className === 'think');
       assert(lb && /Dismissed before by ed@uw\.edu/.test(lb.textContent) && btnIn(lb, /^(Dismiss|End that dismissal)$/).length === 0, who.email + ': the before line, without buttons' + tag);
+      const gg = runGrid(strip, r => r.ok(withNotes(who, [gone], optPlan)));
+      const gbox = gg.el('panelBody').all().find(e => e.tagName === 'details');
+      assert(gbox && /Dismissed earlier/.test(gbox.textContent) && endIn(gbox).length === 0, who.email + ': a waiting dismissal, without End' + tag);
     }
+    const ga = runGrid(strip, r => r.ok(withNotes({ email: 'anth@uw.edu', isScriptUser: false, sheets: ['ANTH'], editor: true }, [both], optPlan)));
+    assert.strictEqual(endIn(ga.el('panelBody').all().find(e => e.tagName === 'details')).length, 1, 'an editor of ANTH may end a waiting dismissal that names an ANTH course' + tag);
     // C1, a note about the whole department: only the account the forecast runs as dismisses it.
     const gc = runGrid(strip, r => r.ok(withNotes(owner, [], optPlan)));
     const coreLine = () => gc.el('panelBody').all().find(e => e.tagName === 'p' && e.className === 'think-text');
