@@ -94,6 +94,20 @@ function planView_(E) {
     return out;
   }
 
+  /**
+   * The other sheets' 200-level sections of quarter q in the plan year that have days and times (PLAN.md, step 7). The
+   * page draws them as read-only outlines behind the focus sheet's cards, since O1 notes 200-level courses of different
+   * sub-disciplines that meet at the same time. The level is O1's (E.levelOf). A row that never meets (E.arranged) has
+   * no days, so isPlaced leaves it out. Sorted by start, then by name.
+   */
+  function outlines(plan, sections, q) {
+    return sections.filter(function(c) {
+      return c.sheet !== plan.focus && c.tab === plan.year && c.quarter === q && E.levelOf(c.number) === 200 && isPlaced(c);
+    }).sort(function(a, b) {
+      return a.start - b.start || compareText(a.fullName + ' ' + a.section, b.fullName + ' ' + b.section) || compareText(a.id, b.id);
+    });
+  }
+
   /* The grid's time range in minutes: 8:00 AM to 6:00 PM, widened by whole half hours to fit every card. */
   function range(cards) {
     let from = 480, to = 1080;
@@ -943,7 +957,7 @@ function planView_(E) {
 
   return {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
-    timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards,
+    timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards, outlines: outlines,
     range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
