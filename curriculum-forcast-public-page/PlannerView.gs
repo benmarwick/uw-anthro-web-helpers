@@ -445,17 +445,22 @@ function planView_(E) {
 
   // ---------- Rules panel and status line ----------
 
+  /* The schedule checks (P1 to P3, O1 to O5) and linked-course checks (L1, L2) on the sections of every sheet in term
+     (one of terms(plan)). */
+  function termChecks(plan, sections, term) {
+    const inTerm = sections.filter(function(c) { return c.quarter === term.quarter && String(c.year) === term.year; });
+    const s = plan.settings || {};
+    return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []));
+  }
+
   /**
-   * The rule results for a term (one of terms(plan)): the schedule checks (P1 to P3, O1 to O5) and linked-course checks
-   * (L1, L2) on the term's sections of every sheet, keeping those that name a card of the focus sheet and those that
-   * name no card (such as "O2 not checked"). Must-fix first, then by rule.
+   * The rule results for a term (one of terms(plan)): termChecks, keeping those that name a card of the focus sheet and
+   * those that name no card (such as "O2 not checked"). Must-fix first, then by rule.
    */
   function results(plan, sections, term) {
-    const inTerm = sections.filter(function(c) { return c.quarter === term.quarter && String(c.year) === term.year; });
     const ids = {};
-    inTerm.forEach(function(c) { if (mine(plan, c)) ids[c.id] = true; });
-    const s = plan.settings || {};
-    return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []))
+    sections.forEach(function(c) { if (mine(plan, c)) ids[c.id] = true; });
+    return termChecks(plan, sections, term)
       .filter(function(r) { return !r.sections.length || r.sections.some(function(id) { return ids[id]; }); })
       .sort(function(a, b) { return (a.level === 'must' ? 0 : 1) - (b.level === 'must' ? 0 : 1) || compareText(a.rule, b.rule) || compareText(a.message, b.message); });
   }
@@ -488,6 +493,40 @@ function planView_(E) {
       else out.open.push(r);
     });
     return out;
+  }
+
+  /**
+   * The dismissals in force that no note uses (Ben, 19 December 2026): records that splits (splitNotes of every quarter,
+   * and of C1) neither applies to a note nor gives a note as its before. Such a dismissal was made for the courses as
+   * they were then, and applies again if they return, so the page offers to end it. Only those of the focus sheet (or
+   * of no sheet, as C1) count, and only those of term (one of terms(plan)), or of no quarter the plan has (C1 names its
+   * year), which show in every quarter. The planner shows no C2 note, so it makes no C2 dismissal. A note the focus
+   * sheet's list leaves out uses a dismissal too: a P3 note of an hour that had cards of two sheets names only the other
+   * sheet's cards once the focus sheet's card leaves that hour, and its dismissal still applies on that sheet's page.
+   * So when any record is left, the term's checks of every sheet (termChecks; sections: all the plan's) are split as
+   * well. That split covers the quarters' splits in term, which only save the work when every dismissal is in use;
+   * C1's split is needed.
+   */
+  function waitingDismissals(plan, sections, records, splits, term) {
+    const used = {};
+    const use = function(s) {
+      (s.dismissed || []).forEach(function(x) { if (x && x.record) used[x.record.id] = true; });
+      Object.keys(s.notes || {}).forEach(function(k) { const b = s.notes[k] && s.notes[k].before; if (b) used[b.id] = true; });
+    };
+    (splits || []).forEach(use);
+    const trim = function(x) { return String(x == null ? '' : x).trim(); };
+    const known = terms(plan).map(function(t) { return t.term; });
+    const left = (records || []).filter(function(d) {
+      if (!d || used[d.id]) return false;
+      const sheets = trim(d.sheets).split(',').map(trim).filter(String);
+      if (sheets.length && sheets.indexOf(plan.focus) === -1) return false;
+      const q = trim(d.quarter);
+      return q === term.term || known.indexOf(q) === -1;
+    });
+    if (!left.length) return left;
+    const all = sections || [];
+    use(splitNotes(termChecks(plan, all, term), all, records));
+    return left.filter(function(d) { return !used[d.id]; });
   }
 
   /* Whether access lets its person dismiss, or bring back, a note: noteOf's department and sheets, or a dismissal's
@@ -909,10 +948,10 @@ function planView_(E) {
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
-    offSheet: offSheet, results: results, splitNotes: splitNotes, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
+    offSheet: offSheet, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
-    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, details: details,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, keyName: keyName, details: details,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts
   };
 }
