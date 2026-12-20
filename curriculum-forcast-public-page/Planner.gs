@@ -1258,7 +1258,8 @@ function dismissPlannerNote(request) {
 /**
  * Called by the planner page to bring back a dismissed note. request: { id (the dismissal's id) }. It refuses unless
  * the person may dismiss that note (plannerMayDismiss_, from the row's rule and sheets), and under the script lock it
- * writes the time and the person's email in the row's Ended and Ended by cells. Returns { ok, message, id }.
+ * writes the time and the person's email in the row's Ended and Ended by cells. The page also calls it to end an older
+ * dismissal of a note that is back (its "Dismissed before" line). Returns { ok, message, id }.
  */
 function bringBackPlannerNote(request) {
   const refuse = function(message) { return { ok: false, message: message, id: '' }; };
@@ -1282,7 +1283,8 @@ function bringBackPlannerNote(request) {
     }
     if (n.ended) return { ok: true, message: 'That note was brought back already.', id: id };
     const sh = ss.getSheetByName(PLANNER_NOTES_TAB_);
-    sh.getRange(n.row, n.endedAt + 1).setValue(new Date());
+    // Shown to the minute, as When is; without a format the cell showed only the date (live test, 19 December 2026).
+    sh.getRange(n.row, n.endedAt + 1).setNumberFormat('yyyy-mm-dd hh:mm').setValue(new Date());
     sh.getRange(n.row, n.endedByAt + 1).setNumberFormat('@').setValue(access.email);
     return { ok: true, message: 'Brought back the note' + (n.courses ? ' for ' + n.courses : '') + '.', id: id };
   } catch (e) {
