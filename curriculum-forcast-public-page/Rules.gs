@@ -242,6 +242,33 @@ function planRules_() {
    * sections in non-general-assignment rooms, which the policy exempts. pairs: catalogPairs(...), or nothing.
    */
   function hourDistribution(courses, pairs) {
+    const tally = hourTally(courses, pairs);
+    const totalHours = tally.total / 60;
+    const cap = hourCap(totalHours);
+    const out = [];
+    Object.keys(tally.slots).forEach(function(key) {
+      const slot = tally.slots[key];
+      const hours = slot.minutes / 60;
+      if (hours > cap + 1e-9) {
+        out.push({ slot: key, ids: slot.ids, courses: slot.names.join(', '), hours: hours, totalHours: totalHours, cap: cap,
+          detail: key + ' hour: ' + Math.round(hours * 10) / 10 + ' of ' + Math.round(totalHours * 10) / 10 +
+            ' weekly hours; the limit is ' + cap + ' (12%, at least 50 hours assumed). Classes in non-general-assignment rooms are not counted.' });
+      }
+    });
+    return out;
+  }
+
+  /* P3's limit in hours for a week of totalHours class hours: 12%, at least 50 hours assumed, rounded up. */
+  function hourCap(totalHours) {
+    return Math.ceil(Math.max(totalHours, 50) * 0.12);
+  }
+
+  /*
+   * The count P3 makes (hourDistribution), which the planner's hour-load meter shows too: the week's class minutes
+   * (total) and, for each hour of the 50 that a class meets in, slots["Mon 10:30"] = { minutes, names, ids }, in the
+   * order the sections first reach them.
+   */
+  function hourTally(courses, pairs) {
     const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
     const groups = [];
     courses.forEach(function(c) {
@@ -253,7 +280,7 @@ function planRules_() {
       if (g) g.members.push(c);
       else groups.push({ start: c.start, end: c.end, days: c.days.map(function(d) { return String(d == null ? '' : d).trim().toUpperCase(); }), members: [c] });
     });
-    const slots = {};   // "Mon 10:30" -> { minutes, names }
+    const slots = {};   // "Mon 10:30" -> { minutes, names, ids }
     let total = 0;
     groups.forEach(function(g) {
       const end = g.end + 10;
@@ -272,18 +299,36 @@ function planRules_() {
         }
       });
     });
-    const totalHours = total / 60;
-    const cap = Math.ceil(Math.max(totalHours, 50) * 0.12);
-    const out = [];
-    Object.keys(slots).forEach(function(key) {
-      const hours = slots[key].minutes / 60;
-      if (hours > cap + 1e-9) {
-        out.push({ slot: key, ids: slots[key].ids, courses: slots[key].names.join(', '), hours: hours, totalHours: totalHours, cap: cap,
-          detail: key + ' hour: ' + Math.round(hours * 10) / 10 + ' of ' + Math.round(totalHours * 10) / 10 +
-            ' weekly hours; the limit is ' + cap + ' (12%, at least 50 hours assumed). Classes in non-general-assignment rooms are not counted.' });
+    return { slots: slots, total: total };
+  }
+
+  /**
+   * Every hour P3 reads, for the planner's hour-load meter (course-planner/PLAN.md, step 7): { totalHours, cap, hours },
+   * hours being the 50 hours of the week, Monday 8:30 AM first, each { slot ("Mon 10:30"), day (0 for Monday), start
+   * (minutes after midnight), hours (class hours in it, passing time included; 0 when no class meets then), ids,
+   * courses, over }. over is true for exactly the hours hourDistribution returns. As for P3, the caller leaves out
+   * sections in exempt rooms.
+   */
+  function hourLoad(courses, pairs) {
+    const tally = hourTally(courses, pairs);
+    const totalHours = tally.total / 60;
+    const cap = hourCap(totalHours);
+    const hours = [];
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].forEach(function(day, i) {
+      for (let s = 8 * 60 + 30; s < 18 * 60 + 30; s += 60) {
+        const slot = tally.slots[day + ' ' + formatMinutes(s)];
+        const h = slot ? slot.minutes / 60 : 0;
+        hours.push({ slot: day + ' ' + formatMinutes(s), day: i, start: s, hours: h, ids: slot ? slot.ids.slice() : [],
+          courses: slot ? slot.names.join(', ') : '', over: h > cap + 1e-9 });
       }
     });
-    return out;
+    return { totalHours: totalHours, cap: cap, hours: hours };
+  }
+
+  /* hourLoad for one term's sections, counted as scheduleChecks counts them for P3: sections in exempt rooms left out,
+     catalog pairs from settings.genEdRows meeting together. */
+  function termHourLoad(sections, settings) {
+    return hourLoad(sections.filter(function(c) { return !c.exempt; }), catalogPairs(settings && settings.genEdRows));
   }
 
   // ---------- Results ----------
@@ -1292,7 +1337,7 @@ function planRules_() {
     sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
     // Copies, so a caller cannot change the remembered results.
     optionIndex: optionIndex, instructorNames: function(cell) { return instructorNames(cell).slice(); },
-    blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
+    blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution, hourLoad: hourLoad, termHourLoad: termHourLoad,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: function(joint) { return Object.assign({}, jointCourseKeys(joint)); }, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
     formatMinutes: formatMinutes, clock: clock, levelOf: levelOf, ruleInfo: ruleInfo,
     partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks, arranged: arranged,

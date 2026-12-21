@@ -117,7 +117,19 @@
     .holding .outline { pointer-events: none; }
     /* A bar with the keyboard focus comes in front, so no card hides its focus ring. */
     .outline:focus-visible { z-index: 2; }
-    .cell { position: absolute; left: 2px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
+    /* The hour-load meter (PLAN.md, step 7): at the left of each day column, a bar for each hour rule P3 counts, filled
+       from the bottom to the hour's share of the limit, amber with stripes when over it. The table under the grid gives
+       the same numbers to a screen reader. */
+    .meter-hour { position: absolute; left: 0; width: 10px; z-index: 0; }
+    .meter-bar { position: absolute; left: 2px; width: 6px; top: 1px; bottom: 1px; overflow: hidden; border-radius: 2px; background: #E9E6EF;
+      forced-color-adjust: none; }
+    .meter-fill { position: absolute; left: 0; right: 0; bottom: 0; background: #7E7889; }
+    .meter-hour.over .meter-fill { background: repeating-linear-gradient(45deg, var(--think) 0, var(--think) 3px, var(--think-bg) 3px, var(--think-bg) 5px); }
+    .meter-table table { border-collapse: collapse; margin: 6px 0 0; }
+    .meter-table caption { text-align: left; margin: 0 0 4px; }
+    .meter-table th, .meter-table td { padding: 2px 8px; border: 1px solid var(--border); text-align: right; }
+    .meter-table td.over { color: var(--think); font-weight: 700; }
+    .cell { position: absolute; left: 12px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
       text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
     .cell.lit { background: rgba(255,255,255,.85); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
     .cell.dim { background: rgba(236,236,240,.9); border: 1px dashed #A9A5B5; color: var(--muted); }
@@ -206,6 +218,10 @@
     <section class="grid-wrap" aria-label="Week grid">
       <div id="grid" class="grid"></div>
       <p id="gridNote" class="muted"></p>
+      <details id="meterBox" class="meter-table">
+        <summary>Hour load (rule P3) as a table</summary>
+        <table id="meterTable"></table>
+      </details>
     </section>
     <aside class="side panel" aria-labelledby="panelHead">
       <h2 id="panelHead">Rules</h2>
@@ -434,6 +450,30 @@
         tip.id = id;
         tip.el = el;
         el.setAttribute('aria-describedby', 'tip');
+        placeTip(box, el);
+      }
+      // The details box of an hour of the meter, on a rest of the pointer. Not while a card is picked up or dragged, as
+      // for a card's details, so the box never covers the slots.
+      function meterTipSoon(h, meter, el) {
+        cancelShow();
+        if (typeof setTimeout !== 'function') { meterTip(h, meter, el); return; }
+        tip.pending = setTimeout(function() { tip.pending = null; meterTip(h, meter, el); }, 300);
+      }
+      function meterTip(h, meter, el) {
+        if (S.held) return;
+        keepTip();
+        var focusCard = h.ids.some(function(id) { var c = find(id); return !!c && c.sheet === S.plan.focus; });
+        var words = V.hourText(meter, h, S.plan.focus, focusCard);
+        var box = byId('tip');
+        box.textContent = '';
+        box.appendChild(make('h3', null, words.head));
+        words.lines.forEach(function(line) { box.appendChild(make('p', line[0], line[1])); });
+        if (tip.el && tip.el !== el && tip.el.removeAttribute) tip.el.removeAttribute('aria-describedby');
+        tip.id = 'hour:' + h.slot;
+        tip.el = el;
+        tip.links = [];
+        tip.byTap = false;
+        box.hidden = false;
         placeTip(box, el);
       }
       // The last line of an outline's details: why it is shown, and who moves it. A partner of a focus sheet's card meets
@@ -1319,14 +1359,32 @@
           return col;
         });
         gridMap.cols = cols;
+        // The hour-load meter at the left of each day: a bar for each hour, its last one cut at the end of the grid. The
+        // grid always shows 8:00 AM to 6:00 PM, so every hour has a bar.
+        var meter = V.hourMeter(S.plan, S.sections, here.t);
+        meter.hours.forEach(function(h) {
+          var top = Math.max(h.start, span.from), bottom = Math.min(h.start + 60, span.to);
+          var el = make('div', 'meter-hour' + (h.over ? ' over' : ''));
+          el.setAttribute('aria-hidden', 'true');
+          el.setAttribute('data-hour', h.slot);
+          el.style.top = (top - span.from) * 2 + 'px';
+          el.style.height = (bottom - top) * 2 + 'px';
+          var fill = el.appendChild(make('div', 'meter-bar')).appendChild(make('div', 'meter-fill'));
+          fill.style.height = Math.round(Math.min(1, h.hours / meter.cap) * 1000) / 10 + '%';
+          el.addEventListener('mouseenter', function() { meterTipSoon(h, meter, el); });
+          el.addEventListener('mouseleave', function() { cancelShow(); if (tip.el === el) hideTipSoon(); });
+          cols[h.day].appendChild(el);
+        });
+        drawMeterTable(meter, here.t);
+        // Cards share what the meter and the strip leave.
         V.boxes(here.sorted.grid).forEach(function(b) {
           var c = find(b.id);
           var el = cardButton('card', c, badge[c.id]);
           el.style.top = (b.start - span.from) * 2 + 'px';
           el.style.height = (b.end - b.start) * 2 + 'px';
-          var w = strip[b.day];
-          el.style.left = w ? 'calc((100% - ' + w + 'px) * ' + b.lane + ' / ' + b.lanes + ')' : (b.lane * 100 / b.lanes) + '%';
-          el.style.width = w ? 'calc((100% - ' + w + 'px) / ' + b.lanes + ')' : (100 / b.lanes) + '%';
+          var w = V.METER_LANE + strip[b.day];
+          el.style.left = 'calc(' + V.METER_LANE + 'px + (100% - ' + w + 'px) * ' + b.lane + ' / ' + b.lanes + ')';
+          el.style.width = 'calc((100% - ' + w + 'px) / ' + b.lanes + ')';
           cols[b.day].appendChild(el);
         });
         // The other sheets' 200-level courses, as bars in the strip, side by side only with each other: the strip's lanes
@@ -1366,7 +1424,28 @@
           late = places.some(function(p) { return p.lit && p.start >= span.to; });
         }
         byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.' +
+          ' The hour-load meter at the left of each day shows the class hours of every sheet in each hour, against the limit of rule P3.' +
+          ' Each hour is grey up to the limit and amber with stripes over it.' +
           (late ? ' Later starts are in the Move to list.' : '');
+      }
+
+      // The hour-load meter as a table, under the grid: the numbers for a screen reader, which the bars are hidden from.
+      function drawMeterTable(meter, t) {
+        var table = byId('meterTable');
+        table.textContent = '';
+        table.appendChild(make('caption', null, 'Class hours of every sheet in each hour of ' + t.label + ': ' + V.tenths(meter.totalHours) +
+          ' weekly class hours, and a limit of ' + meter.cap + ' an hour (rule P3).'));
+        var head = table.appendChild(make('thead')).appendChild(make('tr'));
+        ['Hour'].concat(V.DAY_NAMES).forEach(function(d) { head.appendChild(make('th', null, d)).setAttribute('scope', 'col'); });
+        var body = table.appendChild(make('tbody'));
+        for (var i = 0; i < 10; i++) {
+          var tr = body.appendChild(make('tr'));
+          tr.appendChild(make('th', null, V.timeLabel(meter.hours[i].start))).setAttribute('scope', 'row');
+          for (var d = 0; d < 5; d++) {
+            var h = meter.hours[d * 10 + i];
+            tr.appendChild(make('td', h.over ? 'over' : null, V.tenths(h.hours) + (h.over ? ' (over)' : '')));
+          }
+        }
       }
 
       // A rule by its name, linked in a new tab to the page that explains it, so the plan and its Undo stay open (Ben,

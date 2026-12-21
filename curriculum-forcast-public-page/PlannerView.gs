@@ -112,6 +112,10 @@ function planView_(E) {
      choice"). */
   const STRIP_LANE = 20;
 
+  /* The width of the hour-load meter at the left of each day column, in px (PLAN.md, step 7): 2 px of margin, a 6 px
+     bar and 2 px between it and the cards. */
+  const METER_LANE = 10;
+
   /* The strip at the right of each day column, Monday to Friday, in px, from boxes(outlines): none on a day with no
      outline, else 4 px of margin and one lane for each outline at the day's busiest time (24 px for one, 44 for two at
      once, 64 for three). Ben chose on 20 December 2026 to widen the strip so every name fits, and to leave it out on a
@@ -476,10 +480,42 @@ function planView_(E) {
   /* The schedule checks (P1 to P3, O1 to O5) and linked-course checks (L1, L2) on the sections of every sheet in term
      (one of terms(plan)). */
   function termChecks(plan, sections, term) {
-    const inTerm = sections.filter(function(c) { return c.quarter === term.quarter && String(c.year) === term.year; });
+    const inTerm = termSections(sections, term);
     const s = plan.settings || {};
     return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []));
   }
+
+  /* The sections of every sheet in a term (one of terms(plan)), which the rules check. */
+  function termSections(sections, term) {
+    return sections.filter(function(c) { return c.quarter === term.quarter && String(c.year) === term.year; });
+  }
+
+  /**
+   * The hour-load meter (PLAN.md, step 7): P3's count for a term, from every sheet's sections as termChecks reads them.
+   * { totalHours, cap, hours }, hours being the 50 hours of the week, Monday 8:30 AM first (termHourLoad in Rules.gs).
+   * An hour is over exactly when termChecks has a P3 note for it.
+   */
+  function hourMeter(plan, sections, term) {
+    return E.termHourLoad(termSections(sections, term), plan.settings || {});
+  }
+
+  /**
+   * The words for one hour of the meter (h, one of hourMeter's hours; meter, its result), for the details box: { head,
+   * lines }, each line [class name or null, text]. focusCard: whether a card of the focus sheet meets in the hour, which
+   * is when the Rules list shows the hour's P3 note.
+   */
+  function hourText(meter, h, focus, focusCard) {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const lines = [[null, tenths(h.hours) + ' class ' + (h.hours === 1 ? 'hour' : 'hours') + ' of the quarter\u2019s ' + tenths(meter.totalHours) +
+      ' weekly class hours. The limit is ' + meter.cap + ' an hour: 12% of the weekly hours, with at least 50 assumed.']];
+    if (h.over) lines.push(['think-text', 'Over the limit (rule P3).' + (focusCard ? '' : ' No ' + focus + ' card meets in this hour, so the Rules list has no note for it.')]);
+    lines.push([null, h.courses ? 'Classes: ' + h.courses + '.' : 'No class meets in this hour.']);
+    lines.push(['muted', 'Counted as rule P3 counts: the classes of every sheet, each with the 10 minutes of passing time after it, sections that meet together once, and none in rooms the policy exempts.']);
+    return { head: days[h.day] + ', ' + timeLabel(h.start) + ' to ' + timeLabel(h.start + 60), lines: lines };
+  }
+
+  /* 2.5 for 2.5, 2 for 2.0, 18.8 for 18.83: hours to one decimal place, as rule P3's notes give them. */
+  function tenths(x) { return String(Math.round(x * 10) / 10); }
 
   /**
    * The rule results for a term (one of terms(plan)): termChecks, keeping those that name a card of the focus sheet and
@@ -972,11 +1008,11 @@ function planView_(E) {
   return {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards, outlines: outlines,
-    STRIP_LANE: STRIP_LANE, strips: strips, range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
+    METER_LANE: METER_LANE, STRIP_LANE: STRIP_LANE, strips: strips, range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
-    offSheet: offSheet, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
+    offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, keyName: keyName, details: details,
