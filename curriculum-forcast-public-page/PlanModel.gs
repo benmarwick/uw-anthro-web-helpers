@@ -153,7 +153,8 @@ const PLAN_GHOST_HEADINGS_ = [['quarter', 'Quarter', /^quarter$/], ['prefix', 'P
  * have no # Readers column and the rest sit one column to the left. Returns { rows, missing }: missing lists the
  * headings not found, and then no row is read. A row is kept when its quarter is AU, WI or SP and its course number has
  * three digits. Each row has only { quarter, prefix, number, section, days (the five day cells' text), start, end
- * (minutes after midnight, or null) }: no instructor, enrollment, room or other cell.
+ * (minutes after midnight, or null) }: no instructor, enrollment, room or other cell. A time stored as text, such as the
+ * start times of ANTH's 2025-26 tab, is read from its text (planTextMinutes_).
  */
 function planGhostRows_(values, shown) {
   const head = (shown[0] || []).map(function(h) { return String(h == null ? '' : h).replace(/\s+/g, ' ').trim().toLowerCase(); });
@@ -167,13 +168,37 @@ function planGhostRows_(values, shown) {
   for (let i = 1; i < shown.length; i++) {
     const d = shown[i] || [], v = values[i] || [];
     const text = function(k) { return String(d[at[k]] == null ? '' : d[at[k]]).replace(/\s+/g, ' ').trim(); };
-    const minutes = function(k) { const m = getMinutesFromMidnight_(v[at[k]]); return typeof m === 'number' && isFinite(m) ? m : null; };
+    const minutes = function(k) {
+      const m = getMinutesFromMidnight_(v[at[k]]);
+      return typeof m === 'number' && isFinite(m) ? m : planTextMinutes_(text(k));
+    };
     const quarter = text('quarter').toUpperCase(), number = text('number').replace(/\.0$/, '');
     if (['AU', 'WI', 'SP'].indexOf(quarter) === -1 || !/^\d{3}$/.test(number)) continue;
     rows.push({ quarter: quarter, prefix: text('prefix'), number: number, section: text('section').toUpperCase(),
       days: ['mon', 'tue', 'wed', 'thu', 'fri'].map(text), start: minutes('start'), end: minutes('end') });
   }
   return { rows: rows, missing: [] };
+}
+
+/*
+ * A time typed as text, as ANTH's 2025-26 tab has them ("9:30:00 AM", "1:30 PM", "10:30 am", "1:30p", "9:30A", "1:30"):
+ * minutes after midnight, or null for anything else ("TBD", "930", "9:75", "13:30 PM"). With no AM or PM, 8 to 11 are
+ * read as morning, 12 as noon and 1 to 7 as afternoon, the hours classes meet; 0 and 13 to 23 are read as written. Only
+ * the ghost list reads text times this way: getMinutesFromMidnight_, used by the plan and the Conflict Report, does not.
+ */
+function planTextMinutes_(s) {
+  const m = String(s == null ? '' : s).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:([AaPp])\.?\s*[Mm]?\.?)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]), half = (m[3] || '').toUpperCase();
+  if (min > 59 || h > 23) return null;
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = h % 12 + (half === 'P' ? 12 : 0);
+  } else if (h >= 1 && h <= 7) {
+    h += 12;
+  }
+  return h * 60 + min;
 }
 
 /* The rows of a reference tab below its headings, as the sheet shows them (text only), columns A to E. */
