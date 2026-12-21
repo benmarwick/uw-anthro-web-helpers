@@ -714,6 +714,60 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(/7 of 21 weekly hours; the limit is 6/.test(plain(hd(seven))[0].detail), 'passing time makes each meeting a full hour');
   assert.deepStrictEqual(plain(hd(seven.slice(0, 6))), [], 'six is within the limit');
   assert.deepStrictEqual(plain(hd(seven.slice(0, 6).concat([mk(560, 'ANTH 306')]))), [], 'a withered partner meeting together counts once');
+  // P3's results, pinned: the expected arrays below are what hourDistribution gave before its count moved into
+  // hourTally for the hour-load meter (20 December 2026), with and without a catalog pair. Friday's sections come first,
+  // so its hour comes first: P3 lists hours in the order the sections first reach them.
+  const MWd = ['X', '', 'X', '', ''], Fd = ['', '', '', '', 'X'];
+  const gold = [
+    { id: 'g5', fullName: 'ARCHY 450', joint: '', days: Fd, start: 810, end: 980 }, { id: 'g6', fullName: 'ARCHY 550', joint: '', days: Fd, start: 810, end: 980 },
+    ...[401, 402, 403, 404, 405].map((n, i) => ({ id: 'k' + i, fullName: 'BIO A ' + n, joint: '', days: Fd, start: 810, end: 860 })),
+    { id: 'g1', fullName: 'ANTH 301', joint: '', days: MWd, start: 570, end: 620 }, { id: 'g2', fullName: 'ANTH 301', joint: '', days: MWd, start: 570, end: 620 },
+    { id: 'g3', fullName: 'ARCHY 301', joint: 'ANTH 301', days: MWd, start: 570, end: 620 }, { id: 'g4', fullName: 'ANTH 302', joint: '', days: MWd, start: 600, end: 680 },
+    ...[303, 304, 305, 306, 307, 308].map((n, i) => ({ id: 'h' + i, fullName: 'ANTH ' + n, joint: '', days: MWd, start: 570, end: 620 })),
+    { id: 'n1', fullName: 'ANTH 309', joint: '', days: MWd, start: null, end: null }, { id: 'n2', fullName: 'ANTH 310', joint: '', days: ['', 'Q', '', '', ''], start: 570, end: 620 }];
+  const goldPairs = { 'ARCHY 450': { 'ARCHY 550': true }, 'ARCHY 550': { 'ARCHY 450': true } };
+  const p3 = (slot, ids, courses, hours, totalHours) => ({ slot, ids, courses, hours, totalHours, cap: 6,
+    detail: slot + ' hour: ' + hours + ' of ' + totalHours + ' weekly hours; the limit is 6 (12%, at least 50 hours assumed). Classes in non-general-assignment rooms are not counted.' });
+  const mw930 = ['g1', 'g2', 'g3', 'g4', 'h0', 'h1', 'h2', 'h3', 'h4', 'h5'], mwNames = 'ANTH 301/ARCHY 301, ANTH 302, ANTH 303, ANTH 304, ANTH 305, ANTH 306, ANTH 307, ANTH 308';
+  assert.deepStrictEqual(plain(hd(gold, goldPairs)), [p3('Mon 9:30', mw930, mwNames, 7.5, 25), p3('Wed 9:30', mw930, mwNames, 7.5, 25)],
+    'P3 as before: two sections, a joint partner and a catalog pair each meet once; Friday 1:30 at the limit; no time or a Q day not counted');
+  assert.deepStrictEqual(plain(hd(gold)), [p3('Fri 13:30', ['g5', 'g6', 'k0', 'k1', 'k2', 'k3', 'k4'], 'ARCHY 450, ARCHY 550, BIO A 401, BIO A 402, BIO A 403, BIO A 404, BIO A 405', 7, 28),
+    p3('Mon 9:30', mw930, mwNames, 7.5, 28), p3('Wed 9:30', mw930, mwNames, 7.5, 28)], 'P3 as before without the pair: Friday over, and first');
+  // The hour-load meter's numbers (PLAN.md, step 7): every hour of the week, from the count P3 makes.
+  const hl = (cs, pairs) => plain(R().hourLoad(cs, pairs));
+  const none = hl([]);
+  assert.deepStrictEqual([none.totalHours, none.cap, none.hours.length, none.hours.filter(h => h.hours || h.over || h.ids.length || h.courses).length],
+    [0, 6, 50, 0], 'no classes: 50 empty hours, and the limit of 6 that 50 assumed hours give');
+  assert.deepStrictEqual([none.hours[0], none.hours[9].slot, none.hours[10].slot, none.hours[49]],
+    [{ slot: 'Mon 8:30', day: 0, start: 510, hours: 0, ids: [], courses: '', over: false }, 'Mon 17:30', 'Tue 8:30',
+      { slot: 'Fri 17:30', day: 4, start: 1050, hours: 0, ids: [], courses: '', over: false }], 'Monday 8:30 AM first, ten hours a day, Friday 5:30 PM last');
+  const ids7 = seven.map((c, i) => Object.assign({ id: 's' + i }, c));
+  const load7 = hl(ids7), at = (load, slot) => load.hours.find(h => h.slot === slot);
+  assert.deepStrictEqual([load7.totalHours, load7.cap, at(load7, 'Mon 9:30').hours, at(load7, 'Mon 9:30').over, at(load7, 'Tue 9:30').hours, at(load7, 'Mon 10:30').hours],
+    [21, 6, 7, true, 0, 0], 'seven M/W/F 9:30 classes: 7 hours in Mon 9:30, over the limit of 6; none on Tuesday or at 10:30');
+  assert.deepStrictEqual([at(load7, 'Fri 9:30').ids, at(load7, 'Fri 9:30').courses], [ids7.map(c => c.id), seven.map(c => c.fullName).join(', ')], 'the sections and courses of an hour');
+  assert.deepStrictEqual(load7.hours.filter(h => h.over).map(h => [h.slot, h.ids]), plain(hd(ids7)).map(p => [p.slot, p.ids]), 'over: the hours P3 names, with its sections');
+  const load6 = hl(seven.slice(0, 6));
+  assert.deepStrictEqual([at(load6, 'Wed 9:30').hours, load6.cap, load6.hours.filter(h => h.over).length], [6, 6, 0], 'six hours is at the limit, not over it');
+  // Passing time: a 10:00 to 11:20 class ends at 11:30 with it, so it fills half of the 9:30 hour and all of the 10:30 hour.
+  const split = hl([{ id: 'p', fullName: 'ANTH 330', joint: '', days: ['', 'X', '', '', ''], start: 600, end: 680 }]);
+  assert.deepStrictEqual([split.totalHours, at(split, 'Tue 9:30').hours, at(split, 'Tue 10:30').hours, at(split, 'Tue 11:30').hours], [1.5, 0.5, 1, 0],
+    'the 10 minutes of passing time count toward the class before them');
+  // Two sections of one course at one time count once; a pair from the catalog counts once only when pairs are given.
+  const twice = [{ id: 'a', fullName: 'ARCHY 450', joint: '', days: ['X', '', '', '', ''], start: 630, end: 680 },
+    { id: 'b', fullName: 'ARCHY 450', joint: '', days: ['X', '', '', '', ''], start: 630, end: 680 },
+    { id: 'c', fullName: 'ARCHY 550', joint: '', days: ['X', '', '', '', ''], start: 630, end: 680 }];
+  assert.deepStrictEqual([at(hl(twice.slice(0, 2)), 'Mon 10:30').hours, at(hl(twice.slice(0, 2)), 'Mon 10:30').courses, at(hl(twice), 'Mon 10:30').hours,
+    at(hl(twice, { 'ARCHY 450': { 'ARCHY 550': true }, 'ARCHY 550': { 'ARCHY 450': true } }), 'Mon 10:30').courses],
+    [1, 'ARCHY 450', 2, 'ARCHY 450/ARCHY 550'], 'sections that meet together count once');
+  // The limit: 12% of the week's hours, at least 50 assumed, rounded up. 50 hours give 6; 51 give 7 (6.12 rounded up).
+  const week = n => Array.from({ length: n }, (_, i) => ({ id: 'w' + i, fullName: 'ANTH ' + (400 + i), joint: '', days: ['X', '', '', '', ''].map((d, k) => k === i % 5 ? 'X' : ''),
+    start: 510 + 60 * (Math.floor(i / 5) % 10), end: 560 + 60 * (Math.floor(i / 5) % 10) }));
+  assert.deepStrictEqual([50, 51, 100].map(n => [hl(week(n)).totalHours, hl(week(n)).cap]), [[50, 6], [51, 7], [100, 12]], 'the limit for 50, 51 and 100 weekly hours');
+  const tw = R().termHourLoad;
+  assert.deepStrictEqual([plain(tw(ids7.slice(0, 6).concat([Object.assign({}, ids7[6], { exempt: true })]), {})).hours.filter(h => h.over).length,
+    at(plain(tw(twice.slice(0, 1).concat(twice.slice(2)), { genEdRows: [['ARCHY 450', '', '', '', 'Lab Methods'], ['ARCHY 550', '', '', '', 'Lab  methods']] })), 'Mon 10:30').hours],
+    [0, 1], 'termHourLoad: a class in an exempt room is not counted, and a catalog pair from settings counts once');
 
   // Non-general-assignment rooms are exempt from blocks, day patterns and the hour limit.
   const ex = (t, l) => S('isExemptRoom_')(t, l || ['DEN 313', 'DEN 403', 'DEN 410']);
@@ -4311,7 +4365,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([g.el('undo').disabled, g.el('redo').disabled], [true, true], 'nothing to undo yet');
     // The grid: a box per meeting day, by minutes at 2 px a minute, side by side when two overlap.
     assert.strictEqual(g.boxes(a1.id).length, 3, 'ARCHY 205 on M, W and F' + tag);
-    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.boxes(a1.id)[0].style.height, g.boxes(a3.id)[0].style.width, g.boxes(a4.id)[0].style.left], ['120px', '100px', '50%', '50%']);
+    assert.deepStrictEqual([g.boxes(a1.id)[0].style.top, g.boxes(a1.id)[0].style.height, g.boxes(a3.id)[0].style.width, g.boxes(a4.id)[0].style.left],
+      ['120px', '100px', 'calc((100% - 10px) / 2)', 'calc(10px + (100% - 10px) * 1 / 2)'], 'two lanes in what the 10 px meter leaves' + tag);
     assert(/^ARCHY 205 A1Introduction to ArchaeologyInstructor A40 seats$/.test(g.boxes(a1.id)[0].textContent), 'a card: course, problem badge, title, instructor, seats: ' + g.boxes(a1.id)[0].textContent);
     assert.strictEqual(g.boxes(a1.id)[0].className, 'card lv200');
     assert(/M\/W\/F 9:00 AM to 9:50 AM, 1 must-fix$/.test(g.boxes(a1.id)[0].getAttribute('aria-label')), 'its label has the time');
@@ -4610,6 +4665,30 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const t223 = mk('BIO A', '2027-28', 'AU', 223, MW, 600, 680), t224 = mk('BIO A', '2027-28', 'AU', 224, ['X', '', '', '', ''], 870, 920);
   const tSecs = secs.concat([t221, t222, t223, t224]), tPlan = Object.assign({}, plan, { sections: tSecs });
   assert.deepStrictEqual(plain(V.strips(V.boxes(V.outlines(tPlan, tSecs, 'AU')))), [64, 0, 64, 0, 0], 'three at once on M/W, as on ARCHY\'s Winter Monday: 64 px');
+  // The hour-load meter (PLAN.md, step 7): P3's count for the quarter, from every sheet's sections.
+  const meter = plain(V.hourMeter(plan, secs, AU)), hourOf = (m, slot) => m.hours.find(h => h.slot === slot);
+  assert.deepStrictEqual([meter.hours.length, Math.round(meter.totalHours * 60), meter.cap], [50, 1130, 6],
+    'Autumn 2027, all sheets: 1130 minutes, ARCHY 486 and its partner ANTH 486 counted once; not Winter, Summer or last year');
+  assert.deepStrictEqual([hourOf(meter, 'Mon 10:30').hours, hourOf(meter, 'Mon 10:30').ids, hourOf(meter, 'Tue 13:30').ids, hourOf(meter, 'Tue 13:30').courses],
+    [2, [a3.id, a4.id], [a5.id, n1.id], 'ARCHY 486/ANTH 486'], 'ARCHY 300 and ARCHY 482 side by side; a joint pair on two sheets as one meeting');
+  const p3Slots = (pl, list) => plain(E.scheduleChecks(list.filter(c => c.quarter === 'AU' && c.year === '2027'), pl.settings)).filter(r => r.rule === 'P3').map(r => r.key.split('|')[2]);
+  const overSlots = m => m.hours.filter(h => h.over).map(h => h.slot);
+  const crowd = [0, 1, 2, 3, 4, 5, 6].map(i => mk('ANTH', '2027-28', 'AU', 340 + i, MWF, 690, 740));
+  const cSecs = secs.concat(crowd), cPlan = Object.assign({}, plan, { sections: cSecs }), cMeter = plain(V.hourMeter(cPlan, cSecs, AU));
+  assert.deepStrictEqual([overSlots(meter), overSlots(cMeter), p3Slots(cPlan, cSecs)], [[], ['Mon 11:30', 'Wed 11:30', 'Fri 11:30'], ['Mon 11:30', 'Wed 11:30', 'Fri 11:30']],
+    'seven ANTH classes at 11:30 put M/W/F 11:30 over the limit, the hours of the P3 notes');
+  const toNoon = V.moveStep(cSecs, [{ id: a3.id, days: MW, start: 690, end: 770 }], 'move ARCHY 300 A');
+  const cMoved = V.applyStep(cSecs, toNoon, 'after'), movedMeter = plain(V.hourMeter(cPlan, cMoved, AU));
+  const cBack = V.undo(V.record({ past: [], future: [] }, toNoon), cMoved).sections;
+  assert.deepStrictEqual([hourOf(movedMeter, 'Mon 11:30').hours, hourOf(movedMeter, 'Mon 12:30').hours, hourOf(movedMeter, 'Mon 10:30').hours, overSlots(movedMeter)],
+    [8, 0.5, 1, p3Slots(cPlan, cMoved)], 'after a move: 8 hours at Mon 11:30, ARCHY 300\'s last half hour in 12:30, ARCHY 482 alone at 10:30, and the over hours still those of P3');
+  assert.deepStrictEqual(plain(V.hourMeter(cPlan, cBack, AU)), cMeter, 'Undo puts the meter back');
+  // A pair from the catalog (Ref_GenEd titles in the plan's settings) meeting at one time counts once, as for P3.
+  const pairRows = plan.settings.genEdRows.concat([['ARCHY 450', '', '', '', 'Lab Methods'], ['ARCHY 550', '', '', '', 'Lab Methods']]);
+  const pSecs = secs.concat([mk('ARCHY', '2027-28', 'AU', 450, ['', '', '', '', 'X'], 630, 680), mk('ARCHY', '2027-28', 'AU', 550, ['', '', '', '', 'X'], 630, 680)]);
+  const pPlan = Object.assign({}, plan, { sections: pSecs, settings: Object.assign({}, plan.settings, { genEdRows: pairRows }) });
+  assert.deepStrictEqual([hourOf(plain(V.hourMeter(pPlan, pSecs, AU)), 'Fri 10:30').hours, hourOf(plain(V.hourMeter(plan, pSecs, AU)), 'Fri 10:30').hours], [1, 2],
+    'ARCHY 450 and ARCHY 550, one title in the catalog, count once at Friday 10:30; without the titles, twice');
   // Style rules the test page cannot draw: bars in the 200-level colour, named sideways in one line, and no taps (but
   // no dimming) while a card is picked up.
   assert(/\n    \.outline \{ position: absolute; z-index: 0; [^}]*border: 1px solid var\(--lc\);/.test(html) &&
@@ -4626,17 +4705,22 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const mon = [['ANTH 215 A', '0px', '100px', 'calc(100% - 21px)', '18px'], ['ANTH 205 A', '180px', '100px', 'calc(100% - 21px)', '18px']];
     const tue = [['ANTH 220 A', '300px', '160px', 'calc(100% - 41px)', '18px'], ['BIO A 201 A', '300px', '160px', 'calc(100% - 21px)', '18px']];
     assert.deepStrictEqual(placed(), [mon, tue, mon, tue, mon], 'a bar in the strip on each day at its time; two at one time side by side' + tag);
-    // The cards share what the strip leaves: 24 px on M/W/F, 44 px on T/Th.
+    // The cards share what the meter and the strip leave: 10 + 24 px on M/W/F, 10 + 44 px on T/Th.
     assert.deepStrictEqual([a1, a3, a4, a2].map(c => [g.boxes(c.id)[0].style.left, g.boxes(c.id)[0].style.width]),
-      [['calc((100% - 24px) * 0 / 1)', 'calc((100% - 24px) / 1)'], ['calc((100% - 24px) * 0 / 2)', 'calc((100% - 24px) / 2)'],
-        ['calc((100% - 24px) * 1 / 2)', 'calc((100% - 24px) / 2)'], ['calc((100% - 44px) * 0 / 1)', 'calc((100% - 44px) / 1)']], 'the cards stop at the strip' + tag);
+      [['calc(10px + (100% - 34px) * 0 / 1)', 'calc((100% - 34px) / 1)'], ['calc(10px + (100% - 34px) * 0 / 2)', 'calc((100% - 34px) / 2)'],
+        ['calc(10px + (100% - 34px) * 1 / 2)', 'calc((100% - 34px) / 2)'], ['calc(10px + (100% - 54px) * 0 / 1)', 'calc((100% - 54px) / 1)']], 'the cards stop at the meter and the strip' + tag);
     assert.strictEqual(g.boxes(a1.id)[0].style.top, '180px', 'the grid starts at 7:30 to fit ANTH 215, so ARCHY 205 at 9:00 is 180 px down' + tag);
+    const meterAt = slot => g.el('grid').all().find(e => e.getAttribute && e.getAttribute('data-hour') === slot);
+    assert.deepStrictEqual([meterAt('Mon 8:30').style.top, meterAt('Mon 17:30').style.top, meterAt('Mon 17:30').style.height], ['120px', '1200px', '60px'],
+      'the meter from 7:30 too: 8:30 is 120 px down, and the 5:30 hour is cut at 6:00' + tag);
     assert(cols().every(col => { const k = col.children.map(e => !!e.getAttribute('data-outline')); return k.indexOf(true) === -1 || k.slice(k.indexOf(true)).every(Boolean); }),
       'each day\'s outlines come after its cards' + tag);
     const o = outs(o215.id)[0];
     assert.deepStrictEqual([o.tagName, o.className, o.getAttribute('data-id'), o.getAttribute('data-drag'), o.getAttribute('aria-label')],
       ['button', 'outline lv200', null, null, 'ANTH 215 A, Course 215, M/W/F 7:30 AM to 8:20 AM, from the ANTH sheet'], 'a button, not a card: nothing drags it' + tag);
-    assert.strictEqual(g.el('gridNote').textContent, 'The grid shows ARCHY cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.', 'the note under the grid' + tag);
+    assert.strictEqual(g.el('gridNote').textContent, 'The grid shows ARCHY cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.' +
+      ' The hour-load meter at the left of each day shows the class hours of every sheet in each hour, against the limit of rule P3. Each hour is grey up to the limit and amber with stripes over it.',
+      'the note under the grid' + tag);
     // A tap, even by the owner, who may change ANTH: the details, and nothing picked up; a second tap closes them.
     o.click();
     const oTip = ['ANTH 215 A \u00b7 Course 215', 'Major options: none.', 'Row ' + o215.row + ' of the 2027-28 tab, ANTH planning sheet.',
@@ -4681,7 +4765,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       .map(e => [e.textContent, e.style.left, e.style.width]);
     assert.deepStrictEqual(bars3, [['ANTH 221 A', 'calc(100% - 61px)', '18px'], ['ANTH 222 A', 'calc(100% - 41px)', '18px'], ['BIO A 223 A', 'calc(100% - 21px)', '18px'],
       ['BIO A 224 A', 'calc(100% - 61px)', '58px']], 'three lanes on Monday, and one bar alone across the strip' + tag);
-    assert.deepStrictEqual([a3, a2].map(c => g3.boxes(c.id)[0].style.width), ['calc((100% - 64px) / 2)', '100%'], 'cards beside a 64 px strip; no strip on Tuesday' + tag);
+    assert.deepStrictEqual([a3, a2].map(c => g3.boxes(c.id)[0].style.width), ['calc((100% - 74px) / 2)', 'calc((100% - 10px) / 1)'],
+      'cards beside the meter and a 64 px strip; on Tuesday, with no strip, beside the meter only' + tag);
     const slotRights = (gg, id) => {
       gg.boxes(id)[0].click();
       const r = {};
@@ -4691,6 +4776,73 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     };
     assert.deepStrictEqual(slotRights(g3, a3.id), [['0', ['66px']], ['1', [undefined]], ['2', ['66px']], ['3', [undefined]], ['4', [undefined]]],
       'the slots of ARCHY 300 stop at the 64 px strip on M/W, and keep the column on the days with none' + tag);
+  }
+
+  // The hour-load meter on the page (PLAN.md, step 7), with seven ANTH classes at 11:30 on M/W/F.
+  assert(/\n    \.meter-hour \{ position: absolute; left: 0; width: 10px; z-index: 0; \}/.test(html) &&
+    /\n    \.meter-bar \{ position: absolute; left: 2px; width: 6px; top: 1px; bottom: 1px; overflow: hidden; border-radius: 2px; background: #E9E6EF;\s+forced-color-adjust: none; \}/.test(html) &&
+    /\n    \.meter-fill \{ position: absolute; left: 0; right: 0; bottom: 0; background: #7E7889; \}/.test(html) &&
+    /\n    \.meter-hour\.over \.meter-fill \{ background: repeating-linear-gradient\(45deg, var\(--think\) 0, var\(--think\) 3px, var\(--think-bg\) 3px, var\(--think-bg\) 5px\); \}/.test(html) &&
+    /\n    \.cell \{ position: absolute; left: 12px; right: 2px;/.test(html),
+    'the meter: a 6 px bar in a 10 px lane, grey on a light track, amber with stripes over the limit, its colours kept in forced colours; the slots start after it');
+  assert(/<p id="gridNote" class="muted"><\/p>\s*<details id="meterBox" class="meter-table">\s*<summary>Hour load \(rule P3\) as a table<\/summary>\s*<table id="meterTable"><\/table>\s*<\/details>/.test(html),
+    'the table view, closed, under the note');
+  const hw = V.hourText(cMeter, hourOf(cMeter, 'Mon 11:30'), 'ARCHY', false), hw1 = V.hourText(meter, hourOf(meter, 'Tue 10:30'), 'ARCHY', true);
+  assert.deepStrictEqual(plain([hw, hw1.lines[0][1], V.hourText(meter, hourOf(meter, 'Thu 17:30'), 'ARCHY', false).lines.map(l => l[1])[1]]),
+    [{ head: 'Monday, 11:30 AM to 12:30 PM', lines: [[null, '7 class hours of the quarter\u2019s 39.8 weekly class hours. The limit is 6 an hour: 12% of the weekly hours, with at least 50 assumed.'],
+      ['think-text', 'Over the limit (rule P3). No ARCHY card meets in this hour, so the Rules list has no note for it.'],
+      [null, 'Classes: ANTH 340, ANTH 341, ANTH 342, ANTH 343, ANTH 344, ANTH 345, ANTH 346.'],
+      ['muted', 'Counted as rule P3 counts: the classes of every sheet, each with the 10 minutes of passing time after it, sections that meet together once, and none in rooms the policy exempts.']] },
+    '1 class hour of the quarter\u2019s 18.8 weekly class hours. The limit is 6 an hour: 12% of the weekly hours, with at least 50 assumed.', 'No class meets in this hour.'],
+    'the words of an hour: over, with no focus card; one hour; none');
+  assert.deepStrictEqual(V.hourText(cMeter, Object.assign({}, hourOf(cMeter, 'Mon 11:30'), { ids: [a3.id] }), 'ARCHY', true).lines[1][1], 'Over the limit (rule P3).', 'with a focus card, the note is in the list');
+  assert.deepStrictEqual([hw1.lines.length, plain(hw1.lines).map(l => l[0]), hw1.head, V.hourText(meter, hourOf(meter, 'Thu 17:30'), 'ARCHY', false).head],
+    [3, [null, null, 'muted'], 'Tuesday, 10:30 AM to 11:30 AM', 'Thursday, 5:30 PM to 6:30 PM'], 'an hour within the limit has no over line; the day and times of the hour');
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner, cPlan)));
+    const cols = () => g.el('grid').children.filter(e => e.className === 'day-col');
+    const hours = () => g.el('grid').all().filter(e => e.getAttribute && e.getAttribute('data-hour'));
+    const hourEl = slot => hours().find(e => e.getAttribute('data-hour') === slot);
+    const fillOf = slot => hourEl(slot).children[0].children[0].style.height;
+    assert.deepStrictEqual(cols().map(col => col.children.slice(0, 10).map(e => e.getAttribute('data-hour'))),
+      ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => [8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map(h => d + ' ' + h + ':30')), 'ten hours a day, first in each day column, before its cards' + tag);
+    assert(hours().every(e => e.tagName === 'div' && e.getAttribute('aria-hidden') === 'true' && e.children.length === 1 && e.children[0].className === 'meter-bar' &&
+      e.children[0].children.length === 1 && e.children[0].children[0].className === 'meter-fill'), 'hidden from screen readers, not buttons; a bar and its fill' + tag);
+    assert.deepStrictEqual([hourEl('Mon 8:30').style.top, hourEl('Mon 8:30').style.height, hourEl('Mon 17:30').style.top, hourEl('Mon 17:30').style.height],
+      ['60px', '120px', '1140px', '60px'], 'from 8:30 at 2 px a minute; the 5:30 hour cut at 6:00, where the grid ends' + tag);
+    assert.deepStrictEqual([fillOf('Mon 8:30'), fillOf('Mon 10:30'), fillOf('Tue 8:30'), fillOf('Mon 11:30'), hourEl('Mon 11:30').className, hourEl('Mon 10:30').className],
+      ['15.3%', '33.3%', '0%', '100%', 'meter-hour over', 'meter-hour'], 'filled to the share of the limit: 55 minutes, 2 hours, none, and 7 hours over the limit of 6' + tag);
+    // The details box on a rest of the pointer, and closed when it leaves.
+    g.fire(hourEl('Mon 11:30'), 'mouseenter');
+    assert.strictEqual(g.el('tip').hidden, true, 'not at once' + tag);
+    g.flush();
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('tip').children.map(e => e.textContent), g.el('tip').children.map(e => e.className)],
+      [false, [hw.head].concat(hw.lines.map(l => l[1])), ['', '', 'think-text', '', 'muted']], 'the hour\'s words in the box' + tag);
+    g.fire(hourEl('Mon 11:30'), 'mouseleave');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'closed when the pointer leaves' + tag);
+    // The table: a caption, a heading for each day, and a row for each hour.
+    const table = g.el('meterTable');
+    const rowsOf = () => table.children[2].children.map(tr => tr.children.map(c => c.textContent));
+    assert.deepStrictEqual([table.children.map(e => e.tagName), table.children[0].textContent, table.children[1].children[0].children.map(c => [c.tagName, c.textContent, c.getAttribute('scope')])],
+      [['caption', 'thead', 'tbody'], 'Class hours of every sheet in each hour of Autumn 2027: 39.8 weekly class hours, and a limit of 6 an hour (rule P3).',
+        [['th', 'Hour', 'col'], ['th', 'Mon', 'col'], ['th', 'Tue', 'col'], ['th', 'Wed', 'col'], ['th', 'Thu', 'col'], ['th', 'Fri', 'col']]], 'the table: caption and day headings' + tag);
+    assert.deepStrictEqual([rowsOf().length, rowsOf()[0], rowsOf()[2], rowsOf()[3], table.children[2].children[3].children.map(c => c.className),
+      table.children[2].children[3].children[0].getAttribute('scope')],
+      [10, ['8:30 AM', '0.9', '0', '0.9', '0', '0.9'], ['10:30 AM', '2', '1', '2', '1', '0'], ['11:30 AM', '7 (over)', '0', '7 (over)', '0', '7 (over)'],
+        ['', 'over', '', 'over', '', 'over'], 'row'], 'ten rows; hours to one decimal place; over the limit marked in words' + tag);
+    // A move and its Undo redraw the meter and the table.
+    g.boxes(a1.id)[0].click();
+    assert.strictEqual(hours().length, 50, 'the meter stays while a card is picked up' + tag);
+    g.fire(hourEl('Mon 10:30'), 'mouseenter');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'but opens no details then, so the box never covers the slots' + tag);
+    g.cell(0, 690).click();
+    assert.deepStrictEqual([g.el('note').textContent, fillOf('Mon 8:30'), rowsOf()[3][1], hourEl('Mon 11:30').className],
+      ['Moved ARCHY 205 A to M/W/F 11:30 AM to 12:20 PM.', '6.9%', '8 (over)', 'meter-hour over'], 'after a move: ARCHY 205 leaves 8:30 and makes 8 hours at 11:30' + tag);
+    g.el('undo').click();
+    assert.deepStrictEqual([fillOf('Mon 8:30'), rowsOf()[3][1]], ['15.3%', '7 (over)'], 'Undo puts the meter back' + tag);
   }
 
   // Tab into the details' links and out again (Ben, 14 December 2026). The box has links, so it has no tooltip role.
@@ -5770,6 +5922,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual(k.state(), ['grid', true], 'a move under 6 px starts nothing' + tag);
     const mv = k.ptr('pointermove', null, 160, yOf(630) + 10);
     assert.deepStrictEqual(k.state(), ['grid holding', false], 'a move of 6 px or more picks the card up' + tag);
+    g.fire(g.el('grid').all().find(e => e.getAttribute && e.getAttribute('data-hour') === 'Mon 10:30'), 'mouseenter');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'the pointer passing over the meter in a drag opens no details' + tag);
     assert(mv.prevented, 'a drag move prevents the default');
     assert.deepStrictEqual([g.doc.body.classList.contains('dragging'), g.doc.captured], [true, 7], 'the grabbing pointer, and the pointer captured' + tag);
     assert.strictEqual(g.el('note').textContent, 'Dragging ARCHY 205 A: let go on a lit slot to move it there.');
@@ -6409,11 +6564,12 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets in a strip at the right of each day, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets in a strip at the right of each day, the hour-load meter (bars, details and table), dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
-// each and the must-fix red and think-about-it amber, which mean problems and nothing else.
+// each and the must-fix red and think-about-it amber, which mean problems and nothing else, and the grey of the
+// hour-load meter (step 7), which means hours and nothing else.
 {
   const lab = hex => {
     const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
@@ -6449,8 +6605,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const levels = [100, 200, 300, 400, 500].map(l => [String(l), (css.match(new RegExp('\\.lv' + l + '[^{]*\\{ --lc: (#[0-9A-Fa-f]{6})')) || [])[1]]);
   assert.deepStrictEqual(levels.map(x => x[1]), ['#85754D', '#4B2E83', '#1B365D', '#14535B', '#5F6368'], 'the level colours in PLAN.md');
   const problems = [['red', (css.match(/--must: (#[0-9A-Fa-f]{6})/) || [])[1]], ['amber', (css.match(/--think: (#[0-9A-Fa-f]{6})/) || [])[1]]];
+  const meterGrey = ['meter', (css.match(/\.meter-fill \{[^}]*background: (#[0-9A-Fa-f]{6})/) || [])[1]];
+  assert.strictEqual(meterGrey[1], '#7E7889', 'the meter grey');
   const pairs = [];
-  levels.forEach(([a, x], i) => levels.slice(i + 1).concat(problems).forEach(([b, y]) => pairs.push([a + '/' + b, de00(lab(x), lab(y))])));
+  levels.forEach(([a, x], i) => levels.slice(i + 1).concat(problems, [meterGrey]).forEach(([b, y]) => pairs.push([a + '/' + b, de00(lab(x), lab(y))])));
+  problems.forEach(([b, y]) => pairs.push(['meter/' + b, de00(lab(meterGrey[1]), lab(y))]));
   pairs.sort((p, q) => p[1] - q[1]);
   assert(pairs[0][1] >= 10, 'every pair at least 10 apart: ' + pairs[0][0] + ' is ' + pairs[0][1].toFixed(1));
   console.log('Level colours: closest pairs ' + pairs.slice(0, 3).map(p => p[0] + ' ' + p[1].toFixed(1)).join(', ') + ' (CIEDE2000): all checks pass');
