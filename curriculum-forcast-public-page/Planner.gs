@@ -134,6 +134,47 @@ function getPlannerData(request) {
   return out;
 }
 
+/*
+ * Called by the planner page after the plan has loaded, with { prefix, year } as for getPlannerData: the focus sheet's
+ * rows from two years before the plan year (2025-26 for 2027-28), for the ghost list (PLAN.md, step 7; Ben, 19 and 20
+ * December 2026). It reads that one tab and changes nothing. Each row has only its quarter, prefix, course number,
+ * section, days and times (planGhostRows_). The reply: { year, focus, tab, ghosts, note, ms }; note says in plain words
+ * why there are no rows, and the reason for a failure goes to the script's executions log, for the owner. It never
+ * returns sheet IDs.
+ */
+function getPlannerGhosts(request) {
+  const started = Date.now();
+  const out = { year: '', focus: '', tab: '', ghosts: [], note: '', ms: 0 };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const src = planningSources_(ss);
+    const fy = planFocusYear_(src, request && typeof request === 'object' ? request : {}, plannerAccess_(), settings_());
+    out.year = fy.year;
+    out.focus = fy.focus;
+    const source = src.sheets.filter(function(x) { return x.label === fy.focus; })[0];
+    if (!fy.year || !source) {
+      out.note = 'There is no plan year or planning sheet, so there are no ghost cards.';
+    } else {
+      out.tab = yearTabName_(Number(fy.year.slice(0, 4)), -2);
+      const tab = SpreadsheetApp.openById(source.id).getSheetByName(out.tab);
+      const last = tab ? tab.getLastRow() : 0;
+      if (!tab) out.note = 'The ' + fy.focus + ' planning sheet has no ' + out.tab + ' tab, so there are no ghost cards.';
+      else if (last >= 2) {
+        const range = tab.getRange(1, 1, last, Math.max(PLAN_WIDTH_, tab.getLastColumn()));
+        const read = planGhostRows_(range.getValues(), range.getDisplayValues());
+        out.ghosts = read.rows;
+        if (read.missing.length) out.note = 'The ' + out.tab + ' tab of the ' + fy.focus + ' planning sheet has no column headed ' + read.missing.join(' or ') + ', so there are no ghost cards.';
+      }
+    }
+  } catch (e) {
+    Logger.log('Planner: the ghost cards were not read: ' + (e && e.stack ? e.stack : e));
+    out.ghosts = [];
+    out.note = 'The plan from two years back could not be read, so there are no ghost cards. The script owner can see why in the script\u2019s executions log.';
+  }
+  out.ms = Date.now() - started;
+  return out;
+}
+
 // ---------- Writing to the planning sheets (step 6, first and fifth parts) ----------
 
 /* The planning-sheet fields the planner may change, with their headings, in column order. Ben chose # TAs and # Readers

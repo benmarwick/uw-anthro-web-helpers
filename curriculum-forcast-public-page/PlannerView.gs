@@ -1005,6 +1005,76 @@ function planView_(E) {
     return card;
   }
 
+  // ---------- Ghost cards (PLAN.md, step 7) ----------
+
+  /* An older tab's term for quarter q: AU in the tab's first calendar year, WI and SP in its second ("2025-26": AU 2025). */
+  function tabTerm(tab, q) {
+    const y0 = Number(String(tab).slice(0, 4));
+    return q + ' ' + (q === 'AU' ? y0 : y0 + 1);
+  }
+
+  /**
+   * The ghost list for quarter q (PLAN.md, step 7; Ben, 20 December 2026). older: getPlannerGhosts' reply ({ tab,
+   * ghosts }). A ghost is a row of the focus sheet's older tab in quarter q whose course the focus sheet's plan-year cards
+   * do not have in q now (sections, so a course added in the planner takes its ghost away and Undo brings it back). Rows
+   * of another prefix are left out. Each ghost: { id, quarter, number, fullName, section, name, days, start, end, timed,
+   * slot (its old days and times, or ''), term ('AU 2025'), title and inCatalog (Ref_GenEd), elsewhere (the labels of the
+   * plan year's other quarters that have the course) }, in course number and section order.
+   */
+  function ghosts(plan, sections, older, q) {
+    const rows = (older && older.ghosts) || [];
+    const term = terms(plan).filter(function(t) { return t.quarter === q; })[0];
+    if (!term || !rows.length) return [];
+    const want = E.courseKey(plan.focus + ' 100').split(' ')[0];
+    const has = {};
+    sections.forEach(function(c) {
+      if (c.sheet !== plan.focus || c.tab !== plan.year) return;
+      const k = E.courseKey(c.fullName);
+      (has[k] = has[k] || {})[c.quarter] = true;
+    });
+    const titles = {};
+    ((plan.settings && plan.settings.genEdRows) || []).forEach(function(r) {
+      const k = E.courseKey(String(r[0] == null ? '' : r[0]).replace(/\s+/g, ' ').trim());
+      if (!(k in titles)) titles[k] = String(r[4] == null ? '' : r[4]).trim();
+    });
+    const out = [];
+    rows.forEach(function(g, i) {
+      const key = E.courseKey(String(g.prefix == null ? '' : g.prefix).replace(/\s+/g, ' ').trim() + ' ' + g.number);
+      if (g.quarter !== q || key.split(' ')[0] !== want || (has[key] && has[key][q])) return;
+      // google.script.run drops fields whose value is null, such as a start with no time.
+      const start = typeof g.start === 'number' ? g.start : null, end = typeof g.end === 'number' ? g.end : null;
+      const days = (g.days || []).slice(0, 5);
+      const timed = E.meetingDays(days).length > 0 && start !== null && end !== null && end > start;
+      const section = String(g.section == null ? '' : g.section);
+      const fullName = plan.focus + ' ' + g.number;
+      out.push({
+        id: 'ghost|' + plan.focus + '|' + older.tab + '|' + i, quarter: q, number: g.number, fullName: fullName, section: section,
+        name: fullName + (section ? ' ' + section : ''), days: days, start: start, end: end, timed: timed,
+        slot: timed ? slotLabel(days, start, end) : '', term: tabTerm(older.tab, q),
+        title: titles[key] || '', inCatalog: key in titles,
+        elsewhere: terms(plan).filter(function(t) { return has[key] && has[key][t.quarter]; }).map(function(t) { return t.label; }),
+        order: i
+      });
+    });
+    out.sort(function(a, b) { return compareText(a.number, b.number) || compareText(a.section, b.section) || a.order - b.order; });
+    return out;
+  }
+
+  /**
+   * The card Use this makes from a ghost (PLAN.md, step 7): a new card as New course makes it (newCard: section A or the
+   * first free letter, instructor TBA, the title from Ref_GenEd), with the ghost's own days and length when it has a time,
+   * and no shape when it has none, whatever a later tab had. Nothing else comes from the older row.
+   */
+  function ghostCard(plan, sections, ghost, n) {
+    const card = newCard(plan, sections, { fullName: ghost.fullName, number: ghost.number, title: ghost.title }, ghost.quarter, n);
+    const on = ghost.timed ? E.meetingDays(ghost.days) : [];
+    card.days = [0, 1, 2, 3, 4].map(function(i) { return on.indexOf(i) !== -1 ? 'X' : ''; });
+    card.length = ghost.timed ? ghost.end - ghost.start : null;
+    card.meetings = ghost.timed ? on.length : null;
+    card.from = ghost.timed ? ghost.term : '';
+    return card;
+  }
+
   return {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards, outlines: outlines,
@@ -1016,6 +1086,7 @@ function planView_(E) {
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, keyName: keyName, details: details,
-    catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts
+    catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
+    ghosts: ghosts, ghostCard: ghostCard
   };
 }

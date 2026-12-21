@@ -126,6 +126,56 @@ function planRequestColumn_(headings) {
   return k >= PLAN_WIDTH_ ? k : -1;
 }
 
+/* The sheet and year a planner request names, as buildPlan_ and getPlannerGhosts read them: { labels, years, year,
+   focus }. The year must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet
+   (by default PLANNER_DEFAULT_SHEET_). Only text is read from the request: anything else counts as not given. */
+function planFocusYear_(src, request, access, s) {
+  request = request || {};
+  const labels = src.sheets.map(function(x) { return x.label; });
+  const years = src.years.slice().sort();
+  const textOf = function(x) { return typeof x === 'string' ? x : ''; };
+  const asked = textOf(request.year).trim();
+  const year = years.indexOf(asked) > -1 ? asked : years.length ? years[years.length - 1] : '';
+  const wanted = canonicalPrefix_(textOf(request.prefix).slice(0, 20), s.prefixes);
+  const focus = labels.indexOf(wanted) > -1 ? wanted : labels.indexOf(PLANNER_DEFAULT_SHEET_) > -1 ? PLANNER_DEFAULT_SHEET_
+    : (access && access.sheets && access.sheets[0]) || labels[0] || '';
+  return { labels: labels, years: years, year: year, focus: focus };
+}
+
+/* The headings planGhostRows_ needs, as the planning tabs write them, and how each is matched (case and spaces ignored). */
+const PLAN_GHOST_HEADINGS_ = [['quarter', 'Quarter', /^quarter$/], ['prefix', 'Prefix', /^prefix$/], ['number', 'Course #', /^course ?#$/],
+  ['section', 'Section', /^section$/], ['mon', 'Mon', /^mon(day)?$/], ['tue', 'Tue', /^tue(sday)?$/], ['wed', 'Wed', /^wed(nesday)?$/],
+  ['thu', 'Thu', /^thu(rsday)?$/], ['fri', 'Fri', /^fri(day)?$/], ['start', 'Time Start', /^time start$/], ['end', 'Time End', /^time end$/]];
+
+/*
+ * The rows of an older planning tab for the planner's ghost list (PLAN.md, step 7): values (getValues) and shown
+ * (getDisplayValues) of the same cells, headings first. Columns are found by their headings, since tabs before 2026-27
+ * have no # Readers column and the rest sit one column to the left. Returns { rows, missing }: missing lists the
+ * headings not found, and then no row is read. A row is kept when its quarter is AU, WI or SP and its course number has
+ * three digits. Each row has only { quarter, prefix, number, section, days (the five day cells' text), start, end
+ * (minutes after midnight, or null) }: no instructor, enrollment, room or other cell.
+ */
+function planGhostRows_(values, shown) {
+  const head = (shown[0] || []).map(function(h) { return String(h == null ? '' : h).replace(/\s+/g, ' ').trim().toLowerCase(); });
+  const at = {}, missing = [];
+  PLAN_GHOST_HEADINGS_.forEach(function(h) {
+    const k = head.findIndex(function(x) { return h[2].test(x); });
+    if (k === -1) missing.push(h[1]); else at[h[0]] = k;
+  });
+  const rows = [];
+  if (missing.length) return { rows: rows, missing: missing };
+  for (let i = 1; i < shown.length; i++) {
+    const d = shown[i] || [], v = values[i] || [];
+    const text = function(k) { return String(d[at[k]] == null ? '' : d[at[k]]).replace(/\s+/g, ' ').trim(); };
+    const minutes = function(k) { const m = getMinutesFromMidnight_(v[at[k]]); return typeof m === 'number' && isFinite(m) ? m : null; };
+    const quarter = text('quarter').toUpperCase(), number = text('number').replace(/\.0$/, '');
+    if (['AU', 'WI', 'SP'].indexOf(quarter) === -1 || !/^\d{3}$/.test(number)) continue;
+    rows.push({ quarter: quarter, prefix: text('prefix'), number: number, section: text('section').toUpperCase(),
+      days: ['mon', 'tue', 'wed', 'thu', 'fri'].map(text), start: minutes('start'), end: minutes('end') });
+  }
+  return { rows: rows, missing: [] };
+}
+
 /* The rows of a reference tab below its headings, as the sheet shows them (text only), columns A to E. */
 function planRefRows_(ss, name) {
   const sh = ss.getSheetByName(name);
@@ -142,17 +192,9 @@ function planRefRows_(ss, name) {
  */
 function buildPlan_(ss, request, access, src) {
   src = src || planningSources_(ss);
-  request = request || {};
   const s = settings_();
-  const labels = src.sheets.map(function(x) { return x.label; });
-  const years = src.years.slice().sort();
-  // Only text is read from the request: anything else a caller sends counts as not given.
-  const textOf = function(x) { return typeof x === 'string' ? x : ''; };
-  const asked = textOf(request.year).trim();
-  const year = years.indexOf(asked) > -1 ? asked : years.length ? years[years.length - 1] : '';
-  const wanted = canonicalPrefix_(textOf(request.prefix).slice(0, 20), s.prefixes);
-  const focus = labels.indexOf(wanted) > -1 ? wanted : labels.indexOf(PLANNER_DEFAULT_SHEET_) > -1 ? PLANNER_DEFAULT_SHEET_
-    : (access && access.sheets && access.sheets[0]) || labels[0] || '';
+  const fy = planFocusYear_(src, request, access, s);
+  const labels = fy.labels, years = fy.years, year = fy.year, focus = fy.focus;
   const notes = [];
   if (!labels.length) notes.push('No planning sheets are listed on the Settings tab.');
   if (!year) notes.push('No academic years found in Dashboard B4, B5 or B8.');
