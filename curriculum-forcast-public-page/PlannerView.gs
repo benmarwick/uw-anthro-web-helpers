@@ -96,9 +96,9 @@ function planView_(E) {
 
   /**
    * The other sheets' 200-level sections of quarter q in the plan year that have days and times (PLAN.md, step 7). The
-   * page draws them as read-only outlines behind the focus sheet's cards, since O1 notes 200-level courses of different
-   * sub-disciplines that meet at the same time. The level is O1's (E.levelOf). A row that never meets (E.arranged) has
-   * no days, so isPlaced leaves it out. Sorted by start, then by name.
+   * page draws them as read-only bars in a strip at the right of each day column, beside the focus sheet's cards, since
+   * O1 notes 200-level courses of different sub-disciplines that meet at the same time. The level is O1's (E.levelOf). A
+   * row that never meets (E.arranged) has no days, so isPlaced leaves it out. Sorted by start, then by name.
    */
   function outlines(plan, sections, q) {
     return sections.filter(function(c) {
@@ -106,6 +106,20 @@ function planView_(E) {
     }).sort(function(a, b) {
       return a.start - b.start || compareText(a.fullName + ' ' + a.section, b.fullName + ' ' + b.section) || compareText(a.id, b.id);
     });
+  }
+
+  /* The width of one lane of the outline strip, in px: room for a name written sideways (PLAN.md, step 7, "Ben's
+     choice"). */
+  const STRIP_LANE = 20;
+
+  /* The strip at the right of each day column, Monday to Friday, in px, from boxes(outlines): none on a day with no
+     outline, else 4 px of margin and one lane for each outline at the day's busiest time (24 px for one, 44 for two at
+     once, 64 for three). Ben chose on 20 December 2026 to widen the strip so every name fits, and to leave it out on a
+     day with nothing in it. */
+  function strips(outlineBoxes) {
+    const most = [0, 0, 0, 0, 0];
+    (outlineBoxes || []).forEach(function(b) { most[b.day] = Math.max(most[b.day], b.lanes); });
+    return most.map(function(n) { return n ? 4 + STRIP_LANE * n : 0; });
   }
 
   /* The grid's time range in minutes: 8:00 AM to 6:00 PM, widened by whole half hours to fit every card. */
@@ -958,7 +972,7 @@ function planView_(E) {
   return {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards, outlines: outlines,
-    range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
+    STRIP_LANE: STRIP_LANE, strips: strips, range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
     moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,

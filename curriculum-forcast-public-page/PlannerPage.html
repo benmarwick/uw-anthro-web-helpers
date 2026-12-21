@@ -107,12 +107,16 @@
     .holding .card { opacity: .35; pointer-events: none; }
     /* The held card stays visible but sits under the cells, so it never hides a slot; its own cell puts it down. */
     .holding .card.held { opacity: 1; pointer-events: auto; z-index: 2; }
-    /* The other sheets' 200-level courses (PLAN.md, step 7): read-only outlines in the 200-level colour, with no fill,
-       behind the cards. */
-    .outline { position: absolute; z-index: 0; min-height: 16px; text-align: left; color: var(--dark); background: transparent;
-      border: 2px solid var(--lc); border-radius: 4px; padding: 2px 6px; overflow: hidden; line-height: 1.25; }
-    .outline .line { display: block; font-weight: 700; }
-    .holding .outline { opacity: .35; pointer-events: none; }
+    /* The other sheets' 200-level courses (PLAN.md, step 7, "Ben's choice"): read-only bars in the 200-level colour, in a
+       strip at the right of the day column that no card covers, each named sideways. While a card is picked up they stay
+       in view beside the slots, and take no taps. */
+    .outline { position: absolute; z-index: 0; min-height: 16px; padding: 0; text-align: center; color: var(--dark);
+      background: #fff linear-gradient(var(--lf), var(--lf)); border: 1px solid var(--lc); border-radius: 3px; overflow: hidden;
+      line-height: 16px; }
+    .outline .line { display: inline-block; writing-mode: vertical-rl; white-space: nowrap; font-size: 14px; font-weight: 700; }
+    .holding .outline { pointer-events: none; }
+    /* A bar with the keyboard focus comes in front, so no card hides its focus ring. */
+    .outline:focus-visible { z-index: 2; }
     .cell { position: absolute; left: 2px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
       text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
     .cell.lit { background: rgba(255,255,255,.85); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
@@ -1291,6 +1295,9 @@
         grid.textContent = '';
         grid.className = 'grid' + (held ? ' holding' : '');
         var outs = V.outlines(S.plan, S.sections, here.t.quarter);
+        var outBoxes = V.boxes(outs);
+        // The strip at the right of each day column, in px (0 on a day with no outline); cards share the rest.
+        var strip = V.strips(outBoxes);
         var span = V.range(here.sorted.grid.concat(outs));
         var height = (span.to - span.from) * 2 + 'px';
         grid.appendChild(make('div', 'corner'));
@@ -1317,18 +1324,20 @@
           var el = cardButton('card', c, badge[c.id]);
           el.style.top = (b.start - span.from) * 2 + 'px';
           el.style.height = (b.end - b.start) * 2 + 'px';
-          el.style.left = (b.lane * 100 / b.lanes) + '%';
-          el.style.width = (100 / b.lanes) + '%';
+          var w = strip[b.day];
+          el.style.left = w ? 'calc((100% - ' + w + 'px) * ' + b.lane + ' / ' + b.lanes + ')' : (b.lane * 100 / b.lanes) + '%';
+          el.style.width = w ? 'calc((100% - ' + w + 'px) / ' + b.lanes + ')' : (100 / b.lanes) + '%';
           cols[b.day].appendChild(el);
         });
-        // The other sheets' 200-level courses, behind the cards, side by side only with each other. Each day's come after
-        // its cards, so Tab reaches the cards first.
-        V.boxes(outs).forEach(function(b) {
+        // The other sheets' 200-level courses, as bars in the strip, side by side only with each other: the strip's lanes
+        // are shared by the outlines that meet at once. Each day's come after its cards, so Tab reaches the cards first.
+        outBoxes.forEach(function(b) {
           var el = outlineButton(find(b.id));
+          var w = strip[b.day], lane = (w - 4) / b.lanes;
           el.style.top = (b.start - span.from) * 2 + 'px';
           el.style.height = (b.end - b.start) * 2 + 'px';
-          el.style.left = (b.lane * 100 / b.lanes) + '%';
-          el.style.width = (100 / b.lanes) + '%';
+          el.style.left = 'calc(100% - ' + (w - 3 - b.lane * lane) + 'px)';
+          el.style.width = (lane - 2) + 'px';
           cols[b.day].appendChild(el);
         });
         var late = false;
@@ -1340,6 +1349,8 @@
             // The held card lies under the slots, so it drags from its own.
             if (cell.state === 'here') el.addEventListener('pointerdown', function(e) { dragPress(held.id, e, el, true); });
             el.style.top = (cell.start - span.from) * 2 + 'px';
+            // The slots stop at the strip, so the other sheets' 200-level courses stay in view while a card is placed.
+            if (strip[cell.day]) el.style.right = (strip[cell.day] + 2) + 'px';
             el.setAttribute('data-day', String(cell.day));
             el.setAttribute('data-start', String(cell.start));
             el.appendChild(make('span', null, V.timeLabel(cell.start)));
@@ -1354,7 +1365,7 @@
           });
           late = places.some(function(p) { return p.lit && p.start >= span.to; });
         }
-        byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards, and the other sheets\u2019 200-level courses as outlines; the rules check every sheet.' +
+        byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.' +
           (late ? ' Later starts are in the Move to list.' : '');
       }
 

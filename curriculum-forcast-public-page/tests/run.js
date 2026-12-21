@@ -4592,7 +4592,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const o215 = mk('ANTH', '2027-28', 'AU', 215, MWF, 450, 500, { instructor: 'Instructor L' });   // 7:30 AM, before the grid's 8:00
   const o220 = mk('ANTH', '2027-28', 'AU', 220, TTH, 600, 680, { instructor: 'Instructor M' });   // T/Th 10:00, as ARCHY 269
   const o201 = mk('BIO A', '2027-28', 'AU', 201, TTH, 600, 680, { instructor: 'Instructor N' });  // beside ANTH 220
-  const o205 = mk('ANTH', '2027-28', 'AU', 205, MWF, 540, 590, { joint: 'with ARCHY 205' });      // ARCHY 205's partner, under its card
+  const o205 = mk('ANTH', '2027-28', 'AU', 205, MWF, 540, 590, { joint: 'with ARCHY 205' });      // ARCHY 205's partner, beside its card
   const noOutline = [mk('ANTH', '2027-28', 'WI', 216, MWF, 600, 650), mk('ANTH', '2027-28', 'AU', 230, NONE, null, null),
     mk('ANTH', '2026-27', 'AU', 217, MWF, 600, 650), mk('BIO A', '2027-28', 'AU', 301, MWF, 600, 650), mk('ANTH', '2027-28', 'AU', '2XX', MWF, 600, 650)];
   const oSecs = secs.concat(noOutline, [o201, o220, o205, o215]);
@@ -4601,25 +4601,42 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const oPlan = Object.assign({}, plan, { sections: oSecs });
   assert.deepStrictEqual([V.outlines(oPlan, oSecs, 'AU').map(c => c.id), V.outlines(oPlan, oSecs, 'WI').map(c => c.fullName)], [[o215.id, o205.id, o220.id, o201.id], ['ANTH 216']],
     'the other sheets\' 200-level sections of the quarter and plan year with a time, by start and name; not ARCHY\'s, a 300, "2XX", one with no time, or last year\'s');
-  // Stacking, which the test page cannot draw: outlines with no fill under the cards (z-index 1), and no taps while a card is held.
-  assert(/\n    \.outline \{ position: absolute; z-index: 0; [^}]*background: transparent;\s+border: 2px solid var\(--lc\);/.test(html) &&
-    /\n    \.card \{ position: absolute; min-height: 16px; z-index: 1; \}/.test(html) && /\n    \.holding \.outline \{ opacity: \.35; pointer-events: none; \}/.test(html),
-    'outlines: no fill, the 200-level colour, behind the cards, and dimmed and not tappable while a card is held');
+  // The strip at the right of each day (Ben, 20 December 2026): 24 px for one outline at a time, 20 px more for each
+  // other one at once, none on a day with no outline.
+  const oBoxes = V.boxes(V.outlines(oPlan, oSecs, 'AU'));
+  assert.deepStrictEqual([V.STRIP_LANE, plain(V.strips([])), plain(V.strips(oBoxes))], [20, [0, 0, 0, 0, 0], [24, 44, 24, 44, 24]],
+    'strips: none with no outline; one lane on M/W/F, where ANTH 215 and ANTH 205 do not meet at once; two on T/Th');
+  const t221 = mk('ANTH', '2027-28', 'AU', 221, MW, 600, 680), t222 = mk('ANTH', '2027-28', 'AU', 222, MW, 600, 680);
+  const t223 = mk('BIO A', '2027-28', 'AU', 223, MW, 600, 680), t224 = mk('BIO A', '2027-28', 'AU', 224, ['X', '', '', '', ''], 870, 920);
+  const tSecs = secs.concat([t221, t222, t223, t224]), tPlan = Object.assign({}, plan, { sections: tSecs });
+  assert.deepStrictEqual(plain(V.strips(V.boxes(V.outlines(tPlan, tSecs, 'AU')))), [64, 0, 64, 0, 0], 'three at once on M/W, as on ARCHY\'s Winter Monday: 64 px');
+  // Style rules the test page cannot draw: bars in the 200-level colour, named sideways in one line, and no taps (but
+  // no dimming) while a card is picked up.
+  assert(/\n    \.outline \{ position: absolute; z-index: 0; [^}]*border: 1px solid var\(--lc\);/.test(html) &&
+    /\n    \.outline \.line \{ display: inline-block; writing-mode: vertical-rl; white-space: nowrap; font-size: 14px; font-weight: 700; \}/.test(html) &&
+    /\n    \.holding \.outline \{ pointer-events: none; \}/.test(html) && !/\.holding \.outline \{[^}]*opacity/.test(html) &&
+    /\n    \.outline:focus-visible \{ z-index: 2; \}/.test(html),
+    'outlines: bars in the 200-level colour, named sideways, not tappable but not dimmed while a card is picked up, and in front of the cards with the focus');
   for (const strip of [false, true]) {
     const tag = strip ? ' (after comment stripping)' : '';
     const g = runGrid(strip, r => r.ok(replyFor(owner, oPlan)));
     const cols = () => g.el('grid').children.filter(e => e.className === 'day-col');
     const outs = id => g.el('grid').all().filter(e => e.getAttribute('data-outline') === id);
     const placed = () => cols().map(col => col.children.filter(e => e.getAttribute('data-outline')).map(e => [e.textContent, e.style.top, e.style.height, e.style.left, e.style.width]));
-    const mon = [['ANTH 215 A', '0px', '100px', '0%', '100%'], ['ANTH 205 A', '180px', '100px', '0%', '100%']], tue = [['ANTH 220 A', '300px', '160px', '0%', '50%'], ['BIO A 201 A', '300px', '160px', '50%', '50%']];
-    assert.deepStrictEqual(placed(), [mon, tue, mon, tue, mon], 'an outline on each day at its time; two at one time side by side' + tag);
+    const mon = [['ANTH 215 A', '0px', '100px', 'calc(100% - 21px)', '18px'], ['ANTH 205 A', '180px', '100px', 'calc(100% - 21px)', '18px']];
+    const tue = [['ANTH 220 A', '300px', '160px', 'calc(100% - 41px)', '18px'], ['BIO A 201 A', '300px', '160px', 'calc(100% - 21px)', '18px']];
+    assert.deepStrictEqual(placed(), [mon, tue, mon, tue, mon], 'a bar in the strip on each day at its time; two at one time side by side' + tag);
+    // The cards share what the strip leaves: 24 px on M/W/F, 44 px on T/Th.
+    assert.deepStrictEqual([a1, a3, a4, a2].map(c => [g.boxes(c.id)[0].style.left, g.boxes(c.id)[0].style.width]),
+      [['calc((100% - 24px) * 0 / 1)', 'calc((100% - 24px) / 1)'], ['calc((100% - 24px) * 0 / 2)', 'calc((100% - 24px) / 2)'],
+        ['calc((100% - 24px) * 1 / 2)', 'calc((100% - 24px) / 2)'], ['calc((100% - 44px) * 0 / 1)', 'calc((100% - 44px) / 1)']], 'the cards stop at the strip' + tag);
     assert.strictEqual(g.boxes(a1.id)[0].style.top, '180px', 'the grid starts at 7:30 to fit ANTH 215, so ARCHY 205 at 9:00 is 180 px down' + tag);
     assert(cols().every(col => { const k = col.children.map(e => !!e.getAttribute('data-outline')); return k.indexOf(true) === -1 || k.slice(k.indexOf(true)).every(Boolean); }),
       'each day\'s outlines come after its cards' + tag);
     const o = outs(o215.id)[0];
     assert.deepStrictEqual([o.tagName, o.className, o.getAttribute('data-id'), o.getAttribute('data-drag'), o.getAttribute('aria-label')],
       ['button', 'outline lv200', null, null, 'ANTH 215 A, Course 215, M/W/F 7:30 AM to 8:20 AM, from the ANTH sheet'], 'a button, not a card: nothing drags it' + tag);
-    assert.strictEqual(g.el('gridNote').textContent, 'The grid shows ARCHY cards, and the other sheets\u2019 200-level courses as outlines; the rules check every sheet.', 'the note under the grid' + tag);
+    assert.strictEqual(g.el('gridNote').textContent, 'The grid shows ARCHY cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.', 'the note under the grid' + tag);
     // A tap, even by the owner, who may change ANTH: the details, and nothing picked up; a second tap closes them.
     o.click();
     const oTip = ['ANTH 215 A \u00b7 Course 215', 'Major options: none.', 'Row ' + o215.row + ' of the 2027-28 tab, ANTH planning sheet.',
@@ -4652,6 +4669,28 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     outs(o215.id)[0].click();
     assert.deepStrictEqual([g.el('grid').className, g.boxes(a1.id)[0].getAttribute('aria-pressed'), g.el('tip').hidden], ['grid holding', 'true', true],
       'a tap on an outline while ARCHY 205 is held leaves it held and opens nothing' + tag);
+    // The slots stop at the strip, so the bars stay in view while the card is placed.
+    const rights = {};
+    g.cells().forEach(c => { rights[c.getAttribute('data-day')] = (rights[c.getAttribute('data-day')] || new Set()).add(c.style.right); });
+    assert.deepStrictEqual(Object.keys(rights).sort().map(d => [d, [...rights[d]]]), [['0', ['26px']], ['2', ['26px']], ['4', ['26px']]],
+      'every slot of ARCHY 205, on M/W/F, ends 2 px before the 24 px strip' + tag);
+    // Three at once, as on ARCHY's Winter Monday: three lanes in a 64 px strip; a bar alone later that day takes the
+    // whole strip; no strip on T/Th, where the cards keep the column.
+    const g3 = runGrid(strip, r => r.ok(replyFor(owner, tPlan)));
+    const bars3 = g3.el('grid').children.filter(e => e.className === 'day-col')[0].children.filter(e => e.getAttribute('data-outline'))
+      .map(e => [e.textContent, e.style.left, e.style.width]);
+    assert.deepStrictEqual(bars3, [['ANTH 221 A', 'calc(100% - 61px)', '18px'], ['ANTH 222 A', 'calc(100% - 41px)', '18px'], ['BIO A 223 A', 'calc(100% - 21px)', '18px'],
+      ['BIO A 224 A', 'calc(100% - 61px)', '58px']], 'three lanes on Monday, and one bar alone across the strip' + tag);
+    assert.deepStrictEqual([a3, a2].map(c => g3.boxes(c.id)[0].style.width), ['calc((100% - 64px) / 2)', '100%'], 'cards beside a 64 px strip; no strip on Tuesday' + tag);
+    const slotRights = (gg, id) => {
+      gg.boxes(id)[0].click();
+      const r = {};
+      gg.cells().forEach(c => { r[c.getAttribute('data-day')] = (r[c.getAttribute('data-day')] || new Set()).add(c.style.right); });
+      gg.key('Escape');
+      return Object.keys(r).sort().map(d => [d, [...r[d]]]);
+    };
+    assert.deepStrictEqual(slotRights(g3, a3.id), [['0', ['66px']], ['1', [undefined]], ['2', ['66px']], ['3', [undefined]], ['4', [undefined]]],
+      'the slots of ARCHY 300 stop at the 64 px strip on M/W, and keep the column on the days with none' + tag);
   }
 
   // Tab into the details' links and out again (Ben, 14 December 2026). The box has links, so it has no tooltip role.
@@ -6370,7 +6409,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
     'the spinner sits before the status line, hidden from screen readers, which read the status text');
   assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets in a strip at the right of each day, dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
