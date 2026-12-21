@@ -935,7 +935,7 @@ Choices made in building, for Ben:
 -   **The meter is at the left of every day**, so the cards of a day share 10 px less of the column. A card alone is 10 px narrower, and each of two side by side is 5 px narrower. In a 157 px column, the narrowest card on each page is now ARCHY 34 px (was 38), ANTH 25 (27) and BIO A 26 (28). The narrowest column, 118 px, gives 21, 17 and 16 px. A card's border and padding take 21 px, so there the ANTH and BIO A cards would draw about 4 and 5 px wider than their lanes. Before the meter, the overflow was about 2 and 2.5 px.
 -   **The bars answer only the pointer.** Each bar's area is the 10 px lane at its hour, narrower than the 24 px of WCAG 2.2's target size, and it has no Tab stop. The table is the way to the numbers for a keyboard or a screen reader.
 -   **No box opens on a bar while a card is picked up or dragged**, as for a card's details. The lane is 2 px from the slots, and the box, 380 px wide, would cover the slots the person is aiming at. Their fills stay in view.
--   **On the 2027-28 sheets, the bars will be low.** From the exports, without removing exempt rooms or catalog pairs: Autumn has 131.5 weekly hours and a limit of 16, Winter 141.0 and 17, and Spring 126.5 and 16. No hour is over its limit. The busiest hours are at 52%, 59% and 38% of the limit. Of the 150 hours, 23 have no class, 87 are under a quarter of the limit, 37 between a quarter and a half, and 3 above half.
+-   **On the 2027-28 sheets, the bars will be low.** From the exports, without removing exempt rooms or catalog pairs: Autumn has 131.5 weekly hours and a limit of 16, Winter 141.0 and 17, and Spring 126.5 and 16. No hour is over its limit. The busiest hours are at 52%, 59% and 38% of the limit. Of the 150 hours, 23 have no class, 87 are under a quarter of the limit, 37 between a quarter and a half, and 3 above half. (The live look below found this estimate too high. Leaving out exempt rooms and counting joint pairs once removes a quarter to a third of the hours. The limit falls with the total, so in Winter and Spring the busiest hours come nearer their limits than estimated.)
 
 Tests in `tests/run.js`:
 
@@ -949,6 +949,37 @@ Tests in `tests/run.js`:
 All 69 deliberate breaks of the new code made a test fail. In a first run of 63, five did not. Each now has a test: the catalog pairs from the plan's settings, the over line, the day's name, a grid that starts at 7:30, and the box during a drag. Six more breaks came with the pinned test and the rule for a picked-up card. The 51 kept from the strip gave the same results as before. Of these, 41 made a test fail and one did not, the redundant check for a picked-up card. Another 9 no longer match the code. Three of those 9 set the cards' left and width, which the meter changed, and new breaks cover them; the other 6 had stopped matching before the meter.
 
 Not seen: the page in a browser. A live look would check that the bars line up with their hours and that the fills match the table. It would also check that the stripes read as different from grey and that the box opens on a bar, and measure the narrowest card on each page.
+
+**Results of the push of the strip and the meter, 20 December 2026.** The times are Pacific. Ben merged PR #67 at 16:32:19 and PR #68 at 16:32:35. With his go-ahead, `main` at 67374e2 was pushed to the live project at 16:33:51, after `node tests/run.js` passed on it. Before the push, the live project matched 94b58d6; after it, a fresh clone gave 18 files, none different from 67374e2. The look began at about 16:35, in a tab of its own on the planner at `/dev`, in a window 1512 px wide. It covered the ARCHY, ANTH and BIO A pages in each quarter: nine grids, with day columns 157 px wide. Nothing was picked up or saved. Every measure below was read from the page, and no screen capture was taken.
+
+-   **The strip.** The nine grids drew 74 bars, as many as the outlines of the earlier look. No card covers any part of one, and each bar's name lies inside it. Each is drawn at the width set, and none touches the meter.
+-   **The narrowest cards.** ARCHY 34.1 px, ANTH 24.4 px and BIO A 25.5 px, each within 0.3 px of the calculated 34.3, 24.6 and 25.8 px.
+-   **The bars of the meter.** All 450 were drawn: ten in each day column, first in it and hidden from screen readers. Each lane is 10 px wide at the column's left, inside its 1 px border, with the 6 px bar 2 px in. Every bar starts on a half-hour line. On Monday, each whole-hour label sits 60 px (30 minutes) below the top of the bar it falls in. Every grid ended at 6:00 PM, so each 5:30 bar is 60 px tall and ends with the grid; the others are 120 px. No card overlaps a bar or starts in the lane.
+-   **The fills and the table.** Each fill agrees with its hour's number in the table, as a share of the limit, within 0.6 of a percentage point. It is drawn at the height set, from the bottom of its bar, in rgb(126, 120, 137) (`#7E7889`) on rgb(233, 230, 239) (`#E9E6EF`). The table, "Hour load (rule P3) as a table", opens to the headings Hour and Mon to Fri and 10 rows. Its caption gives the quarter's total and limit, and the note under the grid reads as planned. The three pages agree on each quarter.
+-   **The details box.** With the tab at the front, as Ben agreed, the pointer rested on Winter's busiest bar, Wednesday 10:30. The first try, a second after the tab came to the front, opened nothing; pointer events were not logged then. Both later tries opened the box. Its heading read "Wednesday, 10:30 AM to 11:30 AM", and its first line "8 class hours of the quarter's 102 weekly class hours. The limit is 13 an hour: 12% of the weekly hours, with at least 50 assumed." It named the classes ANTH 203, ANTH 209, ANTH 410, ANTH 421, BIO A 101/BIO A 348, BIO A 201, BIO A 470 and ARCHY 304/ARCHY 504. A line on how P3 counts came last, and the table gives 8 for that hour.
+-   **The stripes.** No live hour is over its limit, so no bar shows them. In the look's own tab, one bar was given the class `over` for a moment and its style read. Its fill became `repeating-linear-gradient(45deg, rgb(124, 82, 0) 0px, rgb(124, 82, 0) 3px, rgb(255, 248, 235) 3px, rgb(255, 248, 235) 5px)`: the think-about-it amber and background, as planned.
+
+The loads on the live pages:
+
+| Quarter | Weekly class hours | Limit an hour | Busiest hour | Hours with no class | Under a quarter of the limit | A quarter to a half | Half or more |
+|---|---|---|---|---|---|---|---|
+| Autumn 2027 | 85.2 | 11 | 45.5% | 12 | 23 | 15 | 0 |
+| Winter 2028 | 102 | 13 | 61.5% | 8 | 33 | 7 | 2 |
+| Spring 2028 | 96.5 | 12 | 50% | 9 | 24 | 16 | 1 |
+
+No hour is over its limit. Of the 150 hours, 109 are under a quarter of the limit, 29 of them with no class.
+
+**The estimate, corrected.** The estimate in the choices above counted every section. The rules it left out lower the counts by a quarter to a third. A recount of the exports from 05:08 that morning added the rules of `hourTally` one at a time:
+
+| Quarter | Every section | Without exempt rooms | Joint pairs once | Live page |
+|---|---|---|---|---|
+| Autumn 2027 | 131.5 | 89.5 | 85.2 | 85.2 |
+| Winter 2028 | 141.0 | 117.0 | 102.0 | 102 |
+| Spring 2028 | 126.5 | 102.5 | 94.5 | 96.5 |
+
+Counting sections of the same course at the same time once changed no total. The recount leaves out catalog pairs, since the `Ref_GenEd` rows were not exported. It matches Autumn and Winter, and gives Spring 2 hours fewer than the page; that difference is not traced. The limits are 11, 13 and 12 an hour, against the estimated 16, 17 and 16. Each quarter's busiest hour is at 45.5%, 61.5% and 50% of the limit, against the estimated 52%, 59% and 38%. PR #68 said the real loads "can only be the same or lower"; that was wrong, because the limit falls with the total.
+
+Not seen: the box closing when the pointer leaves a bar. In the one try measured, the box stayed open after the pointer moved off the bar to a point outside the box. By then pointer events may no longer have reached the page: in the next three tries none did, and the tab was found at the back. The pointer tests stopped there. Once before that, an open box closed between two reads while the test's pointer did not move; a real mouse over the window may have moved it. Also not seen: the box while a card is picked up, and the stripes and the sideways names in a picture.
 
 ### Steps 5 to 10
 
