@@ -2560,6 +2560,22 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(ghostRows([oldHeads.map(h => h === 'Time end' ? 'End' : h === 'Section' ? '' : h), old25[1]]), { rows: [], missing: ['Section', 'Time End'] },
     'a heading not found: no rows, and its name');
   assert.deepStrictEqual(ghostRows([oldHeads, o({ B: 'AU', D: 'ARCHY', E: '372.0', F: 'A' })]).rows.map(r => r.number), ['372'], 'a number shown as 372.0');
+  // Times typed as text (ANTH's 2025-26 tab, seen live on 21 December 2026): the ghost list reads them from their text.
+  const textMin = x => S('planTextMinutes_')(x);
+  assert.deepStrictEqual(['9:30:00 AM', '1:30 PM', '10:30 am', '1:30p', '9:30A', '1:30 p.m.', ' 2:30  pm ', '12:00 AM', '12:00 PM'].map(textMin),
+    [570, 810, 630, 810, 570, 810, 870, 0, 720], 'times typed as text, in the forms ANTH\'s 2025-26 tab has');
+  assert.deepStrictEqual(['7:30', '8:30', '11:30', '12:30', '1:30', '13:30', '0:30'].map(textMin), [1170, 510, 690, 750, 810, 810, 30],
+    'no AM or PM: 8 to 11 morning, 12 noon, 1 to 7 afternoon, 0 and 13 to 23 as written');
+  assert.deepStrictEqual(['TBD', '', '930', '9:75', '24:00', '13:30 PM', '0:30 AM', '9:30 xm', '9:30 AMish', 'at 9:30', null, undefined].map(textMin), Array(12).fill(null),
+    'anything else is no time');
+  assert.deepStrictEqual(ghostRows([oldHeads,
+    o({ B: 'AU', D: 'ANTH', E: 111, F: 'A', M: 'x', O: 'x', R: '11:30:00 AM', S: t(12, 50) }),  // a text start and a real end, as ANTH's tab has them
+    o({ B: 'WI', D: 'ANTH', E: 122, F: 'A', N: 'x', P: 'x', R: '2:30p', S: '4:20p' }),           // both text
+    o({ B: 'SP', D: 'ANTH', E: 133, F: 'A', O: 'x', Q: 'x', R: '4:30', S: t(6, 20) })]).rows    // a real end before the start: kept as read
+    .map(r => [r.number, r.start, r.end]), [['111', 690, 770], ['122', 870, 980], ['133', 990, 380]], 'text times read from their text, real ones as times');
+  assert.deepStrictEqual(plain(S('planGhostRows_')([oldHeads, o({ B: 'AU', D: 'ANTH', E: 111, F: 'A', R: t(9, 0), S: t(9, 50) })],
+    [oldHeads, o({ B: 'AU', D: 'ANTH', E: '111', F: 'A', R: '1:30 PM', S: '2:20 PM' })])).rows.map(r => [r.start, r.end]), [[540, 590]],
+    'a real time wins over its shown text');
   assert.deepStrictEqual(ghostRows([oldHeads.map(h => '  ' + h.toUpperCase().replace(' ', '   ') + ' ')].concat(old25.slice(1))).rows, want25, 'headings in any case and spacing');
   files[ids.ARCHY]['2025-26'] = old25;
   const asked = [];
@@ -4244,6 +4260,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const gNone = plain(V.ghostCard(plan, secs, spGhosts[0], 8));
   assert.deepStrictEqual([gNone.days, gNone.length, gNone.meetings, gNone.from, E.shapeOf(gNone), gNone.quarter, gNone.section],
     [NONE, null, null, '', null, 'SP', 'A'], 'a ghost with no time: no shape, though ARCHY 317 had one in 2026-27');
+  assert.deepStrictEqual(plain(V.ghostCard(plan, secs, Object.assign({}, auGhosts[1], { days: ['x', '', ' x', '', ''] }), 9)).days, MW, 'lower-case day marks give X days');
   // The list follows the cards: the course added takes away both of its sections' ghosts, and Undo brings them back.
   const addG = V.addStep(g317, 'add ARCHY 317 A to Autumn 2027');
   let hg = V.record({ past: [], future: [] }, addG);
