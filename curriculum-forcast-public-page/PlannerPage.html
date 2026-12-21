@@ -129,6 +129,16 @@
     .meter-table caption { text-align: left; margin: 0 0 4px; }
     .meter-table th, .meter-table td { padding: 2px 8px; border: 1px solid var(--border); text-align: right; }
     .meter-table td.over { color: var(--think); font-weight: 700; }
+    /* Ghost cards (PLAN.md, step 7; Ben, 20 December 2026): the focus sheet's courses from two years back, in a list beside
+       the tray. A ghost's old slot shows on the grid, dashed and in front of the cards, only while the pointer or the focus
+       is on that ghost; the layer it is drawn in takes no taps. */
+    .ghost { border: 1px dashed var(--muted); border-radius: 4px; padding: 6px 8px; margin: 0 0 6px; background: #fff; }
+    .ghost .line { display: block; line-height: 1.3; }
+    .ghost .course { font-weight: 700; }
+    .ghost button { margin-top: 4px; }
+    .ghost-layer { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 4; pointer-events: none; }
+    .ghost-slot { position: absolute; border: 2px dashed var(--dark); border-radius: 4px; background: rgba(245, 242, 249, .6); }
+    .ghost-slot .ghost-name { display: inline-block; margin: 2px; padding: 0 4px; background: #fff; color: var(--dark); font-size: 14px; font-weight: 700; }
     .cell { position: absolute; left: 12px; right: 2px; height: 56px; margin-top: 2px; min-height: 0; z-index: 3; border-radius: 4px;
       text-align: left; padding: 2px 6px; font-size: 16px; line-height: 1.2; }
     .cell.lit { background: rgba(255,255,255,.85); border: 2px solid var(--primary); color: var(--primary); font-weight: 600; }
@@ -207,6 +217,7 @@
         <input id="newQuery" type="search" autocomplete="off" placeholder="Number or title">
         <ul id="newList" class="plain"></ul>
       </div>
+      <div id="ghostBox"></div>
       <details id="noMeet">
         <summary id="noMeetHead">No meeting time</summary>
         <p class="muted">Independent study and practicum rows: (IS) or (PR) in the title, and no days or times.</p>
@@ -269,7 +280,9 @@
         // "Ready to submit": the focus sheet's Ready mark and the courses changed since it, as the page loaded them
         // (getPlannerData); the rows as they were then (V.readySnapshot), and the courses this person saved since, so the
         // list takes in changes made in the page; which Ready button is waiting for the server; whether the list is open.
-        ready: { mark: null, changed: [] }, loaded: {}, mine: {}, readyBusy: null, readyOpen: true };
+        ready: { mark: null, changed: [] }, loaded: {}, mine: {}, readyBusy: null, readyOpen: true,
+        // The ghost list's rows (getPlannerGhosts): null until the second call answers, then { tab, ghosts, note }.
+        ghosts: null };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -615,6 +628,101 @@
         var shape = E.shapeOf(card);
         S.chosen = shape ? V.defaultPattern(shape, card) : null;
         render();
+      }
+      // Use this (PLAN.md, step 7): the ghost becomes a new card, picked up, as New course makes one, with the ghost's days
+      // and length, so its slots light, its old one among them when the rules allow it.
+      function useGhost(g) {
+        if (!editsFocus() || !g.inCatalog || stopped()) return;
+        var t = currentTerm();
+        var card = V.ghostCard(S.plan, S.sections, g, ++S.made);
+        apply(V.addStep(card, 'add ' + name(card) + ' to ' + t.label),
+          'Added ' + name(card) + ' to ' + t.label + (g.timed ? ', with the days and length it had in ' + g.term + ' (' + g.slot + ').'
+            : '. It had no time in ' + S.ghosts.tab + ': choose how it meets.'));
+        S.held = card.id;
+        S.focusKey = card.id;
+        var shape = E.shapeOf(card);
+        S.chosen = shape ? V.defaultPattern(shape, card) : null;
+        render();
+      }
+      // The ghost list (Ben, 20 December 2026) comes in a second call after the plan, so the plan's load does not wait for it.
+      function loadGhosts() {
+        if (!(window.google && google.script && google.script.run)) return;
+        var plan = S.plan;
+        google.script.run
+          .withSuccessHandler(function(d) { showGhosts(plan, d); })
+          .withFailureHandler(function() { showGhosts(plan, null); })
+          .getPlannerGhosts({ prefix: plan.focus, year: plan.year });
+      }
+      function showGhosts(plan, d) {
+        if (S.plan !== plan) return;
+        if (d && d.focus === plan.focus && d.year === plan.year) S.ghosts = { tab: d.tab || '', ghosts: (d.ghosts || []).slice(), note: d.note || '' };
+        else S.ghosts = { tab: '', ghosts: [], note: 'The plan from two years back could not be read, so there are no ghost cards.' };
+        drawGhosts();
+      }
+      // The list for the shown quarter: each ghost's course, title, old days and times, and Use this for an editor of the
+      // sheet. Only this box and the ghost layer are drawn, so a reply that comes while a card is picked up or dragged
+      // changes nothing else on the page.
+      function drawGhosts() {
+        var box = byId('ghostBox');
+        box.textContent = '';
+        hideGhostSlot();
+        if (!S.plan || !S.ghosts) return;
+        var t = currentTerm(), tab = S.ghosts.tab;
+        var list = V.ghosts(S.plan, S.sections, S.ghosts, S.quarter);
+        box.appendChild(make('h3', null, tab ? 'From ' + tab + ' (' + list.length + ')' : 'From two years back'));
+        if (S.ghosts.note) { box.appendChild(make('p', 'muted', S.ghosts.note)); return; }
+        if (!list.length) {
+          // With no plan-year cards, every row of the quarter is a ghost: that count says whether the old tab had any.
+          var had = V.ghosts(S.plan, [], S.ghosts, S.quarter).length;
+          box.appendChild(make('p', 'muted', had ? 'Every ' + S.plan.focus + ' course ' + tab + ' had in this quarter is in ' + t.label + '.'
+            : tab + ' has no ' + S.plan.focus + ' courses in this quarter.'));
+          return;
+        }
+        box.appendChild(make('p', 'muted', S.plan.focus + ' courses of ' + tab + ' that ' + t.label + ' does not have. Pointing at one shows its old time on the grid.'));
+        var ul = box.appendChild(make('ul', 'plain'));
+        list.forEach(function(g) {
+          var li = ul.appendChild(make('li', 'ghost'));
+          li.appendChild(make('span', 'line course', g.name));
+          if (g.title) li.appendChild(make('span', 'line', g.title));
+          li.appendChild(make('span', 'line', g.timed ? g.slot + ' in ' + g.term : 'No time in ' + tab));
+          if (g.elsewhere.length) li.appendChild(make('span', 'line muted', S.plan.year + ' has it in ' + g.elsewhere.join(' and ') + '.'));
+          if (g.timed) {
+            li.addEventListener('mouseenter', function() { showGhostSlot(g); });
+            li.addEventListener('mouseleave', hideGhostSlot);
+          }
+          if (!editsFocus()) return;
+          if (!g.inCatalog) {
+            li.appendChild(make('span', 'line muted', g.fullName + ' is not on the forecast\u2019s catalog list (the Ref_GenEd tab), so the planner cannot add it.'));
+            return;
+          }
+          var b = li.appendChild(button('secondary', 'Use this', function() { useGhost(g); }));
+          b.setAttribute('aria-label', 'Use ' + g.name + ': add ' + g.fullName + ' to ' + t.label +
+            (g.timed ? ' and pick it up, with its ' + g.term + ' days and length' : ' and pick it up, with no time yet'));
+          if (g.timed) {
+            b.addEventListener('focus', function() { showGhostSlot(g); });
+            b.addEventListener('blur', hideGhostSlot);
+          }
+        });
+      }
+      // A ghost's old slot on the grid, dashed, in each day it met, cut to the hours the grid shows.
+      function showGhostSlot(g) {
+        hideGhostSlot();
+        var span = gridMap.span, layers = gridMap.ghostLayers || [];
+        if (!g.timed || !span || !layers.length) return;
+        var top = Math.max(g.start, span.from), bottom = Math.min(g.end, span.to);
+        if (bottom <= top) return;
+        E.meetingDays(g.days).forEach(function(d) {
+          var el = layers[d].appendChild(make('div', 'ghost-slot'));
+          el.setAttribute('data-ghost', g.id);
+          el.style.top = (top - span.from) * 2 + 'px';
+          el.style.height = (bottom - top) * 2 + 'px';
+          el.style.left = V.METER_LANE + 'px';
+          el.style.right = (gridMap.strip[d] || 0) + 'px';
+          el.appendChild(make('span', 'ghost-name', g.name + ', ' + g.term));
+        });
+      }
+      function hideGhostSlot() {
+        (gridMap.ghostLayers || []).forEach(function(layer) { layer.textContent = ''; });
       }
       // Remove the held card from the plan: no "Are you sure?" (principle 4); Undo and Put back return it.
       function removeHeld() {
@@ -1350,7 +1458,7 @@
           timesCol.appendChild(lab);
         }
         grid.appendChild(timesCol);
-        gridMap = { cols: [], span: span, cells: {} };
+        gridMap = { cols: [], span: span, cells: {}, strip: strip, ghostLayers: [] };
         var cols = V.DAY_NAMES.map(function(d) {
           var col = make('div', 'day-col');
           col.style.height = height;
@@ -1423,6 +1531,12 @@
           });
           late = places.some(function(p) { return p.lit && p.start >= span.to; });
         }
+        // The layer each day's ghost slot is drawn in, in front of everything and taking no taps (showGhostSlot).
+        gridMap.ghostLayers = cols.map(function(col) {
+          var layer = col.appendChild(make('div', 'ghost-layer'));
+          layer.setAttribute('aria-hidden', 'true');
+          return layer;
+        });
         byId('gridNote').textContent = 'The grid shows ' + S.plan.focus + ' cards, and the other sheets\u2019 200-level courses as bars at the right of each day; the rules check every sheet.' +
           ' The hour-load meter at the left of each day shows the class hours of every sheet in each hour, against the limit of rule P3.' +
           ' Each hour is grey up to the limit and amber with stripes over it.' +
@@ -2004,6 +2118,7 @@
         courseText(byId('note'), S.note);
         drawTray(here, other, badge);
         drawGrid(here, held, places, badge);
+        drawGhosts();
         drawPanel(here, held, places, all);
         var key = S.focusKey;
         S.focusKey = null;
@@ -2103,6 +2218,7 @@
         var notes = (p.notes || []).join(' ');
         S.note = notes;
         render();
+        if (p.year) loadGhosts();
       }
       if (!E || !V) {
         stopSpinner();
