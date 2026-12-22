@@ -355,7 +355,7 @@ function classifyExistingAssignmentSlots_(existingAsg, proposedAssignments) {
       protectedKeys[key] = true;
     } else {
       unsentProposedKeys[key] = true;
-      replaceableRows.push({ key: key, rowIndex: x._rowIndex || x._row || null, assignmentId: x.Assignment_ID || '' });
+      replaceableRows.push({ key: key, rowIndex: x._rowNumber || x._rowIndex || x._row || null, assignmentId: x.Assignment_ID || '' });
     }
   });
 
@@ -597,10 +597,11 @@ function runRankingForCycle_(requestedCycleId, options) {
     let removedUnsentCount = 0;
     if (replaceUnsentProposed && slotPlan.replaceableRows.length) {
       const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-      const rowNums = slotPlan.replaceableRows
-        .map(function (r) { return Number(r.rowIndex || 0); })
-        .filter(function (n) { return n >= 2; })
-        .sort(function (a, b) { return b - a; });
+      const rowNums = Array.from(new Set(
+        slotPlan.replaceableRows
+          .map(function (r) { return Number(r.rowIndex || 0); })
+          .filter(function (n) { return n >= 2; })
+      )).sort(function (a, b) { return b - a; });
       rowNums.forEach(function (rn) {
         asgTab.deleteRow(rn);
         removedUnsentCount++;
