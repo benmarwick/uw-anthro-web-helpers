@@ -1144,6 +1144,12 @@
       </div>
       <div id="poolDecisionSummary" class="dec-summary-box"></div>
       <div id="poolDecisionP37Warn" class="dec-p37-warn" style="display:none"></div>
+      <div id="poolDecisionVacateBox" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:6px;background:#FFF8EB;border:1px solid #E2C68B;font-size:12px">
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0;font-weight:500">
+          <input type="checkbox" id="chkPoolDecisionVacate" checked style="margin-top:2px;width:auto">
+          <span id="poolDecisionVacateLabel"></span>
+        </label>
+      </div>
       <div id="poolDecisionEmailField" class="form-field" style="display:none;margin-bottom:8px">
         <label for="poolDecisionEmail">Student UW Email (missing from this entry in the ranked list) *</label>
         <input type="email" id="poolDecisionEmail" placeholder="netid@uw.edu" autocomplete="off">
@@ -1191,6 +1197,7 @@
     const DEL_ROW_TIP = 'Delete this assignment row (for example a cancelled course or a TA who withdrew). You have 5 seconds to undo.';
     const DEL_FILL_TIP = 'Delete this course from Course Fill & Ranked Pool. Its assignments and ranked applicants for this academic year are removed, and it is hidden from this academic year\'s forecast. You have 5 seconds to undo.';
     const EXPANDED_KEYS = new Set();
+    const EXPANDED_OVERRIDE_ALL_KEYS = new Set();
     const EXPANDED_EVAL_IDS = new Set();
     const EXPANDED_APP_KEYS = new Set();
     const DIRTY_IDS = new Set();
@@ -3435,7 +3442,56 @@
       el.classList.add('show', cls);
     }
 
-    function openPoolDecisionModal(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
+    function configurePoolDecisionVacateBox(studentEmail, studentName, quarter, targetCourseCode, action) {
+      const box = document.getElementById('poolDecisionVacateBox');
+      const chk = document.getElementById('chkPoolDecisionVacate');
+      const lbl = document.getElementById('poolDecisionVacateLabel');
+      const hide = () => {
+        if (box) box.style.display = 'none';
+        if (chk) chk.checked = false;
+        if (lbl) lbl.innerHTML = '';
+        return [];
+      };
+      if (action !== 'ASSIGN_SLOT' || !quarter || !targetCourseCode) return hide();
+      const targetKey = matchKey(targetCourseCode, quarter);
+      const qNorm = normQ(quarter);
+      const em = normalizeCandidateEmail(studentEmail);
+      const nameKey = normalizeStudentNameKey(studentName);
+      const activeStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_PENDING', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'];
+      const seenCourses = {};
+      const otherSlots = [];
+      ((WB && WB.assignments) || []).forEach(a => {
+        if (!a) return;
+        const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+        if (activeStatuses.indexOf(st) === -1) return;
+        if (normQ(a.Quarter) !== qNorm) return;
+        const ak = matchKey(a.Course_Code, a.Quarter);
+        if (ak === targetKey) return;
+        const aEm = normalizeCandidateEmail(a.TA_Email);
+        const aNk = normalizeStudentNameKey(a.TA_Name);
+        const matches = (em && aEm && aEm === em) || (!em && nameKey && aNk && aNk === nameKey);
+        if (!matches) return;
+        const code = String(a.Course_Code || '').trim();
+        if (!code || seenCourses[ak]) return;
+        seenCourses[ak] = true;
+        otherSlots.push({
+          courseCode: code,
+          slotIndex: Number(a.Slot_Index || 1),
+          status: st
+        });
+      });
+      if (!otherSlots.length) return hide();
+      const slotDesc = otherSlots.map(o => o.courseCode + ' Slot #' + o.slotIndex + ' [' + statusWords(o.status) + ']').join(', ');
+      if (lbl) {
+        lbl.innerHTML = 'Also vacate ' + esc(studentName || studentEmail) + '\'s existing ' + esc(quarter) + ' slot (' + esc(slotDesc) + ') and return them to waitlist there in the same save.';
+      }
+      if (chk) chk.checked = true;
+      if (box) box.style.display = 'block';
+      return otherSlots.map(o => o.courseCode);
+    }
+
+    function openPoolDecisionModal(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn, extraOpts) {
+      const opts = (extraOpts && typeof extraOpts === 'object') ? extraOpts : {};
       const cleanCourse = String(courseCode || '').trim();
       const cleanQuarter = String(quarter || '').trim();
       const cleanName = String(taName || '').trim();
@@ -3448,7 +3504,7 @@
       const sel = document.getElementById(selectId);
       const val = sel ? String(sel.value || '') : '';
       const initialVal = sel ? String(sel.getAttribute('data-initial-val') || '') : '';
-      if (!val || val === '__CURRENT_WAITLIST__' || (initialVal && val === initialVal)) {
+      if (!val || val === '__CURRENT_WAITLIST__' || val === '__CURRENT_OVERRIDE__' || (initialVal && val === initialVal)) {
         setActionBanner('info', 'Choose a new slot or status for ' + (cleanName || resolvedEmail) + ' in ' + cleanCourse + ' (' + cleanQuarter + ') before clicking Assign.');
         return;
       }
@@ -3467,7 +3523,9 @@
       } else {
         action = 'ASSIGN_SLOT';
         slotIndex = Math.max(1, Number(val || 1));
-        actionSummary = 'Assign to Slot #' + slotIndex;
+        actionSummary = opts.isGeneralProvisionsOverride
+          ? ('Assign to Slot #' + slotIndex + ' (General Provisions Accommodation)')
+          : ('Assign to Slot #' + slotIndex);
       }
 
       const p37Map = (WB && WB.policy37BlockingByEmail) || {};
@@ -3484,11 +3542,17 @@
         }
       }
 
+      const vacateCourses = configurePoolDecisionVacateBox(resolvedEmail, cleanName, cleanQuarter, cleanCourse, action);
+
       const sumEl = document.getElementById('poolDecisionSummary');
       if (sumEl) {
+        const gpNote = opts.isGeneralProvisionsOverride
+          ? '<div class="muted" style="font-size:12px;margin-top:4px">ASE Part I, General Provisions #1/#2 override — consult the course instructor before placing a student who does not meet Part II criteria.</div>'
+          : '';
         sumEl.innerHTML = '<div><strong>Student:</strong> ' + esc(cleanName || resolvedEmail) + (resolvedEmail ? (' <span class="muted">(' + esc(resolvedEmail) + ')</span>') : ' <span class="muted">(UW email missing)</span>') + '</div>' +
           '<div><strong>Quarter &amp; Course:</strong> ' + esc(cleanQuarter) + ' · ' + courseTipSpan(cleanCourse, true) + '</div>' +
-          '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>';
+          '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>' +
+          gpNote;
       }
 
       const emailField = document.getElementById('poolDecisionEmailField');
@@ -3497,7 +3561,7 @@
       if (emailField) emailField.style.display = resolvedEmail ? 'none' : 'block';
 
       const reasonEl = document.getElementById('poolDecisionReason');
-      if (reasonEl) reasonEl.value = '';
+      if (reasonEl) reasonEl.value = String(opts.defaultReason || '');
       setPoolDecisionStatus('', 'info');
 
       PENDING_POOL_DECISION = {
@@ -3512,6 +3576,7 @@
         action: action,
         slotIndex: slotIndex,
         actionSummary: actionSummary,
+        vacateCourses: vacateCourses,
         selectId: selectId,
         triggerBtn: btn
       };
@@ -3525,6 +3590,8 @@
     function closePoolDecisionModal() {
       const modal = document.getElementById('poolDecisionModal');
       if (modal) modal.classList.remove('open');
+      const vacBox = document.getElementById('poolDecisionVacateBox');
+      if (vacBox) vacBox.style.display = 'none';
       PENDING_POOL_DECISION = null;
       setPoolDecisionStatus('', 'info');
     }
@@ -3549,6 +3616,10 @@
       }
 
       const pending = Object.assign({}, PENDING_POOL_DECISION, { taEmail: resolvedEmail });
+      const vacChk = document.getElementById('chkPoolDecisionVacate');
+      const vacateCourses = (pending.action === 'ASSIGN_SLOT' && vacChk && vacChk.checked && Array.isArray(pending.vacateCourses))
+        ? pending.vacateCourses.slice()
+        : [];
       const btn = confirmBtn || document.getElementById('poolDecisionConfirmBtn');
       setBtnBusy(btn, true, 'Saving...');
       setPoolDecisionStatus('Saving the status change and the decision...', 'info');
@@ -3559,7 +3630,10 @@
         if (res && res.workbench) applyWorkbenchData(res.workbench);
         else load();
         const ver = (res && res.decision && res.decision.Version_Number) ? (' (version ' + res.decision.Version_Number + ')') : '';
-        setActionBanner('ok', 'Saved the decision' + ver + ' for ' + (pending.taName || pending.taEmail) + ' in ' + pending.courseCode + ' (' + pending.quarter + '): ' + pending.actionSummary + '.');
+        const vacDone = (res && Array.isArray(res.vacatedCourses) && res.vacatedCourses.length)
+          ? (' (and returned ' + res.vacatedCourses.join(', ') + ' to waitlist)')
+          : '';
+        setActionBanner('ok', 'Saved the decision' + ver + ' for ' + (pending.taName || pending.taEmail) + ' in ' + pending.courseCode + ' (' + pending.quarter + '): ' + pending.actionSummary + vacDone + '.');
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
         const msg = err && err.message ? err.message : String(err);
@@ -3575,6 +3649,7 @@
         guaranteedFundingQuarter: pending.guaranteedFundingQuarter,
         action: pending.action,
         slotIndex: pending.slotIndex,
+        vacateCourses: vacateCourses,
         reasonNote: reasonNote
       });
     }
@@ -3609,6 +3684,12 @@
     function toggleFillExpand(key) {
       if (EXPANDED_KEYS.has(key)) EXPANDED_KEYS.delete(key);
       else EXPANDED_KEYS.add(key);
+      renderFillTable();
+    }
+
+    function toggleOverrideShowAll(key) {
+      if (EXPANDED_OVERRIDE_ALL_KEYS.has(key)) EXPANDED_OVERRIDE_ALL_KEYS.delete(key);
+      else EXPANDED_OVERRIDE_ALL_KEYS.add(key);
       renderFillTable();
     }
 
@@ -4161,6 +4242,121 @@
         '</div>';
     }
 
+    function resolveHomePrefixForProgram(program) {
+      const p = String(program || '').trim().toLowerCase();
+      if (!p) return '';
+      if (p.indexOf('bio') !== -1) return 'BIO A';
+      if (p.indexOf('arch') !== -1) return 'ARCHY';
+      if (p.indexOf('socio') !== -1) return 'ANTH';
+      return '';
+    }
+
+    function buildSameFieldFundedOverrideCandidates(courseRow, existingCandidates, fundingGrid, appByEmail, activeByEmailQ, courseSlots, activeStatuses, nameEmailMap) {
+      const coursePref = (courseRow && (courseRow.prefix || coursePrefix(courseRow.course))) || '';
+      const qk = (courseRow && (courseRow.quarterKey || normQ(courseRow.quarter))) || '';
+      if (!coursePref || !qk || !Array.isArray(fundingGrid) || !fundingGrid.length) {
+        return { primary: [], secondary: [], all: [], homePrefix: coursePref };
+      }
+
+      const ck = matchKey(courseRow.course, courseRow.quarter);
+      const existingEmails = new Set();
+      const existingNames = new Set();
+      (existingCandidates || []).forEach(r => {
+        const em = resolveCandidateEmail(r.Email, r.Applicant_Name, nameEmailMap);
+        const nk = normalizeStudentNameKey(r.Applicant_Name);
+        if (em) existingEmails.add(em);
+        if (nk) existingNames.add(nk);
+      });
+      (courseSlots || []).forEach(x => {
+        const st = String(x.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+        if (activeStatuses && activeStatuses.indexOf(st) === -1) return;
+        const em = resolveCandidateEmail(x.TA_Email, x.TA_Name, nameEmailMap);
+        const nk = normalizeStudentNameKey(x.TA_Name);
+        if (em) existingEmails.add(em);
+        if (nk) existingNames.add(nk);
+      });
+
+      function seniorityScore(s) {
+        const str = String(s || '');
+        if (/PhD Candidate/i.test(str)) return 3;
+        if (/Obtained UW MA|MA in Anthropology/i.test(str)) return 2;
+        return 1;
+      }
+
+      const primary = [];
+      const secondary = [];
+      fundingGrid.forEach(g => {
+        if (!g || !g.quarters) return;
+        if (resolveHomePrefixForProgram(g.program) !== coursePref) return;
+        const cell = g.quarters[qk];
+        if (!cell || !cell.funded) return;
+        const em = normalizeCandidateEmail(g.studentEmail);
+        const nk = normalizeStudentNameKey(g.studentName);
+        if ((em && existingEmails.has(em)) || (!em && nk && existingNames.has(nk))) return;
+
+        const ap = (em && appByEmail && appByEmail[em]) ? appByEmail[em] : {};
+        const availRaw = String(ap['Avail_' + qk] || 'YES').trim().toUpperCase();
+        const isUnavailable = availRaw === 'NO';
+        const isExempt = String(cell.status || '').toUpperCase() === 'EXEMPT';
+        const elsewhere = em
+          ? ((activeByEmailQ && activeByEmailQ[em + '|' + qk]) || []).filter(x => matchKey(x.Course_Code, x.Quarter) !== ck)
+          : [];
+        const hasCrossFieldElsewhere = elsewhere.some(x => coursePrefix(x.Course_Code) !== coursePref) || /Fallback/i.test(String(cell.status || ''));
+
+        let bucket = 2; // 0=UNPLACED, 1=CROSS_FIELD_FALLBACK, 2=SAME_FIELD_PLACED, 3=UNAVAILABLE
+        let kind = 'SAME_FIELD_PLACED';
+        if (isUnavailable || isExempt) {
+          bucket = 3;
+          kind = isUnavailable ? 'UNAVAILABLE' : 'EXEMPT';
+        } else if (!elsewhere.length && String(cell.status || '') === 'UNPLACED') {
+          bucket = 0;
+          kind = 'UNPLACED';
+        } else if (!elsewhere.length) {
+          bucket = 0;
+          kind = 'UNPLACED';
+        } else if (hasCrossFieldElsewhere) {
+          bucket = 1;
+          kind = 'CROSS_FIELD_FALLBACK';
+        } else {
+          bucket = 2;
+          kind = 'SAME_FIELD_PLACED';
+        }
+
+        const priorCount = Number(ap.Prior_TA_Count || 0);
+        const entry = {
+          studentName: g.studentName || em,
+          studentEmail: em,
+          program: g.program || ap.Program || '',
+          verified: Boolean(g.verified),
+          bucket: bucket,
+          kind: kind,
+          isUnavailable: isUnavailable,
+          elsewhere: elsewhere,
+          priorCount: priorCount,
+          cRankGroup: priorCount <= 5 ? 'A (<=5 quarters)' : 'B (6+ quarters)',
+          seniority: ap.Seniority || '',
+          seniorityScore: seniorityScore(ap.Seniority),
+          readinessD1: /YES|INTEND/i.test(String(ap.Teaching_UW_Status || '')) ? 'Yes' : 'No',
+          acmScoreD2: (ap.OEA_Mean_ACM !== undefined && ap.OEA_Mean_ACM !== null && String(ap.OEA_Mean_ACM).trim() !== '') ? ap.OEA_Mean_ACM : '',
+          cvStatusD3: String(ap.CV_File_ID || '').trim() ? 'Submitted' : 'Missing',
+          app: ap
+        };
+
+        if (bucket <= 1) primary.push(entry);
+        else secondary.push(entry);
+      });
+
+      const sortFn = (a, b) => {
+        if (a.bucket !== b.bucket) return a.bucket - b.bucket;
+        if ((a.priorCount <= 5) !== (b.priorCount <= 5)) return a.priorCount <= 5 ? -1 : 1;
+        if (a.seniorityScore !== b.seniorityScore) return b.seniorityScore - a.seniorityScore;
+        return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+      };
+      primary.sort(sortFn);
+      secondary.sort(sortFn);
+      return { primary: primary, secondary: secondary, all: primary.concat(secondary), homePrefix: coursePref };
+    }
+
     function renderFillTable() {
       if (!WB) return;
       const an = WB.analytics || {};
@@ -4403,10 +4599,123 @@
               '</tr>';
           }).join('');
 
+          const overridePool = buildSameFieldFundedOverrideCandidates(
+            c,
+            candidates,
+            (an && an.guaranteedPlacementGrid) || [],
+            appByEmail,
+            activeByEmailQ,
+            courseSlots,
+            activeStatuses,
+            clientNameEmailMap
+          );
+          const showAllOverrides = EXPANDED_OVERRIDE_ALL_KEYS.has(ck);
+          const visibleOverrides = showAllOverrides ? overridePool.all : overridePool.primary;
+
+          let overrideSectionHtml = '';
+          if (overridePool.all.length) {
+            const secCnt = overridePool.secondary.length;
+            const toggleLabel = showAllOverrides
+              ? ('Hide ' + secCnt + ' already placed in ' + (overridePool.homePrefix || 'field') + ' / unavailable')
+              : ('Show ' + secCnt + ' already placed in ' + (overridePool.homePrefix || 'field') + ' / unavailable');
+            const toggleBtnHtml = secCnt
+              ? (' <button type="button" class="btn secondary sm" style="margin-left:8px;padding:2px 8px;font-size:11px" onclick="event.stopPropagation(); toggleOverrideShowAll(\'' + escJsAttr(ck) + '\')" data-tip="Toggle visibility of same-field guaranteed-funding students who are already placed in a same-field course or unavailable this quarter.">' + esc(toggleLabel) + '</button>')
+              : '';
+            const dividerRow =
+              '<tr style="background:#FFFBF2;border-top:2px solid #DFC99B">' +
+                '<td colspan="10" style="padding:7px 10px">' +
+                  '<strong style="color:#6E4700">Same-Field Guaranteed-Funding Students — Not Eligible Under Part II Criteria</strong> ' +
+                  '<span class="muted" style="font-size:12px">(ASE Part I, General Provisions #1/#2 — consult instructor before assigning)</span>' +
+                  toggleBtnHtml +
+                '</td>' +
+              '</tr>';
+
+            const overrideRowsHtml = visibleOverrides.map((ov, ovIdx) => {
+              const em = ov.studentEmail;
+              const star = ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>';
+              const declinedHere = em ? declinedByCourseQEmail[ck + '|' + em] : null;
+              let liveClass = 'cf-open';
+              let liveHtml = 'Not placed';
+              if (ov.isUnavailable) {
+                liveClass = 'cf-open';
+                liveHtml = 'Unavailable This Quarter';
+              } else if (declinedHere) {
+                liveClass = 'cf-open';
+                liveHtml = 'Declined' + (declinedHere.Decline_Reason ? '<div class="muted">' + esc(declinedHere.Decline_Reason) + '</div>' : '');
+              } else if (ov.elsewhere.length) {
+                liveClass = ov.kind === 'CROSS_FIELD_FALLBACK' ? 'cf-warn' : 'cf-info';
+                liveHtml = (ov.kind === 'CROSS_FIELD_FALLBACK' ? 'Fallback Elsewhere: ' : 'Assigned Elsewhere: ') + courseListTips(ov.elsewhere.map(x => x.Course_Code));
+              } else if (ov.kind === 'EXEMPT') {
+                liveClass = 'cf-muted';
+                liveHtml = 'Exempt';
+              }
+
+              const typeClass = ov.isUnavailable ? 'cf-open' : 'cf-warn';
+              const typeText = ov.isUnavailable ? 'Unavailable This Quarter' : 'General Provisions Override';
+
+              const ap = ov.app || {};
+              const mg = mygradLinkInfo(em);
+              const cvLink = ap.CV_File_ID
+                ? '<a target="_blank" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.CV_File_ID) + '/view">CV</a>'
+                : esc(ov.cvStatusD3 || 'Missing');
+              const safeMgTrans = safeHref(mg && mg.transcriptUrl);
+              const trLink = safeMgTrans
+                ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgTrans) + '" style="color:var(--primary);font-weight:600">MyGrad Transcript →</a>'
+                : (ap.Transcript_File_ID
+                    ? '<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.Transcript_File_ID) + '/view">Transcript PDF</a>'
+                    : '<span class="muted">Update MyGrad IDs (on MyAnthGrad)</span>');
+              const dSummary = aseLink('D.1', 'D.1') + ' ' + esc(ov.readinessD1 || '-') + ' · ' + aseLink('D.2', 'ACM') + ' ' + esc(ov.acmScoreD2 !== '' ? ov.acmScoreD2 : '—') + '<br>' + cvLink + ' · ' + trLink;
+
+              const selId = 'ovSlotSel_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + ovIdx;
+              const btnId = 'ovAssignBtn_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + ovIdx;
+              const slotOptsHtml =
+                '<option value="__CURRENT_OVERRIDE__" selected>Choose slot to assign...</option>' +
+                slotOptionsBase.map(o => '<option value="' + o.idx + '">' + esc(o.label) + '</option>').join('');
+              const decisionNoteIcon = em ? buildDecisionNoteIconHtml(c.quarter, em, ov.studentName) : '';
+              const defaultReason = ov.kind === 'CROSS_FIELD_FALLBACK'
+                ? ('ASE Part I General Provisions #1/#2 same-field accommodation (in consultation with instructor): moving from ' + ov.elsewhere.map(x => x.Course_Code).join(', ') + ' fallback for ' + c.quarter + '.')
+                : (ov.elsewhere.length
+                    ? ('ASE Part I General Provisions #1/#2 reassignment (in consultation with instructor): moving from ' + ov.elsewhere.map(x => x.Course_Code).join(', ') + ' for ' + c.quarter + '.')
+                    : ('ASE Part I General Provisions #1 accommodation (in consultation with instructor): fulfilling guaranteed funding for ' + c.quarter + '.'));
+
+              return '<tr style="background:#FFFDF9">' +
+                '<td><span class="tag warn" data-tip="Not eligible under Part II criteria; manual General Provisions accommodation only." aria-label="General Provisions override">Override</span></td>' +
+                '<td>' + studentProfileLink(ov.studentName, em, true) + star + decisionNoteIcon + '</td>' +
+                '<td>' + esc(ov.program) + '</td>' +
+                '<td class="' + liveClass + '">' + liveHtml + '</td>' +
+                '<td class="' + typeClass + '">' + esc(typeText) + '</td>' +
+                '<td class="cf-muted"><strong>Not eligible (Part II)</strong><div class="muted" style="max-width:220px;font-weight:400">Requires instructor accommodation</div></td>' +
+                '<td>' + esc(ov.cRankGroup) + '<br><span class="muted">' + esc(ov.priorCount) + ' prior qtrs</span></td>' +
+                '<td>' + esc(ov.seniority || '—') + '</td>' +
+                '<td>' + dSummary + '</td>' +
+                '<td><div class="assign-ctl">' +
+                  '<select id="' + esc(selId) + '" data-initial-val="__CURRENT_OVERRIDE__" onclick="event.stopPropagation();" data-wb-change="pool-slot" data-btn-id="' + esc(btnId) + '">' + slotOptsHtml + '</select>' +
+                  '<button type="button" id="' + esc(btnId) + '" class="btn sm" data-tip="Opens the assignment decision dialog pre-filled with an ASE Part I General Provisions rationale (and option to vacate any existing slot in this quarter)." aria-label="Assign via General Provisions override" onclick="event.stopPropagation(); openPoolDecisionModal(' +
+                    '\'' + escJsAttr(c.course) + '\',' +
+                    '\'' + escJsAttr(c.quarter) + '\',' +
+                    '\'' + escJsAttr(em) + '\',' +
+                    '\'' + escJsAttr(ov.studentName) + '\',' +
+                    '\'' + escJsAttr(ov.program) + '\',' +
+                    '\'General Provisions Accommodation\',' +
+                    '\'Yes\',' +
+                    '\'' + escJsAttr(selId) + '\', this, { isGeneralProvisionsOverride: true, defaultReason: \'' + escJsAttr(defaultReason) + '\' }' +
+                  ')">Assign</button>' +
+                '</div></td>' +
+                '</tr>';
+            }).join('');
+
+            overrideSectionHtml = dividerRow + overrideRowsHtml;
+          }
+
+          const hasAnyTableRows = candidates.length > 0 || overridePool.all.length > 0;
+          const emptyRankedRow = (!candidates.length && overridePool.all.length)
+            ? '<tr><td colspan="10" class="muted" style="padding:8px 10px">No Part II-eligible ranked applicants for ' + courseTipSpan(c.course, false) + ' (' + esc(c.quarter) + ').</td></tr>'
+            : '';
+
           html += '<tr class="ranked-detail-row"><td colspan="7">' +
             '<div class="ranked-sub">' +
-            (candidates.length
-              ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group and Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + subRows + '</tbody></table>'
+            (hasAnyTableRows
+              ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group and Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + emptyRankedRow + subRows + overrideSectionHtml + '</tbody></table>'
               : '<div style="padding:10px" class="muted">No ranked applicants yet for ' + courseTipSpan(c.course, false) + ' (' + esc(c.quarter) + '). ' + launchRankingLinkHtml() + '</div>') +
             '</div></td></tr>';
         }
@@ -4670,11 +4979,9 @@
         }
       }
 
-      const fallbackNote = (hint.kind === 'CROSS_FIELD_FALLBACK' && hint.currentCourses && hint.currentCourses.length)
-        ? '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#FFF8EB;border:1px solid #E2C68B;font-size:12px"><strong>Note:</strong> ' +
-            esc(hint.studentName) + ' is currently assigned to fallback ' + esc(hint.currentCourses.join(', ')) + ' in ' + esc(hint.quarterLabel) +
-            '. After saving, remove or reassign that fallback slot so they are not double-booked.</div>'
-        : '';
+      const targetQuarter = sug.quarter || hint.quarterLabel;
+      const vacateCourses = configurePoolDecisionVacateBox(resolvedEmail, hint.studentName, targetQuarter, sug.courseCode, 'ASSIGN_SLOT');
+
       const replaceNote = (!sug.isOpenSlot && sug.currentHolderName)
         ? '<div class="muted" style="font-size:12px;margin-top:4px">Replaces ' + esc(sug.currentHolderSource || 'Open Pool') + ' slot holder: ' + esc(sug.currentHolderName) + ' (' + esc(sug.currentHolderStatus || 'PROPOSED') + ').</div>'
         : '';
@@ -4683,9 +4990,9 @@
       if (sumEl) {
         sumEl.innerHTML =
           '<div><strong>Student:</strong> ' + esc(hint.studentName || resolvedEmail) + (resolvedEmail ? (' <span class="muted">(' + esc(resolvedEmail) + ')</span>') : '') + '</div>' +
-          '<div><strong>Quarter &amp; Course:</strong> ' + esc(sug.quarter || hint.quarterLabel) + ' · ' + courseTipSpan(sug.courseCode, true) + '</div>' +
+          '<div><strong>Quarter &amp; Course:</strong> ' + esc(targetQuarter) + ' · ' + courseTipSpan(sug.courseCode, true) + '</div>' +
           '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>' +
-          replaceNote + fallbackNote;
+          replaceNote;
       }
 
       const emailField = document.getElementById('poolDecisionEmailField');
@@ -4704,7 +5011,7 @@
       PENDING_POOL_DECISION = {
         cycleId: (WB && WB.cycle) ? WB.cycle.Cycle_ID : ACTIVE_CYCLE_ID,
         courseCode: sug.courseCode,
-        quarter: sug.quarter || hint.quarterLabel,
+        quarter: targetQuarter,
         taEmail: resolvedEmail,
         taName: hint.studentName,
         taProgram: hint.program,
@@ -4713,6 +5020,7 @@
         action: 'ASSIGN_SLOT',
         slotIndex: slotIndex,
         actionSummary: actionSummary,
+        vacateCourses: vacateCourses,
         selectId: '',
         triggerBtn: null
       };
@@ -6077,6 +6385,7 @@
       forgetAllRowEdits();
       SELECTED_ASG_IDS.clear();
       EXPANDED_KEYS.clear();
+      EXPANDED_OVERRIDE_ALL_KEYS.clear();
       EXPANDED_EVAL_IDS.clear();
       ACTIVE_CYCLE_ID = target;
       const nextWbTitle = 'Workbench (' + yearName(target) + ') — TA Allocation';
