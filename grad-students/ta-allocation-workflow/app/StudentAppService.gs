@@ -4605,6 +4605,26 @@ function assignCandidateToCourseSlot(payload) {
  * `REMOVE_FROM_COURSE`) with mandatory decision rationale logged as a versioned
  * record in `Assignment_Decision_Log`.
  */
+/**
+ * Pure helper: normalizes and deduplicates an array of course codes to vacate
+ * back to waitlist during an atomic slot reassignment, strictly excluding the
+ * destination course code so the newly assigned slot is never vacated.
+ */
+function normalizeVacateCourseCodes_(vacateCourses, targetCourseCode) {
+  const list = Array.isArray(vacateCourses) ? vacateCourses : [];
+  const targetKey = normSimpleCourseKey_(targetCourseCode);
+  const seen = {};
+  const out = [];
+  list.forEach(function (c) {
+    const clean = String(c || '').trim();
+    const k = normSimpleCourseKey_(clean);
+    if (!clean || !k || (targetKey && k === targetKey) || seen[k]) return;
+    seen[k] = true;
+    out.push(clean);
+  });
+  return out;
+}
+
 function updateRankedCandidateStatus(payload) {
   const actor = assertAdmin_();
   const p = payload && typeof payload === 'object' ? payload : {};
@@ -4664,6 +4684,7 @@ function updateRankedCandidateStatus(payload) {
     const nowIso = new Date().toISOString();
 
     let decision = null;
+    const vacatedCourses = [];
 
     if (action === 'ASSIGN_SLOT') {
       const slotIndex = Math.max(1, Number(p.slotIndex || 1));
@@ -4693,6 +4714,118 @@ function updateRankedCandidateStatus(payload) {
         reasonNote: reasonNote,
         actorEmail: actor,
         recordedAt: nowIso
+      });
+
+      const vacateList = normalizeVacateCourseCodes_(p.vacateCourses, res.courseCode || courseCode);
+      vacateList.forEach(function (vacCourse) {
+        const vacMatchKey = normSimpleCourseKey_(vacCourse) + '|' + normSimpleQuarterKey_(res.quarter || quarter);
+        const allAsgRowsVac = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+        const vacActiveAsgs = allAsgRowsVac.filter(function (r) {
+          if (!r || !r._rowNumber) return false;
+          const rk = normSimpleCourseKey_(r.Course_Code) + '|' + normSimpleQuarterKey_(r.Quarter);
+          const st = String(r.Assignment_Status || '').trim().toUpperCase();
+          if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== vacMatchKey || st === 'DECLINED') return false;
+          const rEm = normalizeCandidateEmailValue_(r.TA_Email);
+          const rNk = normalizeCandidateNameKey_(r.TA_Name);
+          if (rEm && rEm === res.taEmail) return true;
+          if (!rEm && taNameKey && rNk === taNameKey) return true;
+          return false;
+        }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
+
+        if (!vacActiveAsgs.length) return;
+
+        const vacPrimary = vacActiveAsgs[vacActiveAsgs.length - 1];
+        const vacCourseLabel = String(vacPrimary.Course_Code || vacCourse).trim() || vacCourse;
+        const vacPrevSlot = Number(vacPrimary.Slot_Index || 1);
+        const vacPrevState = 'Assigned Slot #' + vacPrevSlot + ' [' + (vacPrimary.Assignment_Status || 'PROPOSED') + ']';
+        const asgTabVac = getTab_(CONFIG.TABS.ASSIGNMENTS);
+        const vacDeletedIds = [];
+        vacActiveAsgs.forEach(function (r) {
+          asgTabVac.deleteRow(r._rowNumber);
+          if (r.Assignment_ID) vacDeletedIds.push(String(r.Assignment_ID).trim());
+        });
+
+        if (vacDeletedIds.length) {
+          try {
+            let overridesMapVac = readManualStatusOverridesMap_();
+            let changedVac = false;
+            vacDeletedIds.forEach(function (aid) {
+              if (overridesMapVac[aid]) {
+                overridesMapVac = updateManualStatusOverridesMap_(overridesMapVac, aid, '', false, actor, nowIso);
+                changedVac = true;
+              }
+            });
+            if (changedVac) writeManualStatusOverridesMap_(overridesMapVac);
+          } catch (e) {}
+        }
+
+        const allRankedVac = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS);
+        const vacRankedRows = allRankedVac.filter(function (r) {
+          if (!r || !r._rowNumber) return false;
+          const rk = normSimpleCourseKey_(r.Course) + '|' + normSimpleQuarterKey_(r.Quarter);
+          if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== vacMatchKey) return false;
+          const rEm = normalizeCandidateEmailValue_(r.Email);
+          const rNk = normalizeCandidateNameKey_(r.Applicant_Name);
+          if (rEm && rEm === res.taEmail) return true;
+          if (taNameKey && rNk && rNk === taNameKey) return true;
+          return false;
+        }).sort(function (a, b) { return a._rowNumber - b._rowNumber; });
+
+        if (vacRankedRows.length) {
+          const rankedTabVac = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+          const rankedHeadersVac = readLiveTabHeaders_(rankedTabVac, SHEET_SCHEMAS_.Ranked_Applicants);
+          const primaryRankedVac = Object.assign({}, vacRankedRows[0], {
+            Cycle_ID: targetCycle,
+            Quarter: res.quarter || quarter,
+            Email: res.taEmail,
+            Appointment_Status: 'Waitlist',
+            Assignment_Type: 'Waitlist (Manual Override)'
+          });
+          rankedTabVac.getRange(vacRankedRows[0]._rowNumber, 1, 1, rankedHeadersVac.length).setValues([
+            rankedHeadersVac.map(function (h) { return h && primaryRankedVac[h] !== undefined && primaryRankedVac[h] !== null ? primaryRankedVac[h] : ''; })
+          ]);
+          vacRankedRows.slice(1).sort(function (a, b) { return b._rowNumber - a._rowNumber; }).forEach(function (dup) {
+            rankedTabVac.deleteRow(dup._rowNumber);
+          });
+        }
+
+        const vacReason = 'Moved to ' + res.courseCode + ' Slot #' + slotIndex + ': ' + reasonNote;
+        const vacDecision = appendAssignmentDecisionRecord_({
+          cycleId: targetCycle,
+          quarter: res.quarter || quarter,
+          courseCode: vacCourseLabel,
+          studentEmail: res.taEmail,
+          studentName: res.taName,
+          actionType: 'MOVE_TO_WAITLIST',
+          previousState: vacPrevState,
+          newState: 'Waitlist',
+          slotIndex: vacPrevSlot,
+          reasonNote: vacReason,
+          actorEmail: actor,
+          recordedAt: nowIso
+        });
+        logAudit_(
+          'MOVE_CANDIDATE_TO_WAITLIST',
+          'RankedApplicant',
+          targetCycle + ':' + vacMatchKey + ':' + res.taEmail,
+          vacPrevState,
+          'Waitlist',
+          {
+            actor: actor,
+            courseCode: vacCourseLabel,
+            quarter: res.quarter || quarter,
+            taEmail: res.taEmail,
+            taName: res.taName,
+            deletedAssignmentIds: vacDeletedIds,
+            rankedRowsUpdated: vacRankedRows.length,
+            reasonNote: vacReason,
+            movedToCourse: res.courseCode,
+            movedToSlot: slotIndex,
+            decisionId: vacDecision.Decision_ID,
+            versionNumber: vacDecision.Version_Number
+          }
+        );
+        vacatedCourses.push(vacCourseLabel);
       });
     } else {
       // Read Assignments & Ranked_Applicants to capture previousState before mutating
@@ -4864,6 +4997,7 @@ function updateRankedCandidateStatus(payload) {
       ok: true,
       action: action,
       decision: decision,
+      vacatedCourses: vacatedCourses,
       workbench: getWorkbenchData(targetCycle)
     };
   } finally {
@@ -5570,6 +5704,7 @@ if (typeof module !== 'undefined' && module.exports) {
     appendAssignmentDecisionRecord_,
     addManualAssignmentRow,
     assignCandidateToCourseSlot,
+    normalizeVacateCourseCodes_,
     updateRankedCandidateStatus,
     updateAssignmentsBatch,
     updateAssignmentManualEdit,
