@@ -93,6 +93,17 @@ test('AO3 (AN2): classifyExistingAssignmentSlots_ protects sent/manual/noted slo
   assert.strictEqual(plan.newSlotsKeepAll, 1, 'Without replace, only ANTH 204 is newly added');
   assert.strictEqual(plan.newSlotsIfReplace, 2, 'With replace, ANTH 201 and ANTH 204 are written while ANTH 202 & 203 stay protected');
 
+  // Regression: readTabObjects_ populates _rowNumber (not _rowIndex); verify all unsent rows (including duplicates) get valid rowIndex values
+  const livePlan = sa.classifyExistingAssignmentSlots_(
+    [
+      { Quarter: 'AUT27', Course_Code: 'ANTH 210', Slot_Index: 1, Assignment_Status: 'PROPOSED', GPC_Notes: '', Offer_Sent_At: '', Assignment_Source: 'Guaranteed (Field Match)', _rowNumber: 42 },
+      { Quarter: 'AUT27', Course_Code: 'ANTH 210', Slot_Index: 1, Assignment_Status: 'PROPOSED', GPC_Notes: '', Offer_Sent_At: '', Assignment_Source: 'Guaranteed (Field Match)', _rowNumber: 78 },
+      { Quarter: 'AUT27', Course_Code: 'ANTH 215', Slot_Index: 1, Assignment_Status: 'OFFER_SENT', GPC_Notes: '', Offer_Sent_At: '2027-04-01', Assignment_Source: 'Guaranteed (Field Match)', _rowNumber: 43 }
+    ],
+    [{ Quarter: 'AUT27', Course_Code: 'ANTH 210', Slot_Index: 1 }]
+  );
+  assert.deepStrictEqual(livePlan.replaceableRows.map(r => r.rowIndex), [42, 78], 'replaceableRows must preserve _rowNumber for every unsent PROPOSED row including duplicates');
+
   const saSrc = fs.readFileSync(path.join(appDir, 'SheetAdmin.gs'), 'utf8');
   assert(saSrc.includes('readAdvisingTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS'), 'Ranking engine must read Policy 3.7 from Graduate Review advising spreadsheet');
   assert(saSrc.includes('LockService.getScriptLock()'), 'Live ranking run must acquire script lock');
