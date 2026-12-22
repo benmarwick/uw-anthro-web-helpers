@@ -517,7 +517,138 @@ function compareApplicantsForCourse_(a, b, courseKey, quarterKey) {
 }
 
 /**
- * Core deterministic allocation algorithm (Pass 1 Funded -> Open Pool -> Pass 1B Displacement).
+ * Exact preference-weighted maximum-cardinality bipartite matching for Pass 1A
+ * guaranteed-funding students in a single quarter.
+ *
+ * Uses Successive Shortest Augmenting Path (Bellman-Ford on integer weights),
+ * inserting funded students in strict `fundedPool` priority order
+ * (`<=5` TA quarters -> seniority -> submission timestamp). This guarantees:
+ * 1. Maximum number of funded students placed in the quarter (never leaving a
+ *    funded student unplaced when reassigning earlier funded students frees a slot).
+ * 2. Lexicographic `fundedPool` priority when a genuine bottleneck prevents
+ *    placing all funded students.
+ * 3. Globally optimal placement quality across matched students: maximizes
+ *    total Field Matches first, then total Credential Strength, then prefers
+ *    giving higher-quality slots to higher-priority funded students on ties.
+ *
+ * Returns an array `studentMatch` of length `fundedPool.length` where
+ * `studentMatch[i]` is the assigned index into `qCourses` (or `-1` if unplaced).
+ */
+function matchFundedStudentsToQuarterCourses_(fundedPool, qCourses) {
+  const nS = Array.isArray(fundedPool) ? fundedPool.length : 0;
+  const nC = Array.isArray(qCourses) ? qCourses.length : 0;
+  const studentMatch = new Array(nS).fill(-1);
+  if (!nS || !nC) return studentMatch;
+
+  const T = nS + nC;
+  const totalNodes = T + 1;
+  const courseCap = qCourses.map(function (c) { return Math.max(0, Number(c.tasNeeded || 0)); });
+  const courseUsed = new Array(nC).fill(0);
+  const courseHolders = qCourses.map(function () { return []; });
+
+  // Exact integer tier weights so lower-tier tiebreakers can never outweigh higher tiers:
+  //   prioTie in [0, 5*nS], sum across nS students <= 5*nS*(nS+1)/2 <= 5*nS^2 < strWeight
+  //   str in [0, 2], sum of (str*strWeight + prioTie) across nS students < fmWeight
+  const prioCap = nS * nS * 5;
+  const strWeight = prioCap + 1;
+  const fmWeight = (nS * 2 + 1) * strWeight;
+  const fieldMap = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.FIELD_MATCH_MAP) ? CONFIG.FIELD_MATCH_MAP : {};
+
+  function edgeWeight(sIdx, cIdx) {
+    const s = fundedPool[sIdx];
+    const c = qCourses[cIdx];
+    const el = s && s.eligibilityMap && s.eligibilityMap[c.normalizedCode];
+    if (!el) return null;
+    const fm = fieldMap[c.prefixKey] === s.program ? 1 : 0;
+    const str = Math.max(0, Math.min(2, Number(el.strength || 0)));
+    const prioTie = (nS - sIdx) * (fm * 3 + str);
+    return fm * fmWeight + str * strWeight + prioTie;
+  }
+
+  for (let sStart = 0; sStart < nS; sStart++) {
+    const dist = new Array(totalNodes).fill(-Infinity);
+    const prevNode = new Array(totalNodes).fill(-1);
+    dist[sStart] = 0;
+
+    // Residual directed edges for augmenting from unmatched sStart to sink T
+    const edges = [];
+    for (let u = 0; u <= sStart; u++) {
+      if (u < sStart && studentMatch[u] === -1) continue;
+      for (let c = 0; c < nC; c++) {
+        if (studentMatch[u] === c) continue;
+        const w = edgeWeight(u, c);
+        if (w !== null) edges.push([u, nS + c, w]);
+      }
+    }
+    for (let c = 0; c < nC; c++) {
+      const holders = courseHolders[c];
+      for (let k = 0; k < holders.length; k++) {
+        const u = holders[k];
+        edges.push([nS + c, u, -edgeWeight(u, c)]);
+      }
+      if (courseUsed[c] < courseCap[c]) {
+        edges.push([nS + c, T, 0]);
+      }
+    }
+
+    for (let iter = 0; iter < totalNodes - 1; iter++) {
+      let updated = false;
+      for (let e = 0; e < edges.length; e++) {
+        const u = edges[e][0];
+        const v = edges[e][1];
+        const w = edges[e][2];
+        if (dist[u] !== -Infinity && dist[u] + w > dist[v]) {
+          dist[v] = dist[u] + w;
+          prevNode[v] = u;
+          updated = true;
+        }
+      }
+      if (!updated) break;
+    }
+
+    if (dist[T] === -Infinity) continue;
+
+    // Reconstruct simple augmenting path from sStart to T
+    const pathNodes = [];
+    const seen = new Set();
+    let cur = T;
+    while (cur !== -1 && !seen.has(cur)) {
+      seen.add(cur);
+      pathNodes.push(cur);
+      cur = prevNode[cur];
+    }
+    if (pathNodes[pathNodes.length - 1] !== sStart) continue;
+    pathNodes.reverse();
+
+    // Collect forward (student -> course) assignments along path, detach old matches, then attach new ones
+    const assignmentsToApply = [];
+    for (let i = 0; i < pathNodes.length - 1; i++) {
+      const a = pathNodes[i];
+      const b = pathNodes[i + 1];
+      if (a < nS && b >= nS && b < T) {
+        assignmentsToApply.push({ sIdx: a, cIdx: b - nS });
+      }
+    }
+    assignmentsToApply.forEach(function (step) {
+      const oldC = studentMatch[step.sIdx];
+      if (oldC !== -1) {
+        const idx = courseHolders[oldC].indexOf(step.sIdx);
+        if (idx !== -1) courseHolders[oldC].splice(idx, 1);
+        courseUsed[oldC]--;
+      }
+    });
+    assignmentsToApply.forEach(function (step) {
+      studentMatch[step.sIdx] = step.cIdx;
+      courseHolders[step.cIdx].push(step.sIdx);
+      courseUsed[step.cIdx]++;
+    });
+  }
+
+  return studentMatch;
+}
+
+/**
+ * Core deterministic allocation algorithm (Pass 1A Bipartite Funded Matching -> Open Pool -> Pass 1B Displacement).
  * Pure function: takes prepared applicants[] and forecast[] and returns
  * { rankedResults, proposedAssignments, displacements, warnings }.
  */
@@ -609,7 +740,7 @@ function runAllocationAlgorithm_(applicants, forecast) {
 
     qCourses.forEach(function (c) { courseSlots[c.normalizedCode] = []; });
 
-    // --- PASS 1A: Place Guaranteed-Funding Students (Field Match first, then Fallback) ---
+    // --- PASS 1A: Place Guaranteed-Funding Students via preference-weighted max-cardinality bipartite matching ---
     const fundedPool = eligibleApps.filter(function (a) {
       return a.guaranteedFunding && a.guaranteedFunding[qKey] && (!a.available || a.available[qKey] !== false);
     }).sort(function (a, b) {
@@ -618,29 +749,18 @@ function runAllocationAlgorithm_(applicants, forecast) {
       return (a.timestampMs || 0) - (b.timestampMs || 0);
     });
 
-    fundedPool.forEach(function (student) {
-      const candidates = qCourses.filter(function (c) {
-        return courseSlots[c.normalizedCode].length < c.tasNeeded &&
-          Boolean(student.eligibilityMap[c.normalizedCode]);
-      }).sort(function (c1, c2) {
-        const fm1 = CONFIG.FIELD_MATCH_MAP[c1.prefixKey] === student.program ? 1 : 0;
-        const fm2 = CONFIG.FIELD_MATCH_MAP[c2.prefixKey] === student.program ? 1 : 0;
-        if (fm1 !== fm2) return fm2 - fm1;
-        const s1 = student.eligibilityMap[c1.normalizedCode].strength;
-        const s2 = student.eligibilityMap[c2.normalizedCode].strength;
-        return s2 - s1;
+    const fundedMatches = matchFundedStudentsToQuarterCourses_(fundedPool, qCourses);
+    fundedPool.forEach(function (student, idx) {
+      const cIdx = fundedMatches[idx];
+      if (cIdx === undefined || cIdx < 0 || !qCourses[cIdx]) return;
+      const chosen = qCourses[cIdx];
+      const isFieldMatch = CONFIG.FIELD_MATCH_MAP[chosen.prefixKey] === student.program;
+      courseSlots[chosen.normalizedCode].push({
+        applicant: student,
+        assignmentType: isFieldMatch ? 'Guaranteed (Field Match)' : 'Guaranteed (Fallback)',
+        isFundedSlot: true
       });
-
-      if (candidates.length) {
-        const chosen = candidates[0];
-        const isFieldMatch = CONFIG.FIELD_MATCH_MAP[chosen.prefixKey] === student.program;
-        courseSlots[chosen.normalizedCode].push({
-          applicant: student,
-          assignmentType: isFieldMatch ? 'Guaranteed (Field Match)' : 'Guaranteed (Fallback)',
-          isFundedSlot: true
-        });
-        placedInQuarter.add(student.emailLower);
-      }
+      placedInQuarter.add(student.emailLower);
     });
 
     // --- OPEN POOL: Fill remaining slots per course ---
@@ -1585,6 +1705,7 @@ if (typeof module !== 'undefined' && module.exports) {
     comparePolicyCriteria_,
     areApplicantsTied_,
     compareApplicantsForCourse_,
+    matchFundedStudentsToQuarterCourses_,
     runAllocationAlgorithm_,
     deriveForecastFromRankedAndAssignments_,
     computeWorkbenchAnalytics_,
