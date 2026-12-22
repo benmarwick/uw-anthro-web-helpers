@@ -1,9 +1,15 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 const cfg = require('../Config.gs');
 global.CONFIG = cfg.CONFIG;
+
+const fnd = require('../FundingParser.gs');
+global.effectiveFundedFlags_ = fnd.effectiveFundedFlags_;
+global.computeGuaranteedFundingCoverage_ = fnd.computeGuaranteedFundingCoverage_;
 
 const rnk = require('../RankingEngine.gs');
 
@@ -234,6 +240,61 @@ test('6. matchFundedStudentsToQuarterCourses_ handles empty inputs, zero-slot co
   const twoSlotCourse = { prefixKey: 'ANTH', normalizedCode: 'ANTH210', tasNeeded: 2 };
   const matches = rnk.matchFundedStudentsToQuarterCourses_([s1, s2, s3], [twoSlotCourse]);
   assert.deepStrictEqual(matches, [0, -1, 0]);
+});
+
+test('7. computeWorkbenchAnalytics_ surfaces General Provisions accommodation hints for UNPLACED and Cross-Field Fallback funded students', () => {
+  const cycle = { Cycle_ID: '2027-28', Quarter_AU: 'AUT27', Quarter_WI: 'WIN28', Quarter_SP: 'SPR28' };
+  const apps = [
+    { Student_Email: 'bio_fb@uw.edu', First_Name: 'Bio', Last_Name: 'Fallback', Program: 'Biological Anthropology PhD', Prior_TA_Count: 7, Funding_Verification_Status: 'GPC_VERIFIED', Verified_Funded_AU: 'YES', Verified_Funded_WI: 'NO', Verified_Funded_SP: 'NO' },
+    { Student_Email: 'bio_ok@uw.edu', First_Name: 'Bio', Last_Name: 'Matched', Program: 'Biological Anthropology PhD', Prior_TA_Count: 1, Funding_Verification_Status: 'GPC_VERIFIED', Verified_Funded_AU: 'YES', Verified_Funded_WI: 'NO', Verified_Funded_SP: 'NO' },
+    { Student_Email: 'bio_unp@uw.edu', First_Name: 'Bio', Last_Name: 'Unplaced', Program: 'Biological Anthropology PhD', Prior_TA_Count: 0, Funding_Verification_Status: 'GPC_VERIFIED', Verified_Funded_AU: 'NO', Verified_Funded_WI: 'NO', Verified_Funded_SP: 'YES' },
+    { Student_Email: 'open1@uw.edu', First_Name: 'Open', Last_Name: 'One', Program: 'Biological Anthropology PhD', Prior_TA_Count: 2 },
+    { Student_Email: 'open2@uw.edu', First_Name: 'Open', Last_Name: 'Two', Program: 'Biological Anthropology PhD', Prior_TA_Count: 1 }
+  ];
+  const forecast = [
+    { quarterKey: 'AU', quarterLabel: 'AUT27', prefixKey: 'BIOA', displayCode: 'BIO A 201', normalizedCode: 'BIOA201', tasNeeded: 1 },
+    { quarterKey: 'AU', quarterLabel: 'AUT27', prefixKey: 'BIOA', displayCode: 'BIO A 351', normalizedCode: 'BIOA351', tasNeeded: 1 },
+    { quarterKey: 'AU', quarterLabel: 'AUT27', prefixKey: 'ARCHY', displayCode: 'ARCHY 469', normalizedCode: 'ARCHY469', tasNeeded: 1 },
+    { quarterKey: 'SP', quarterLabel: 'SPR28', prefixKey: 'BIOA', displayCode: 'BIO A 206', normalizedCode: 'BIOA206', tasNeeded: 2 },
+    { quarterKey: 'SP', quarterLabel: 'SPR28', prefixKey: 'BIOA', displayCode: 'BIO A 459', normalizedCode: 'BIOA459', tasNeeded: 1 }
+  ];
+  const assignments = [
+    { Quarter: 'AUT27', Course_Code: 'BIO A 201', Slot_Index: 1, TA_Name: 'Bio Matched', TA_Email: 'bio_ok@uw.edu', Guaranteed_Funding_Quarter: 'Yes', Credential_Strength: 'Satisfies', Assignment_Source: 'Guaranteed (Field Match)', Assignment_Status: 'PROPOSED' },
+    { Quarter: 'AUT27', Course_Code: 'BIO A 351', Slot_Index: 1, TA_Name: 'Open One', TA_Email: 'open1@uw.edu', Guaranteed_Funding_Quarter: 'No', Credential_Strength: 'Satisfies', Assignment_Source: 'Open Pool', Assignment_Status: 'PROPOSED' },
+    { Quarter: 'AUT27', Course_Code: 'ARCHY 469', Slot_Index: 1, TA_Name: 'Bio Fallback', TA_Email: 'bio_fb@uw.edu', Guaranteed_Funding_Quarter: 'Yes', Credential_Strength: 'Open Eligibility (No ASE Criteria)', Assignment_Source: 'Guaranteed (Fallback)', Assignment_Status: 'PROPOSED' },
+    { Quarter: 'SPR28', Course_Code: 'BIO A 206', Slot_Index: 1, TA_Name: 'Bio Matched', TA_Email: 'bio_ok@uw.edu', Guaranteed_Funding_Quarter: 'Yes', Credential_Strength: 'Satisfies', Assignment_Source: 'Guaranteed (Field Match)', Assignment_Status: 'PROPOSED' },
+    { Quarter: 'SPR28', Course_Code: 'BIO A 459', Slot_Index: 1, TA_Name: 'Open Two', TA_Email: 'open2@uw.edu', Guaranteed_Funding_Quarter: 'No', Credential_Strength: 'Satisfies', Assignment_Source: 'Open Pool', Assignment_Status: 'PROPOSED' }
+  ];
+
+  const an = rnk.computeWorkbenchAnalytics_(apps, assignments, forecast, cycle, []);
+  const hints = an.guaranteedAccommodationHints;
+  assert.strictEqual(hints.length, 2, 'Should flag UNPLACED and CROSS_FIELD_FALLBACK only (not Field Match)');
+
+  // UNPLACED must appear before CROSS_FIELD_FALLBACK
+  assert.strictEqual(hints[0].kind, 'UNPLACED');
+  assert.strictEqual(hints[0].studentEmail, 'bio_unp@uw.edu');
+  assert.strictEqual(hints[0].quarterLabel, 'SPR28');
+  assert.strictEqual(hints[0].suggestions.length, 2, 'Should list unfilled BIO A 206 slot #2 first, then Open Pool BIO A 459 slot #1');
+  assert.strictEqual(hints[0].suggestions[0].courseCode, 'BIO A 206');
+  assert.strictEqual(hints[0].suggestions[0].slotIndex, 2);
+  assert.strictEqual(hints[0].suggestions[0].isOpenSlot, true);
+  assert.strictEqual(hints[0].suggestions[1].courseCode, 'BIO A 459');
+  assert.strictEqual(hints[0].suggestions[1].currentHolderEmail, 'open2@uw.edu');
+
+  assert.strictEqual(hints[1].kind, 'CROSS_FIELD_FALLBACK');
+  assert.strictEqual(hints[1].studentEmail, 'bio_fb@uw.edu');
+  assert.deepStrictEqual(hints[1].currentCourses, ['ARCHY 469']);
+  assert.strictEqual(hints[1].suggestions.length, 1, 'Must suggest only non-funded same-prefix BIO A 351 (not funded BIO A 201 or cross-prefix ARCHY 469)');
+  assert.strictEqual(hints[1].suggestions[0].courseCode, 'BIO A 351');
+  assert.strictEqual(hints[1].suggestions[0].currentHolderEmail, 'open1@uw.edu');
+});
+
+test('8. WorkbenchPage.html wires #sumAccommodationHints, renderAccommodationHints, and openAccommodationDecisionModal', () => {
+  const wbHtml = fs.readFileSync(path.resolve(__dirname, '../WorkbenchPage.html'), 'utf8');
+  assert(wbHtml.includes('id="sumAccommodationHints"'), 'WorkbenchPage.html must include #sumAccommodationHints container');
+  assert(wbHtml.includes('function renderAccommodationHints()'), 'WorkbenchPage.html must define renderAccommodationHints()');
+  assert(wbHtml.includes('function openAccommodationDecisionModal(hintIdx, sugIdx)'), 'WorkbenchPage.html must define openAccommodationDecisionModal()');
+  assert(wbHtml.includes('an.guaranteedAccommodationHints') || wbHtml.includes('WB.analytics.guaranteedAccommodationHints'), 'WorkbenchPage.html must read guaranteedAccommodationHints');
 });
 
 console.log('\nSummary: ' + passed + ' passed, ' + failed + ' failed');

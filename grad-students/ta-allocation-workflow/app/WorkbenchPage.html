@@ -715,6 +715,7 @@
           </select>
         </div>
         <div id="sumFundingGrid"></div>
+        <div id="sumAccommodationHints" style="margin-top:12px"></div>
       </div>
 
       <div class="card" id="sumDeepDivePrompt" style="text-align:center;padding:12px;background:#FAF9FC">
@@ -4553,6 +4554,7 @@
 
       if (!allGrid.length) {
         document.getElementById('sumFundingGrid').innerHTML = '<p class="muted">No applicants with guaranteed funding in this academic year yet.</p>';
+        renderAccommodationHints();
         return;
       }
 
@@ -4586,6 +4588,138 @@
         '</tr></thead><tbody>' +
         (gRows || '<tr><td colspan="5" class="muted">No funded students match this filter.</td></tr>') +
         '</tbody></table>';
+
+      renderAccommodationHints();
+    }
+
+    function renderAccommodationHints() {
+      const box = document.getElementById('sumAccommodationHints');
+      if (!box) return;
+      const hints = (WB && WB.analytics && Array.isArray(WB.analytics.guaranteedAccommodationHints))
+        ? WB.analytics.guaranteedAccommodationHints
+        : [];
+      if (!hints.length) {
+        box.innerHTML = '';
+        return;
+      }
+
+      const itemsHtml = hints.map((h, hIdx) => {
+        const isUnplaced = h.kind === 'UNPLACED';
+        const badge = isUnplaced
+          ? '<span class="tag err">Not placed</span>'
+          : '<span class="tag warn">Cross-field fallback: ' + esc((h.currentCourses || []).join(', ')) + '</span>';
+        const sugs = Array.isArray(h.suggestions) ? h.suggestions : [];
+        let actionsHtml = '';
+        if (sugs.length) {
+          actionsHtml = '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' +
+            sugs.map((s, sIdx) => {
+              const holderNote = s.isOpenSlot
+                ? 'unfilled slot'
+                : ('currently ' + (s.currentHolderSource || 'Open Pool') + ': ' + (s.currentHolderName || s.currentHolderEmail));
+              const tip = 'Open the assignment decision dialog to assign ' + h.studentName + ' to ' + s.courseCode + ' Slot #' + s.slotIndex + ' (' + holderNote + ') under ' + h.policyRef + '.';
+              return '<button type="button" class="btn secondary sm" onclick="openAccommodationDecisionModal(' + hIdx + ',' + sIdx + ')" data-tip="' + esc(tip) + '">' +
+                'Assign to ' + esc(s.courseCode) + ' #' + Number(s.slotIndex || 1) +
+                ' <span class="muted">(' + esc(holderNote) + ')</span></button>';
+            }).join('') +
+            '</div>';
+        } else {
+          actionsHtml = '<div class="muted" style="font-size:12px;margin-top:4px">No unfilled or non-funded ' + esc(h.homePrefix || 'same-field') + ' slots are available in ' + esc(h.quarterLabel) + '; consult instructors about adding a slot or cross-field placement.</div>';
+        }
+        return '<div style="padding:8px 10px;border:1px solid #E5DCCB;border-radius:8px;background:#FFFDF9;margin-top:8px">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
+            studentProfileLink(h.studentName, h.studentEmail, true) + ' <span data-tip="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' +
+            '<span class="tag">' + esc(h.quarterLabel) + '</span>' +
+            badge +
+            '<span class="muted" style="font-size:12px">' + esc(h.program) + '</span>' +
+          '</div>' +
+          actionsHtml +
+        '</div>';
+      }).join('');
+
+      box.innerHTML =
+        '<div style="padding:10px 12px;border:1px solid #DFC99B;border-left:4px solid #8A5A00;border-radius:8px;background:#FFFBF2">' +
+          '<div style="font-weight:700;color:#6E4700;font-size:13px">Same-Field Accommodation Options (ASE Part I, General Provisions)</div>' +
+          '<div class="muted" style="font-size:12px;margin-top:2px">Automatic ranking keeps course eligibility ahead of guaranteed funding (Section C.1 before C.2). Consult the course instructor before placing a student who does not meet Part II criteria; every decision is logged with your rationale.</div>' +
+          itemsHtml +
+        '</div>';
+    }
+
+    function openAccommodationDecisionModal(hintIdx, sugIdx) {
+      const hints = (WB && WB.analytics && Array.isArray(WB.analytics.guaranteedAccommodationHints))
+        ? WB.analytics.guaranteedAccommodationHints
+        : [];
+      const hint = hints[hintIdx];
+      const sug = hint && Array.isArray(hint.suggestions) ? hint.suggestions[sugIdx] : null;
+      if (!hint || !sug) return;
+
+      const resolvedEmail = resolveCandidateEmail(hint.studentEmail, hint.studentName);
+      const slotIndex = Math.max(1, Number(sug.slotIndex || 1));
+      const actionSummary = 'Assign to Slot #' + slotIndex + ' (General Provisions Accommodation)';
+
+      const p37Map = (WB && WB.policy37BlockingByEmail) || {};
+      const p37 = resolvedEmail ? p37Map[resolvedEmail] : null;
+      const p37Box = document.getElementById('poolDecisionP37Warn');
+      if (p37Box) {
+        if (p37 && p37.blocksTaEligibility) {
+          p37Box.innerHTML = '<strong>UW Policy 3.7 warning:</strong> this student has an active UW Policy 3.7 ' +
+            esc(p37.stageLabel || p37.stage || 'Academic Alert') + ' and is not eligible for a TA appointment. If you assign them anyway, explain why below.';
+          p37Box.style.display = 'block';
+        } else {
+          p37Box.style.display = 'none';
+          p37Box.innerHTML = '';
+        }
+      }
+
+      const fallbackNote = (hint.kind === 'CROSS_FIELD_FALLBACK' && hint.currentCourses && hint.currentCourses.length)
+        ? '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#FFF8EB;border:1px solid #E2C68B;font-size:12px"><strong>Note:</strong> ' +
+            esc(hint.studentName) + ' is currently assigned to fallback ' + esc(hint.currentCourses.join(', ')) + ' in ' + esc(hint.quarterLabel) +
+            '. After saving, remove or reassign that fallback slot so they are not double-booked.</div>'
+        : '';
+      const replaceNote = (!sug.isOpenSlot && sug.currentHolderName)
+        ? '<div class="muted" style="font-size:12px;margin-top:4px">Replaces ' + esc(sug.currentHolderSource || 'Open Pool') + ' slot holder: ' + esc(sug.currentHolderName) + ' (' + esc(sug.currentHolderStatus || 'PROPOSED') + ').</div>'
+        : '';
+
+      const sumEl = document.getElementById('poolDecisionSummary');
+      if (sumEl) {
+        sumEl.innerHTML =
+          '<div><strong>Student:</strong> ' + esc(hint.studentName || resolvedEmail) + (resolvedEmail ? (' <span class="muted">(' + esc(resolvedEmail) + ')</span>') : '') + '</div>' +
+          '<div><strong>Quarter &amp; Course:</strong> ' + esc(sug.quarter || hint.quarterLabel) + ' · ' + courseTipSpan(sug.courseCode, true) + '</div>' +
+          '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>' +
+          replaceNote + fallbackNote;
+      }
+
+      const emailField = document.getElementById('poolDecisionEmailField');
+      const emailInput = document.getElementById('poolDecisionEmail');
+      if (emailInput) emailInput.value = resolvedEmail || '';
+      if (emailField) emailField.style.display = resolvedEmail ? 'none' : 'block';
+
+      const reasonEl = document.getElementById('poolDecisionReason');
+      if (reasonEl) {
+        reasonEl.value = hint.kind === 'CROSS_FIELD_FALLBACK'
+          ? (hint.policyRef + ' same-field accommodation (in consultation with instructor): moving from ' + (hint.currentCourses || []).join(', ') + ' fallback for ' + hint.quarterLabel + '.')
+          : (hint.policyRef + ' accommodation (in consultation with instructor): fulfilling guaranteed funding for ' + hint.quarterLabel + '.');
+      }
+      setPoolDecisionStatus('', 'info');
+
+      PENDING_POOL_DECISION = {
+        cycleId: (WB && WB.cycle) ? WB.cycle.Cycle_ID : ACTIVE_CYCLE_ID,
+        courseCode: sug.courseCode,
+        quarter: sug.quarter || hint.quarterLabel,
+        taEmail: resolvedEmail,
+        taName: hint.studentName,
+        taProgram: hint.program,
+        credentialStrength: 'General Provisions Accommodation',
+        guaranteedFundingQuarter: 'Yes',
+        action: 'ASSIGN_SLOT',
+        slotIndex: slotIndex,
+        actionSummary: actionSummary,
+        selectId: '',
+        triggerBtn: null
+      };
+
+      const modal = document.getElementById('poolDecisionModal');
+      if (modal) modal.classList.add('open');
+      if (reasonEl && reasonEl.focus) reasonEl.focus();
     }
 
     function renderAllocationSummary() {
