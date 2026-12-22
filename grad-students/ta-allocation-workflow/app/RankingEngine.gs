@@ -1637,6 +1637,13 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     grandTotal: { requested: grandRequested, filled: grandFilled, gap: grandRequested - grandFilled, courses: grandCourses }
   };
 
+  const guaranteedAccommodationHints = computeGuaranteedAccommodationHints_(
+    guaranteedPlacementGrid,
+    asgs,
+    courseFill,
+    cycle
+  );
+
   return {
     guaranteedCoverage: coverage,
     funnel: funnel,
@@ -1655,10 +1662,179 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     seniorityAppointed: seniorityAppointed,
     requestsByPrefixQuarter: requestsByPrefixQuarter,
     guaranteedPlacementGrid: guaranteedPlacementGrid,
+    guaranteedAccommodationHints: guaranteedAccommodationHints,
     waitlistDepth: waitlistDepth,
     missingDocsD34: missingDocsD34,
     missingTranscriptCount: 0
   };
+}
+
+/**
+ * Pure helper: identifies guaranteed-funding student-quarters that are either
+ * UNPLACED or placed in a cross-field Fallback, and surfaces same-prefix
+ * unfilled or non-funded Open Pool slots for GPC / instructor consultation
+ * under ASE Part I, General Provisions #1/#2 (preserving automatic C.1 > C.2).
+ */
+function computeGuaranteedAccommodationHints_(guaranteedPlacementGrid, assignments, courseFill, cycle) {
+  const grid = Array.isArray(guaranteedPlacementGrid) ? guaranteedPlacementGrid : [];
+  const asgs = Array.isArray(assignments) ? assignments : [];
+  const cfList = Array.isArray(courseFill) ? courseFill : [];
+  if (!grid.length) return [];
+
+  const activeStatuses = {
+    PROPOSED: 1, READY_TO_NOTIFY: 1, OFFER_SENT: 1,
+    CHANGE_PENDING: 1, CHANGE_SENT: 1, ACCEPTED: 1, ACTIVE: 1, COMPLETED: 1
+  };
+  const statusWeight = {
+    PROPOSED: 1, READY_TO_NOTIFY: 2, OFFER_SENT: 3, CHANGE_PENDING: 3,
+    CHANGE_SENT: 4, ACCEPTED: 5, ACTIVE: 6, COMPLETED: 7
+  };
+
+  // Reverse map CONFIG.FIELD_MATCH_MAP -> display prefix ('ARCHY', 'ANTH', 'BIO A')
+  const fieldMap = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.FIELD_MATCH_MAP) ? CONFIG.FIELD_MATCH_MAP : {};
+  const progToPrefix = {};
+  Object.keys(fieldMap).forEach(function (prefKey) {
+    const prog = String(fieldMap[prefKey] || '').trim().toLowerCase();
+    if (prog) progToPrefix[prog] = coursePrefixDisplay_('', prefKey);
+  });
+
+  function resolveHomePrefix(program) {
+    const p = String(program || '').trim().toLowerCase();
+    if (!p) return '';
+    if (progToPrefix[p]) return progToPrefix[p];
+    if (p.indexOf('bio') !== -1) return 'BIO A';
+    if (p.indexOf('arch') !== -1) return 'ARCHY';
+    if (p.indexOf('socio') !== -1) return 'ANTH';
+    return '';
+  }
+
+  // Index active assignments by courseQuarterMatchKey_
+  const activeAsgsByCourseQ = {};
+  asgs.forEach(function (a) {
+    if (!a) return;
+    const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    if (!activeStatuses[st]) return;
+    const ck = courseQuarterMatchKey_(a.Course_Code, a.Quarter);
+    if (!activeAsgsByCourseQ[ck]) activeAsgsByCourseQ[ck] = [];
+    activeAsgsByCourseQ[ck].push(a);
+  });
+
+  const canonQ = deriveCanonicalCycleQuarters_(cycle);
+  const qLabels = {
+    AU: (canonQ && canonQ.AU) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_AU) || 'AUT', cycle),
+    WI: (canonQ && canonQ.WI) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_WI) || 'WIN', cycle),
+    SP: (canonQ && canonQ.SP) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_SP) || 'SPR', cycle)
+  };
+  const qOrder = { AU: 1, WI: 2, SP: 3 };
+  const hints = [];
+
+  grid.forEach(function (g) {
+    if (!g || !g.quarters) return;
+    const homePrefix = resolveHomePrefix(g.program);
+    const stuEmail = String(g.studentEmail || '').trim().toLowerCase();
+
+    ['AU', 'WI', 'SP'].forEach(function (qk) {
+      const cell = g.quarters[qk];
+      if (!cell || !cell.funded) return;
+      const stStr = String(cell.status || '');
+      const isUnplaced = stStr === 'UNPLACED';
+      const isFallback = /Fallback/i.test(stStr);
+      if (!isUnplaced && !isFallback) return;
+
+      const qLabel = qLabels[qk] || qk;
+      const suggestions = [];
+
+      if (homePrefix) {
+        const samePrefixCourses = cfList.filter(function (cf) {
+          return cf && cf.quarterKey === qk && cf.prefix === homePrefix && Number(cf.slotsNeeded || 0) > 0;
+        });
+
+        samePrefixCourses.forEach(function (cf) {
+          const ck = courseQuarterMatchKey_(cf.course, cf.quarter || qLabel);
+          const courseAsgs = activeAsgsByCourseQ[ck] || [];
+          const alreadyHere = courseAsgs.some(function (a) {
+            return String(a.TA_Email || '').trim().toLowerCase() === stuEmail;
+          });
+          if (alreadyHere) return;
+
+          const usedSlots = {};
+          courseAsgs.forEach(function (a) {
+            const si = Number(a.Slot_Index || 0);
+            if (si > 0) usedSlots[si] = true;
+          });
+
+          // 1. Unfilled same-prefix slot (if any)
+          const needed = Number(cf.slotsNeeded || 0);
+          if (courseAsgs.length < needed) {
+            let openSlotIdx = 1;
+            while (usedSlots[openSlotIdx] && openSlotIdx <= needed) openSlotIdx++;
+            suggestions.push({
+              courseCode: cf.course,
+              courseTitle: cf.title || '',
+              quarter: cf.quarter || qLabel,
+              quarterKey: qk,
+              slotIndex: openSlotIdx,
+              isOpenSlot: true,
+              currentHolderName: '',
+              currentHolderEmail: '',
+              currentHolderStatus: '',
+              currentHolderSource: ''
+            });
+          }
+
+          // 2. Active non-funded Open Pool holders in same-prefix course
+          courseAsgs.forEach(function (a) {
+            if (String(a.Guaranteed_Funding_Quarter || '').trim().toLowerCase() === 'yes') return;
+            suggestions.push({
+              courseCode: cf.course,
+              courseTitle: cf.title || '',
+              quarter: cf.quarter || qLabel,
+              quarterKey: qk,
+              slotIndex: Math.max(1, Number(a.Slot_Index || 1)),
+              isOpenSlot: false,
+              currentHolderName: String(a.TA_Name || a.TA_Email || '').trim(),
+              currentHolderEmail: String(a.TA_Email || '').trim().toLowerCase(),
+              currentHolderStatus: String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase(),
+              currentHolderSource: String(a.Assignment_Source || 'Open Pool').trim()
+            });
+          });
+        });
+
+        suggestions.sort(function (a, b) {
+          if (a.isOpenSlot !== b.isOpenSlot) return a.isOpenSlot ? -1 : 1;
+          const swA = statusWeight[a.currentHolderStatus] || 99;
+          const swB = statusWeight[b.currentHolderStatus] || 99;
+          if (swA !== swB) return swA - swB;
+          const cc = String(a.courseCode || '').localeCompare(String(b.courseCode || ''), undefined, { numeric: true });
+          if (cc !== 0) return cc;
+          return (a.slotIndex || 1) - (b.slotIndex || 1);
+        });
+      }
+
+      hints.push({
+        kind: isUnplaced ? 'UNPLACED' : 'CROSS_FIELD_FALLBACK',
+        studentName: g.studentName || stuEmail,
+        studentEmail: stuEmail,
+        program: g.program || '',
+        homePrefix: homePrefix,
+        quarterKey: qk,
+        quarterLabel: qLabel,
+        currentStatus: stStr,
+        currentCourses: Array.isArray(cell.courses) ? cell.courses.slice() : [],
+        policyRef: isUnplaced ? 'ASE Part I, General Provisions #1' : 'ASE Part I, General Provisions #1/#2',
+        suggestions: suggestions
+      });
+    });
+  });
+
+  hints.sort(function (a, b) {
+    if (a.kind !== b.kind) return a.kind === 'UNPLACED' ? -1 : 1;
+    const qDiff = (qOrder[a.quarterKey] || 9) - (qOrder[b.quarterKey] || 9);
+    if (qDiff !== 0) return qDiff;
+    return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+  });
+
+  return hints;
 }
 
 /**
@@ -1709,6 +1885,7 @@ if (typeof module !== 'undefined' && module.exports) {
     runAllocationAlgorithm_,
     deriveForecastFromRankedAndAssignments_,
     computeWorkbenchAnalytics_,
+    computeGuaranteedAccommodationHints_,
     applyPolicy37EligibilityToApplications_
   };
 }
