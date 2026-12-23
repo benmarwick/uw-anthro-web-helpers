@@ -637,7 +637,7 @@ function loadTaskPanelHelpers(quarterFilter) {
   };
   vm.createContext(context);
   const names = [
-    'dateInWords', 'buildTaskPrerequisiteHtml', 'buildTaskOutstandingHtml', 'buildAnnouncementCardHtml',
+    'dateInWords', 'buildTaskPrerequisiteHtml', 'buildTaskOutstandingHtml', 'foldHtml', 'buildAnnouncementCardHtml',
     'launchSignatureLines', 'buildFacultyReviewToolsHtml', 'buildAsePublishedToolsHtml', 'buildJobDescriptionToolsHtml'
   ];
   vm.runInContext(names.map(pageFunction).join('\n'), context);

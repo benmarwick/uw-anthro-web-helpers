@@ -71,8 +71,9 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
   const q3BtnClasses = q3Block.match(/class="btn[^"]*"/g) || [];
   assert.strictEqual(q3BtnClasses.length, 3, 'AA2: Q3 must have exactly 3 action buttons');
   q3BtnClasses.forEach(cls => {
-    assert.strictEqual(cls, 'class="btn btn-nav"', 'AA2 / AY5: every Q4 nav button uses class="btn btn-nav"');
+    assert(/^class="btn btn-nav( uw-adv-only)?"$/.test(cls), 'AA2 / AY5: every Q4 nav button uses class="btn btn-nav"');
   });
+  assert.strictEqual(q3BtnClasses.filter(c => c.includes('uw-adv-only')).length, 1, 'Only the read-only page button is Advanced');
   assert(q3Block.includes('>Open Release ↗</a>'), 'Q3 must include the Open Release button');
   assert(q3Block.includes('>Open Roster ↗</a>'), 'Q3 must include the Open Roster button');
   assert(q3Block.includes('>Open Read-Only Course Feedback ↗</a>'), 'Q3 must include the Open Read-Only Course Feedback button');

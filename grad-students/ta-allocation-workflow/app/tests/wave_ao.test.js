@@ -109,9 +109,11 @@ test('AO3 (AN2): classifyExistingAssignmentSlots_ protects sent/manual/noted slo
   assert(saSrc.includes('LockService.getScriptLock()'), 'Live ranking run must acquire script lock');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes('id="subRunRanking"') && launchHtml.includes('id="btnPreviewRanking"') && launchHtml.includes('id="btnConfirmRunRanking"'));
-  assert(launchHtml.includes('.previewRankingForCycle(') && launchHtml.includes('.runRankingForCycleFromLaunch('));
-  assert(launchHtml.includes('id="chkReplaceUnsentProposed"'));
+  // The ranking moved from task A6 to the Applications tab of the Workbench.
+  const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  assert(!launchHtml.includes('btnPreviewRanking') && !launchHtml.includes('.runRankingForCycleFromLaunch('));
+  assert(wbHtml.includes('id="btnAssignRank"') && wbHtml.includes('.previewRankingForCycle(') && wbHtml.includes('.runRankingForCycleFromLaunch('));
+  assert(wbHtml.includes('id="chkRankingReplace"'));
 });
 
 test('AO4: All mismatch flags across Profile, Workbench, and Launch have detail + resolution tooltips', () => {

@@ -763,7 +763,7 @@ const WORKBENCH_FUNCTIONS = [
   'countWhere', 'plural', 'workbenchNextStep', 'applicationFundingNeedsCheck', 'launchUrlFor', 'tabLabelFor',
   'renderWorkbenchNextStep', 'openTabWithWorkWaiting', 'clearActionBanner', 'noticeDurationFor', 'setActionBanner',
   'statusWords', 'lowerFirst', 'dateWords', 'annualOfferFor', 'annualOfferChipText', 'jobDescriptionStatusFor',
-  'evaluationStatusFor', 'buildAssignmentChipsHtml', 'launchRankingLinkHtml', 'assignmentsEmptyStateHtml',
+  'evaluationStatusFor', 'buildAssignmentChipsHtml', 'rankingLinkHtml', 'assignmentsEmptyStateHtml',
   'formatEvalStatusLabel', 'classifyEvalBucket', 'buildSeniorityMismatchTip', 'buildAppFundingMismatchTip',
   'quartersInText', 'fundingBoxesStartFor', 'fundingCheckFormHtml', 'seniorityCheckFormHtml'
 ];
@@ -913,8 +913,8 @@ test('AS1: without a calendar step, the Workbench next step is the earliest unfi
 
   const toRank = workbench.workbenchNextStep({ workbenchApplications: [submitted, submitted, { status: 'DRAFT' }], assignments: [] });
   assert.strictEqual(toRank.tab, 'applications');
-  assert.strictEqual(toRank.text, '2 applications are in and no TA has been assigned yet. The ranking is run on MyAnthGrad.');
-  assert.strictEqual(toRank.launchSection, 'rankAndSendOffers');
+  assert.strictEqual(toRank.text, '2 applications are in and no TA has been assigned yet. Use Assign and Rank Applicants to Courses on the Applications tab.');
+  assert.strictEqual(toRank.launchSection, '');
 
   const coursesShort = workbench.workbenchNextStep({
     workbenchApplications: [submitted],
@@ -964,7 +964,7 @@ test('AS3: funding letters not yet read come before the checks, and the filter, 
   assert(page.includes('id="btnParseFunding"') && page.includes('>Read Funding Letters '), 'The button the card names is on the page under that name');
 });
 
-test('AS1: the next-step card names the step, offers its tab only from another tab, and links to the Launch task', () => {
+test('AS1: the next-step card names the step, offers its tab only from another tab, and names the ranking button', () => {
   const workbench = loadWorkbenchPage({ appUrl: 'https://example.test/exec' });
   const data = { workbenchApplications: [{ status: 'SUBMITTED' }], assignments: [] };
   workbench.renderWorkbenchNextStep(data);
@@ -972,7 +972,8 @@ test('AS1: the next-step card names the step, offers its tab only from another t
   assert(workbench.card.innerHTML.startsWith('<strong>Next step:</strong> 1 application is in and no TA has been assigned yet.'));
   // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="switch-tab" + delegated listener
   assert(workbench.card.innerHTML.includes('data-wb-action="switch-tab" data-tab="applications">Show Applications</button>'));
-  assert(workbench.card.innerHTML.includes('target="_top" href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on MyAnthGrad →</a>'));
+  assert(workbench.card.innerHTML.includes('Use Assign and Rank Applicants to Courses on the Applications tab.'));
+  assert(!workbench.card.innerHTML.includes('view=launch'), 'The ranking is on this page, so the card does not send people to Launch');
 
   workbench.setActiveTab('applications');
   workbench.renderWorkbenchNextStep(data);
@@ -1068,14 +1069,14 @@ test('AS3: status menus and tags show words while the saved code stays the same'
   assert(page.includes("const opts = statuses.map(s => '<option value=\"' + s + '\"' + (shownStatus === s ? ' selected' : '') + '>' + esc(statusWords(s)) + '</option>').join('');"), 'The row menu shows words and saves the code');
 });
 
-test('AS3: an empty list says why and links to the ranking on Launch', () => {
+test('AS3: an empty list says why and points to the ranking button', () => {
   const workbench = loadWorkbenchPage({ appUrl: 'https://example.test/exec' });
   const none = workbench.assignmentsEmptyStateHtml(0);
-  assert(none.startsWith('No TA has been assigned yet for this academic year. The ranking is run on MyAnthGrad: '));
-  assert(none.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on MyAnthGrad →</a>'));
+  assert(none.startsWith('No TA has been assigned yet for this academic year. Use Assign and Rank Applicants to Courses on the Applications tab.'));
+  assert(none.includes('data-wb-action="switch-tab" data-tab="applications"'));
   assert.strictEqual(workbench.assignmentsEmptyStateHtml(36), 'No assignments match these filters.', 'A filter that matches nothing is not sent to Launch');
   const page = readApp('WorkbenchPage.html');
-  assert(page.includes("'). ' + launchRankingLinkHtml() + '</div>') +"), 'The Course Fill row with no ranked applicants links there too');
+  assert(page.includes("'). ' + rankingLinkHtml() + '</div>') +"), 'The Course Fill row with no ranked applicants links there too');
   assert(!page.includes('Run the ranking engine'), 'The old instruction is gone');
 });
 

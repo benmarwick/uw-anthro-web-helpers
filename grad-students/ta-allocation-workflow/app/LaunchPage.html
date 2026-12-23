@@ -430,6 +430,9 @@
       flex-shrink: 0;
     }
     .task-res-links a:hover { text-decoration: underline; }
+    details.task-res-fold { grid-column: 1 / -1; margin-top: 0; }
+    /* The link at the right of an open row repeats a button inside it. */
+    body:not(.uw-advanced-on) tr.task-row[aria-expanded="true"] .portal-link { visibility: hidden; }
     .task-expand-viz {
       background: #fff;
       border: 1px solid var(--rule);
@@ -1949,8 +1952,15 @@
       return match ? match.key : '';
     }
 
+    // A link that jumps to a section opens it if it is folded.
+    function openFoldsIn(el) {
+      if (!el || !el.querySelectorAll) return;
+      if (el.id === 'subEvalDeadlines') Array.from(el.querySelectorAll('details.sub-acc')).forEach(x => { x.open = true; });
+    }
+
     function openTaskPanel(taskKey, focusId) {
       toggleTaskExpand(taskKey, true);
+      if (focusId) openFoldsIn(document.getElementById(focusId));
       const target = (focusId && document.getElementById(focusId)) || document.getElementById('taskRow_' + taskKey);
       if (target) {
         if (typeof uwScrollIntoView === 'function') uwScrollIntoView(target, { block: 'center' });
@@ -2250,7 +2260,7 @@
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn btn-action" id="syncRosterMyGradBtn" onclick="startContinuingRosterSync()"' + tipAttrs(syncRosterTip) + '>▶ Sync Continuing Roster from MyGrad <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             '<a id="lnkGradRoster" target="_blank" rel="noopener noreferrer" class="btn btn-nav uw-adv-only" onclick="markGradReviewBackupOpened()" href="' + esc(safeHref(r.gradReviewRosterUrl) || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup) ↗</a>' +
-            '<button type="button" class="btn btn-preview" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>▸ Preview Latest Roster Status <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+            '<button type="button" class="btn btn-preview uw-adv-only" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>▸ Preview Latest Roster Status <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
@@ -2394,6 +2404,15 @@
     }
 
     // Wave AS item 2: a card with how the task works and an announcement to copy, edit and send.
+    // A closed section that stays open across refreshes once a person opens it.
+    function foldHtml(id, summaryHtml, innerHtml, extraClass) {
+      return '<details class="sub-acc' + (extraClass ? (' ' + extraClass) : '') + '" id="' + esc(id) + '"' + (SUB_DETAILS_OPEN[id] ? ' open' : '') +
+        ' ontoggle="SUB_DETAILS_OPEN[\'' + esc(id) + '\']=this.open">' +
+        '<summary>' + summaryHtml + '</summary>' +
+        '<div style="margin-top:6px">' + innerHtml + '</div>' +
+      '</details>';
+    }
+
     function buildAnnouncementCardHtml(card) {
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="' + esc(card.cardId) + '">' +
@@ -2403,8 +2422,9 @@
             '<button type="button" class="btn btn-copy" data-launch-action="copy-draft" data-draft-id="' + esc(card.draftId) + '" data-msg-id="' + esc(card.msgId) + '"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. MyAnthGrad does not send it.') + '>📋 Copy Announcement</button>' +
             renderStatusSpan(card.msgId) +
           '</div>' +
-          '<label for="' + esc(card.draftId) + '">' + esc(card.draftLabel) + '</label>' +
-          '<textarea id="' + esc(card.draftId) + '" rows="9" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(card.draftText) + '</textarea>' +
+          foldHtml(card.draftId + 'Fold', 'Read or edit the email',
+            '<label for="' + esc(card.draftId) + '">' + esc(card.draftLabel) + '</label>' +
+            '<textarea id="' + esc(card.draftId) + '" rows="9" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(card.draftText) + '</textarea>') +
         '</div>' +
       '</div>';
     }
@@ -2766,8 +2786,8 @@
             '</span>' +
           '</div>' +
           '<div class="actions" style="margin-top:0;margin-bottom:6px;gap:6px">' +
-            '<a class="btn btn-nav" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(wbAppsHref) + '"' + tipAttrs('Opens the full Workbench Applications table for ' + yearName(cid) + ' to verify funding letters, edit seniority, or inspect criteria.') + '>Open Full Applications on Workbench ↗</a>' +
-            '<button type="button" class="btn btn-copy" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the link to the Student TA Application Form to your clipboard.') + '>📋 Copy Form Link</button>' +
+            '<a class="btn btn-nav uw-adv-only" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(wbAppsHref) + '"' + tipAttrs('Opens the full Workbench Applications table for ' + yearName(cid) + ' to verify funding letters, edit seniority, or inspect criteria.') + '>Open Full Applications on Workbench ↗</a>' +
+            '<button type="button" class="btn btn-copy uw-adv-only" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the link to the Student TA Application Form to your clipboard.') + '>📋 Copy Form Link</button>' +
             '<button type="button" class="btn btn-copy" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including the application dates, the ASE Document link and the TA application link) to your clipboard.') + '>📋 Copy Announcement</button>' +
             renderStatusSpan('callForAppsMsg') +
           '</div>' +
@@ -2851,22 +2871,7 @@
         : '<p class="muted" style="margin:6px 0 0">Rank and create student TA assignments on the Workbench first, then send Annual TA Appointment Offers here or from the Workbench.</p>';
 
       const autoFillTip = 'Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on assignments for this academic year from 5 UW sources (Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages) without overwriting manual edits.';
-      const wbUrlA6 = (d && d.appUrl ? d.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
-      const rankPreviewTip = 'Works out the ASE Document Part I Section C filtering and ranking for ' + yearName(cid) + ' as a preview that saves nothing, so you can check readiness, new proposed slots, displacements and warnings before any assignments are created.';
       return '<div class="task-tools-stack">' +
-        '<div class="task-tool-card" id="subRunRanking">' +
-          '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">ASE Filtering &amp; Ranking (Applications &rarr; Assignments)</span>' +
-            '<span id="rankingEngineBadge" class="tag">ASE Part I &sect;C Engine</span>' +
-          '</div>' +
-          '<p class="muted" style="margin:0 0 8px">Ranks submitted applications for ' + esc(yearName(cid)) + ' using ASE Part I rules (guaranteed funding, course fit, seniority, prior TA work, and teaching scores). Preview first — nothing is saved until you confirm.<span class="uw-adv-only"> Applies UW Policy 3.7 alerts and writes <code>Ranked_Applicants</code> plus <code>PROPOSED</code> rows on <code>Assignments</code>.</span></p>' +
-          '<div class="actions" style="margin-top:0">' +
-            '<button type="button" class="btn btn-preview" id="btnPreviewRanking" onclick="previewRankingFromLaunch(this)"' + tipAttrs(rankPreviewTip) + '>▸ Preview ASE Ranking (' + esc(yearName(cid)) + ')</button>' +
-            '<a class="btn btn-nav" target="_blank" rel="noopener" href="' + esc(wbUrlA6) + '"' + tipAttrs('Opens the Assignments tab of the Workbench for ' + yearName(cid) + '.') + '>Open Workbench Assignments ↗</a>' +
-            renderStatusSpan('rankingRunMsg') +
-          '</div>' +
-          '<div id="rankingPreviewBox" style="margin-top:8px"></div>' +
-        '</div>' +
         '<div class="task-tool-card" id="subAnnualOffers">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Annual TA Appointment Offers</span>' +
@@ -2879,7 +2884,7 @@
           '</div>' +
           candRowsHtml +
         '</div>' +
-        '<div class="task-tool-card" id="subAutoFill">' +
+        '<div class="task-tool-card uw-adv-only" id="subAutoFill">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Data Sync: Auto-Fill Instructors &amp; Emails <span class="fresh-meta muted">· ' + esc(fr.instructorsLabel || 'never synced') + '</span></span>' +
             '<span id="autoFillBadge" class="tag">5-source UW directory</span>' +
@@ -2891,134 +2896,6 @@
           '</div>' +
         '</div>' +
       '</div>';
-    }
-
-    let LAST_RANKING_PREVIEW = null;
-
-    function renderRankingPreviewBox(res) {
-      LAST_RANKING_PREVIEW = res || null;
-      const box = document.getElementById('rankingPreviewBox');
-      if (!box) return;
-      if (!res) { box.innerHTML = ''; refreshPrimaryButtons(); return; }
-      const rd = res.readiness || {};
-      const sm = res.summary || {};
-      const cid = String(res.cycleId || ACTIVE_CYCLE_ID || '').trim();
-      const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
-      const wbAppsUrl = wbUrl + '&tab=applications#applications';
-
-      const flags = [];
-      if (rd.draftCount > 0) flags.push('<span class="tag warn">' + rd.draftCount + ' unsubmitted draft(s)</span>');
-      if (rd.fundingFlaggedCount > 0) flags.push('<span class="tag alert">' + rd.fundingFlaggedCount + ' funding letter(s) need review / mismatch</span>');
-      if (rd.seniorityMismatchCount > 0) flags.push('<span class="tag warn">' + rd.seniorityMismatchCount + ' seniority check(s) vs. MyGrad</span>');
-      if (rd.policy37BlockedCount > 0) flags.push('<span class="tag alert">' + rd.policy37BlockedCount + ' blocked by Policy 3.7</span>');
-
-      const warningsList = Array.isArray(res.warnings) && res.warnings.length
-        ? '<div class="warnbox" style="margin-top:6px;padding:7px 10px;background:#FFF6E5;border-left:3px solid #8A5A00;font-size:12px"><strong>Warnings (' + res.warnings.length + '):</strong><ul style="margin:4px 0 0;padding-left:18px">' +
-            res.warnings.slice(0, 8).map(w => '<li>' + esc(typeof w === 'string' ? w : JSON.stringify(w)) + '</li>').join('') +
-          '</ul></div>'
-        : '';
-
-      const dispList = Array.isArray(res.displacements) && res.displacements.length
-        ? '<div style="margin-top:6px;font-size:12px;color:var(--dark)"><strong>Students moved to protect guaranteed funding (' + res.displacements.length + '):</strong> ' +
-            res.displacements.slice(0, 6).map(d => esc(typeof d === 'string' ? d : (d.course || d.student || JSON.stringify(d)))).join('; ') + '</div>'
-        : '';
-
-      const replaceChkHtml = Number(sm.replaceableProposedCount || 0) > 0
-        ? '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;cursor:pointer">' +
-            '<input type="checkbox" id="chkReplaceUnsentProposed" onchange="updateRankingConfirmCount()">' +
-            '<span>Replace <strong>' + Number(sm.replaceableProposedCount) + '</strong> proposed (draft) assignment(s) that were never sent and have no coordinator notes (the ' + Number(sm.protectedSlotCount || 0) + ' sent, accepted or hand-edited assignment(s) are left untouched)</span>' +
-          '</label>'
-        : '';
-
-      const previewTableHtml = Array.isArray(res.previewSlots) && res.previewSlots.length
-        ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--primary)">Preview proposed assignments (' + Number(sm.proposedSlotCount || res.previewSlots.length) + ' total; showing first ' + res.previewSlots.length + ')</summary>' +
-            '<div style="overflow-x:auto;margin-top:6px"><table class="mini-table"><thead><tr><th>Quarter</th><th>Course</th><th>Slot</th><th>Proposed TA</th><th>Funding</th><th>Strength</th></tr></thead><tbody>' +
-              res.previewSlots.map(p =>
-                '<tr><td>' + esc(p.quarter) + '</td><td><strong>' + esc(p.course) + '</strong></td><td>#' + esc(p.slotIndex) + '</td><td>' + (p.taEmail ? studentProfileLink(p.taName || p.taEmail, p.taEmail, (DASH && DASH.appUrl) || '') : esc(p.taName || '—')) + '</td><td>' + esc(p.funded || 'No') + '</td><td>' + esc(p.strength || '—') + '</td></tr>'
-              ).join('') +
-            '</tbody></table></div></details>'
-        : '';
-
-      box.innerHTML =
-        '<div style="border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:4px;padding:10px 12px;background:#FAF9FC">' +
-          '<div style="font-size:12.5px;margin-bottom:4px"><strong>Ranking preview for ' + esc(yearName(cid)) + ':</strong> ' +
-            '<strong>' + Number(rd.submittedCount || 0) + '</strong> submitted application(s) · ' +
-            '<strong>' + Number(rd.forecastCourseCount || 0) + '</strong> forecast course(s) (' + Number(rd.forecastSlotCount || 0) + ' TA slot(s))' +
-            (flags.length ? (' · ' + flags.join(' ') + ' <a target="_blank" rel="noopener" href="' + esc(wbAppsUrl) + '" style="font-size:11.5px;margin-left:4px">Review Applications ↗</a>') : '') +
-          '</div>' +
-          '<div id="rankingImpactLine" style="font-size:12.5px"><strong>If you confirm:</strong> ' +
-            '<strong>' + Number(sm.rankedRowCount || 0) + '</strong> ranked applicant row(s) are saved, <strong>' + Number(sm.newSlotsKeepAll || 0) + '</strong> new proposed (draft) assignment(s) are added, and <strong>' + Number(sm.existingSlotCount || 0) + '</strong> existing assignment(s) are left untouched.' +
-          '</div>' +
-          warningsList + dispList + replaceChkHtml + previewTableHtml +
-          '<div class="actions" style="margin-top:10px">' +
-            '<button type="button" class="btn btn-action" id="btnConfirmRunRanking" onclick="confirmRunRankingFromLaunch(this)"' + (Number(rd.submittedCount || 0) === 0 ? ' disabled' : '') + tipAttrs('Runs the ASE ranking for ' + yearName(cid) + ', saves the ranked list and adds proposed (draft) assignments. Existing assignments are not changed.', 'Writes the Ranked_Applicants tab and PROPOSED rows on the Assignments tab.') + '>▶ Create Proposed Assignments</button>' +
-            '<button type="button" class="btn btn-preview" onclick="renderRankingPreviewBox(null)"' + tipAttrs('Closes the preview. Nothing is saved.') + '>▸ Preview Close</button>' +
-          '</div>' +
-        '</div>';
-      refreshPrimaryButtons();
-    }
-
-    function updateRankingConfirmCount() {
-      if (!LAST_RANKING_PREVIEW) return;
-      const sm = LAST_RANKING_PREVIEW.summary || {};
-      const chk = document.getElementById('chkReplaceUnsentProposed');
-      const replaceOn = Boolean(chk && chk.checked);
-      const line = document.getElementById('rankingImpactLine');
-      if (!line) return;
-      const addCnt = replaceOn ? Number(sm.newSlotsIfReplace || 0) : Number(sm.newSlotsKeepAll || 0);
-      const keepCnt = replaceOn ? Number(sm.protectedSlotCount || 0) : Number(sm.existingSlotCount || 0);
-      line.innerHTML = '<strong>If you confirm:</strong> ' +
-        '<strong>' + Number(sm.rankedRowCount || 0) + '</strong> ranked applicant row(s) are saved' +
-        (replaceOn ? (', <strong>' + Number(sm.replaceableProposedCount || 0) + '</strong> proposed (draft) assignment(s) that were never sent are replaced') : '') +
-        ', <strong>' + addCnt + '</strong> proposed (draft) assignment(s) are added, and <strong>' + keepCnt + '</strong> existing assignment(s) are left untouched.';
-    }
-
-    function previewRankingFromLaunch(btn) {
-      const cyc = (DASH && DASH.cycle) || {};
-      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
-      const targetBtn = btn || document.getElementById('btnPreviewRanking');
-      setBtnBusy(targetBtn, true);
-      setMsg('rankingRunMsg', 'Working out the ASE ranking preview for ' + yearName(cid) + '...', 'busy');
-      google.script.run
-        .withSuccessHandler(res => {
-          setBtnBusy(targetBtn, false);
-          renderRankingPreviewBox(res);
-          const sm = (res && res.summary) || {};
-          setMsg('rankingRunMsg', 'Preview ready: ' + Number(sm.rankedRowCount || 0) + ' ranked rows, ' + Number(sm.newSlotsKeepAll || 0) + ' new proposed slot(s). Review below before confirming.', 'ok');
-        })
-        .withFailureHandler(e => {
-          setBtnBusy(targetBtn, false);
-          setMsg('rankingRunMsg', 'Preview error: ' + (e && e.message ? e.message : String(e)), 'bad');
-        })
-        .previewRankingForCycle(cid, { replaceUnsentProposed: false });
-    }
-
-    function confirmRunRankingFromLaunch(btn) {
-      const cyc = (DASH && DASH.cycle) || {};
-      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
-      const chk = document.getElementById('chkReplaceUnsentProposed');
-      const replaceOn = Boolean(chk && chk.checked);
-      const targetBtn = btn || document.getElementById('btnConfirmRunRanking');
-      setBtnBusy(targetBtn, true);
-      setMsg('rankingRunMsg', 'Saving the ranked list and proposed assignments for ' + yearName(cid) + '...', 'busy');
-      google.script.run
-        .withSuccessHandler(res => {
-          setBtnBusy(targetBtn, false);
-          const sm = (res && res.summary) || {};
-          const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
-          setMsgHtml('rankingRunMsg', 'Ranking complete for ' + esc(yearName(cid)) + ': ' + Number(sm.rankedRowCount || 0) + ' ranked applicant row(s), ' + Number(sm.addedSlots || 0) + ' proposed slot(s) added, ' + Number(sm.preservedSlotCount || 0) + ' preserved. <a target="_blank" rel="noopener" href="' + esc(wbUrl) + '">Open Workbench Assignments ↗</a>', 'ok');
-          uwToast('ASE Ranking complete for ' + yearName(cid) + ': ' + Number(sm.addedSlots || 0) + ' proposed slot(s) added.', {
-            type: 'ok',
-            actions: [{ label: 'Open Workbench Assignments →', href: wbUrl, newTab: true }]
-          });
-          renderRankingPreviewBox(null);
-          loadDashboard();
-        })
-        .withFailureHandler(e => {
-          setBtnBusy(targetBtn, false);
-          setMsg('rankingRunMsg', 'Ranking error: ' + (e && e.message ? e.message : String(e)), 'bad');
-        })
-        .runRankingForCycleFromLaunch(cid, { replaceUnsentProposed: replaceOn });
     }
 
     async function sendAnnualOffersFromLaunch(btn) {
@@ -3230,6 +3107,7 @@
                   ? ('<span style="display:inline-flex;align-items:center"><span class="tag ok">Synced</span>' + buildLiveIndicatorHtml('TA Evaluation Deadlines') + '</span>')
                   : '<span class="tag">Defaults (not saved yet)</span>')) +
           '</div>' +
+          foldHtml('evalDeadlinesFold', 'See or change the deadlines',
           '<div class="dates-grid" style="grid-template-columns:repeat(4,minmax(130px,1fr));gap:8px;max-width:780px">' +
             '<div>' +
               '<label for="taEvalQuarterEnd">Quarter End (<span id="taEvalQuarterLabel">' + esc(defaultCanonTerm) + '</span>)</label>' +
@@ -3258,7 +3136,7 @@
             (dlTabUrl ? ('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(dlTabUrl) + '"' + tipAttrs(allSettingsLinkTip) + '>All TA Evaluation settings ↗</a>') : '') +
             renderStatusSpan('taEvalDeadlinesMsg') +
           '</div>' +
-          '<p class="muted" style="margin:4px 0 0;font-size:11px">Quarter End applies only to the selected quarter. Day offsets apply to all quarters (use negative numbers for days after quarter end). Saving keeps existing links working and reopens overdue evaluations.</p>' +
+          '<p class="muted" style="margin:4px 0 0;font-size:11px">Quarter End applies only to the selected quarter. Day offsets apply to all quarters (use negative numbers for days after quarter end). Saving keeps existing links working and reopens overdue evaluations.</p>') +
         '</div>';
 
       let evalPushCardHtml = '';
@@ -3541,14 +3419,16 @@
         '<div class="task-tool-card" id="subMidQuarterEmail">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Editable Mid-Quarter TA Check-In Invitation Email (' + esc(yearName(cid)) + ')</span>' +
-            '<button type="button" class="btn btn-action" id="resetMqTemplateBtn" style="padding:4px 10px;font-size:12px" onclick="resetMidQuarterTemplate()"' + tipAttrs('Restores the default subject and message text for Mid-Quarter TA Check-In invite emails.') + '>▶ Reset Default Text</button>' +
           '</div>' +
+          foldHtml('mqTemplateFold', 'Read or edit the email',
           '<p class="muted" style="margin:0 0 8px">Edit the subject or message below before sending. Each TA gets their own greeting, sign-off, and private link automatically.<span class="uw-adv-only"> Placeholders: <code>{{COURSE_CODE}}</code>, <code>{{QUARTER}}</code>, <code>{{CHECKIN_URL}}</code>, <code>{{TIMESHEET_URL}}</code>.</span></p>' +
           '<label for="mqInviteSubject">Email Subject</label>' +
           '<input type="text" id="mqInviteSubject" value="' + esc(subjVal) + '" oninput="UI_CACHE.mqCustomSubject=this.value" style="margin-bottom:8px;font-size:12.5px">' +
           '<label for="mqInviteBody">Email Message Body</label>' +
           '<textarea id="mqInviteBody" rows="8" oninput="UI_CACHE.mqCustomBody=this.value" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(bodyVal) + '</textarea>' +
-          '<div class="actions" style="margin-top:6px">' + renderStatusSpan('mqTemplateMsg') + '</div>' +
+          '<div class="actions" style="margin-top:6px">' +
+            '<button type="button" class="btn btn-action" id="resetMqTemplateBtn" style="padding:4px 10px;font-size:12px" onclick="resetMidQuarterTemplate()"' + tipAttrs('Restores the default subject and message text for Mid-Quarter TA Check-In invite emails.') + '>▶ Reset Default Text</button>' +
+            renderStatusSpan('mqTemplateMsg') + '</div>') +
         '</div>' +
       '</div>';
     }
@@ -3847,6 +3727,9 @@
         : '';
 
       const noticeText = String(audit.noticeText || '');
+      // The next-step banner and the empty table send people to this button only when no students are loaded.
+      const a1Task = ((d.metrics && d.metrics.tasks) || []).find(x => x && x.key === 'advisorCommitteeAudit');
+      const noStudentsLoaded = Number(audit.totalEvaluated || 0) === 0 || Boolean(a1Task && Number(a1Task.total || 0) === 0);
       const copyEmailTip = 'Copies the departmental Advisor & Committee Audit email draft below to your clipboard ready to paste into your email client.';
       const copyListTip = 'Copies the comma-separated @uw.edu email addresses of all currently flagged students to your clipboard.';
       const recordTip = 'Keeps a dated record of this departmental audit notice (the flagged students and the quarter deadline), so student profiles show the audit status and the Policy 3.7 form starts with these details.';
@@ -3859,8 +3742,8 @@
           '</div>' +
           '<p class="muted" style="margin:0 0 6px">Checks <strong>' + Number(audit.activeCount || 0) + '</strong> active and <strong>' + Number(audit.onLeaveCount || 0) + '</strong> on-leave students. Post-MA PhD students (UW MA/MS on record or Year 3+) need an active doctoral committee; disbanded committees do not count. ' + esc(lastSentTxt) + '.</p>' +
           '<div class="actions" style="margin-top:0;gap:6px">' +
-            '<button type="button" class="btn btn-preview" onclick="openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 so you can run Sync Continuing Roster from MyGrad before auditing.') + '>▸ Preview A2 MyGrad Sync</button>' +
-            '<button type="button" class="btn btn-preview" onclick="loadDashboard()"' + tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>▸ Preview Refresh Audit</button>' +
+            '<button type="button" class="btn btn-preview' + (noStudentsLoaded ? '' : ' uw-adv-only') + '" onclick="openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 so you can run Sync Continuing Roster from MyGrad before auditing.') + '>▸ Preview A2 MyGrad Sync</button>' +
+            '<button type="button" class="btn btn-preview uw-adv-only" onclick="loadDashboard()"' + tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>▸ Preview Refresh Audit</button>' +
           '</div>' +
           tableHtml +
           resolvedHtml +
@@ -3876,8 +3759,9 @@
             '<button type="button" class="btn btn-action" id="recordAdvisorAuditBtn" onclick="recordAdvisorAuditSentFromLaunch(this)"' + tipAttrs(recordTip) + '>▶ Record Departmental Audit Sent</button>' +
             renderStatusSpan('advisorAuditMsg') +
           '</div>' +
-          '<label for="advisorAuditEmailDraft">Departmental Notice to PhD Students &amp; Faculty Email Lists</label>' +
-          '<textarea id="advisorAuditEmailDraft" rows="12" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(noticeText) + '</textarea>' +
+          foldHtml('advisorAuditEmailDraftFold', 'Read or edit the email',
+            '<label for="advisorAuditEmailDraft">Departmental Notice to PhD Students &amp; Faculty Email Lists</label>' +
+            '<textarea id="advisorAuditEmailDraft" rows="12" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(noticeText) + '</textarea>') +
         '</div>' +
       '</div>';
     }
@@ -4054,7 +3938,7 @@
           if (isDone) {
             msg = 'All guaranteed funding is covered and annual TA offers are accepted. Nothing left to do here — continue to Q1 before each quarter begins.';
           } else if (totOffers === 0) {
-            msg = 'No TA placements exist yet. Click Preview ASE Ranking below or Open Workbench to run ranking and draft placements.';
+            msg = 'No TA placements exist yet. Click Open Workbench below, then click Assign and Rank Applicants to Courses on the Applications tab.';
           } else if (uncovered > 0) {
             msg = plural(uncovered, 'guaranteed-funding quarter is', 'guaranteed-funding quarters are') + ' not covered yet. Click Open Workbench below to place those students first.';
           } else if (declined > 0) {
@@ -4205,7 +4089,7 @@
         if (res.masterSpreadsheetUrl) resources.push({ label: 'TA Allocation spreadsheet', url: res.masterSpreadsheetUrl });
         embeddedToolsHtml = buildStep0ToolsHtml(d);
       } else if (t.key === 'facultyReview') {
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(appUrl + '?view=faculty-update') + '"' + tipAttrs('Opens the Faculty Course Update page in a new tab, where instructors confirm existing Part II descriptions and criteria or propose edits and new courses.') + '>Open Faculty Course Update →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(appUrl + '?view=faculty-update') + '"' + tipAttrs('Opens the Faculty Course Update page in a new tab, where instructors confirm existing Part II descriptions and criteria or propose edits and new courses.') + '>Open Faculty Course Update →</a>');
         actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the ASE Document Editor in a new tab to approve, revise or reject pending faculty course change requests.') + '>Open Pending Requests (ASE Document Editor) →</a>');
         resources.push({ label: 'ASE Document (Part II Courses)', url: appUrl + '?view=ase-doc' });
         if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
@@ -4215,7 +4099,7 @@
         const pubTip = 'Joins the Part I Google Doc with the active Part II courses and criteria into a fixed, versioned Google Doc and PDF in Google Drive, records the new version, and marks task A4 complete (asks you to confirm first).';
         actions.push('<button type="button" class="btn btn-action" id="publishAseBtn" onclick="publishAseFromLaunch()"' + tipAttrs(pubTip, 'Recorded on the Cycle_Snapshots tab; updates Published_Version on the Cycles tab.') + '>▶ Publish Official ASE Document <span class="fresh-meta">· ' + esc(pubLbl) + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the ASE Document Editor in a new tab to review faculty proposals, check forecast mapping gaps, or publish with your own release note.') + '>Open ASE Document Editor →</a>');
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(appUrl + '?view=ase-doc') + '"' + tipAttrs('Opens the public ASE Document page in a new tab, showing Part I, the Part II courses and the history of published versions.') + '>Open Published ASE Document →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(appUrl + '?view=ase-doc') + '"' + tipAttrs('Opens the public ASE Document page in a new tab, showing Part I, the Part II courses and the history of published versions.') + '>Open Published ASE Document →</a>');
         actions.push(renderStatusSpan('publishAseMsg'));
         if (res.part1DocUrl) resources.push({ label: 'ASE Document Part I (Google Doc)', url: res.part1DocUrl });
         if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
@@ -4223,17 +4107,21 @@
         embeddedToolsHtml = buildAsePublishedToolsHtml(d);
       } else if (t.key === 'applicationsAndFunding') {
         const viewedCid = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
-        const wbUrl = workbenchUrl(appUrl, viewedCid);
+        const wbUrl = workbenchUrl(appUrl, viewedCid) + '&tab=applications#applications';
+        const fundingToVerify = Number(t.fundingFlaggedApps || (t.breakdown && t.breakdown.fundingFlaggedApps) || 0) + Number(t.ledgerNeedsReview || (t.breakdown && t.breakdown.ledgerNeedsReview) || 0) > 0;
         const applyPreviewUrl = appUrl + '?view=apply' + (viewedCid ? ('&cycle=' + encodeURIComponent(viewedCid)) : '');
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(applyPreviewUrl) + '"' + tipAttrs('Opens the Student TA Application Form for ' + yearName(viewedCid) + ' in a new tab (the academic year you are looking at on MyAnthGrad).') + '>Open Student Application Form →</a>');
-        actions.push('<button type="button" class="btn btn-preview" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Opens task A2 and lists the funding ledger entries waiting to be verified, so you can check the funding letters and approve autumn, winter and spring funding.') + '>▸ Preview Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(applyPreviewUrl) + '"' + tipAttrs('Opens the Student TA Application Form for ' + yearName(viewedCid) + ' in a new tab (the academic year you are looking at on MyAnthGrad).') + '>Open Student Application Form →</a>');
+        actions.push('<button type="button" class="btn btn-preview' + (fundingToVerify ? '' : ' uw-adv-only') + '" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Opens task A2 and lists the funding ledger entries waiting to be verified, so you can check the funding letters and approve autumn, winter and spring funding.') + '>▸ Preview Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Open Workbench to Verify →</a>');
-        resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
+        resources.push({ label: 'ASE Part I Sections C & D', url: appUrl + '?view=ase-doc&section=C' });
         if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review spreadsheet', url: res.gradReviewSheetUrl });
         embeddedToolsHtml = buildStep3ToolsHtml(d);
       } else if (t.key === 'rankAndSendOffers') {
-        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and send Annual TA Offers.') + '>Open Workbench →</a>');
+        const a6Offers = d.annualOffers || t.annualSummary || {};
+        const noPlacementsYet = Number(a6Offers.totalStudents || t.total || 0) === 0;
+        // Before the first ranking, open the tab that has the ranking button.
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID) + (noPlacementsYet ? '&tab=applications#applications' : '');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to assign and rank applicants to courses, check guaranteed funding, edit assignments, and send Annual TA Offers.') + '>Open Workbench →</a>');
         resources.push({ label: 'ASE Ranking Rules (Section C)', url: appUrl + '?view=ase-doc&section=C' });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
@@ -4243,7 +4131,7 @@
           actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(grLinks.programUrl) + '"' + tipAttrs('Opens the Annual Review page of Graduate Review in a new tab to review advisor submissions and move completed annual reviews forward.') + '>Open Annual Review ↗</a>');
         }
         if (grLinks.coordinatorUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(grLinks.coordinatorUrl) + '"' + tipAttrs('Opens the Subfield Coordinator Summary of Graduate Review in a new tab.') + '>Open Subfield Summary ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(grLinks.coordinatorUrl) + '"' + tipAttrs('Opens the Subfield Coordinator Summary of Graduate Review in a new tab.') + '>Open Subfield Summary ↗</a>');
         }
         if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
           resources.push({ label: 'Graduate Review spreadsheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
@@ -4276,8 +4164,8 @@
             qOpts.map(q => '<option value="' + esc(q) + '"' + (q === selQ ? ' selected' : '') + '>' + esc(q === 'ALL' ? 'All active quarters' : q) + '</option>').join('') +
           '</select>';
         actions.push(qSelectHtml);
-        actions.push('<button type="button" class="btn btn-action" id="sendMqInvitesBtn" onclick="sendMidQuarterInvitesFromLaunch(this)"' + (pendingCnt === 0 ? ' disabled' : '') + tipAttrs('Sends a personal Mid-Quarter TA Check-In invitation, with a private link, to active TAs in the selected quarter who have not yet submitted (uses the subject and message you edited above; in Safe Mode the emails go only to the coordinator).') + '>' + formatMqInviteBtnInner(pendingCnt, fr.midQuarterCheckInLabel || 'never updated') + '</button>');
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(appUrl + '?view=mid-quarter-checkin') + '"' + tipAttrs('Opens the Mid-Quarter TA Check-In Form in a new tab (staff who open it without a personal link see a preview).') + '>Open Check-In Form →</a>');
+        actions.push('<button type="button" class="btn btn-action" id="sendMqInvitesBtn" onclick="sendMidQuarterInvitesFromLaunch(this)"' + (pendingCnt === 0 ? ' disabled' : '') + tipAttrs('Sends a personal Mid-Quarter TA Check-In invitation, with a private link, to active TAs in the selected quarter who have not yet submitted (uses the subject and message in the invitation email above; in Safe Mode the emails go only to the coordinator).') + '>' + formatMqInviteBtnInner(pendingCnt, fr.midQuarterCheckInLabel || 'never updated') + '</button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(appUrl + '?view=mid-quarter-checkin') + '"' + tipAttrs('Opens the Mid-Quarter TA Check-In Form in a new tab (staff who open it without a personal link see a preview).') + '>Open Check-In Form →</a>');
         actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Mid-Quarter Check-Ins tab of the Workbench in a new browser tab to read responses, view timesheets and save private coordinator notes.') + '>Open Check-In Responses on Workbench →</a>');
         actions.push(renderStatusSpan('mqInviteMsg'));
         resources.push({ label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin' });
@@ -4292,7 +4180,7 @@
           actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" id="openReleaseFromQ4" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Release page of Graduate Review in a new tab to check follow-up flags and release instructor feedback.') + '>Open Release ↗</a>');
         }
         if (grLinks.homeUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the read-only course feedback page of Graduate Review in a new tab.') + '>Open Read-Only Course Feedback ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the read-only course feedback page of Graduate Review in a new tab.') + '>Open Read-Only Course Feedback ↗</a>');
         }
         if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
           resources.push({ label: 'Graduate Review spreadsheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
@@ -4303,7 +4191,7 @@
         embeddedToolsHtml = buildCourseFeedbackToolsHtml(t, d);
       } else if (t.key === 'evaluationsAndTimesheets') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation app and sync signed evaluation PDFs back.') + '>Open TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav uw-adv-only" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation app and sync signed evaluation PDFs back.') + '>Open TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
         if (res.taEvalWebAppUrl) resources.push({ label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl });
         if (res.taEvalSheetUrl) resources.push({ label: 'TA Evaluation spreadsheet', url: res.taEvalSheetUrl });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master Timesheet Template', url: res.masterTimesheetUrl });
@@ -4314,12 +4202,12 @@
       embeddedToolsHtml = buildTaskOutstandingHtml(t, d) + embeddedToolsHtml;
 
       const resHtml = resources.length
-        ? '<div class="task-res-links"><span class="muted">Resources:</span>' +
+        ? foldHtml('taskRes_' + t.key, 'Reference links <span class="muted">(' + resources.length + ')</span>', '<div class="task-res-links">' +
             resources.map(r => {
               const safeRUrl = safeHref(r && r.url);
               return safeRUrl ? ('<a target="_blank" rel="noopener noreferrer" href="' + esc(safeRUrl) + '">' + esc(r.label) + ' ↗</a>') : ('<span>' + esc(r.label) + '</span>');
             }).join('') +
-          '</div>'
+          '</div>', 'task-res-fold')
         : '';
 
       const codeLbl = t.cadenceCode || (Number(t.step) <= 7 ? ('A' + t.step) : ('Q' + (Number(t.step) - 7)));
@@ -5603,6 +5491,7 @@
           const evalTarget = document.getElementById('subEvalDeadlines') ||
             document.getElementById('subEvalPush') ||
             document.getElementById('taskRow_evaluationsAndTimesheets');
+          openFoldsIn(evalTarget);
           if (evalTarget) {
             if (typeof uwScrollIntoView === 'function') uwScrollIntoView(evalTarget, { block: 'center' });
             else if (evalTarget.scrollIntoView) evalTarget.scrollIntoView({ behavior: 'auto', block: 'center' });
