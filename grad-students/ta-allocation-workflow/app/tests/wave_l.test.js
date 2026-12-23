@@ -157,9 +157,13 @@ test('L8: bookmarklet norm() and studentFields() coerce numeric Kendo Grid value
 
   const namePartsStart = bkSrc.indexOf('function nameParts(');
   const namePartsEnd = bkSrc.indexOf('\nfunction ', namePartsStart + 10);
+  const prefStart = bkSrc.indexOf('function extractPreferredFirst(');
+  const prefEnd = bkSrc.indexOf('\nfunction ', prefStart + 10);
+  assert(prefStart !== -1 && prefEnd > prefStart);
   const snippet = [
     bkSrc.slice(startNorm, endNorm),
     bkSrc.slice(namePartsStart, namePartsEnd),
+    bkSrc.slice(prefStart, prefEnd),
     bkSrc.slice(startSf, endSf),
     'module.exports = { norm, studentFields };'
   ].join('\n');

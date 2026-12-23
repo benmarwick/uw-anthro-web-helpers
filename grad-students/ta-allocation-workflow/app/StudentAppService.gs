@@ -415,7 +415,11 @@ function isTruthyYes_(val) {
  * names) cleanly, preferring `preferredFirst` when supplied.
  */
 function parseMyGradName_(rawName, preferredFirst) {
-  const pref = String(preferredFirst || '').trim();
+  let pref = String(preferredFirst || '').trim().replace(/\s+/g, ' ');
+  if (pref.indexOf(',') !== -1) {
+    const afterPref = pref.slice(pref.indexOf(',') + 1).trim();
+    pref = afterPref ? (afterPref.split(/\s+/)[0] || '') : '';
+  }
   const s = String(rawName || '').trim().replace(/\s+/g, ' ');
   if (!s) {
     return { firstName: pref, lastName: '', legalFirst: '' };
@@ -426,6 +430,11 @@ function parseMyGradName_(rawName, preferredFirst) {
     const restPart = s.slice(idx + 1).trim();
     const firstToks = restPart ? restPart.split(/\s+/) : [];
     const legalFirst = firstToks[0] || '';
+    const lastWords = lastPart ? lastPart.split(/\s+/).filter(Boolean) : [];
+    const prefLow = pref.toLowerCase();
+    if (pref && lastWords.length > 1 && prefLow === lastWords[0].toLowerCase() && prefLow !== legalFirst.toLowerCase()) {
+      pref = '';
+    }
     return {
       firstName: pref || legalFirst,
       lastName: lastPart,

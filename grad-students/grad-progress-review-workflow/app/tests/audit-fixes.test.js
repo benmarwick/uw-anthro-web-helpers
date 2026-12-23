@@ -578,6 +578,23 @@ test('Section 3 MUSTFIX #7: importMyGradPrefill preserves existing milestones/co
   assert.equal(added.Courses_JSON, '[]');
 });
 
+test('importMyGradPrefill normalizes malformed "Last,First" and multi-word surname Preferred_First values', () => {
+  const h = makeSpreadsheetHarness();
+  h.newRequest(ADMIN);
+  h.ctx.importMyGradPrefill({
+    type: 'mygrad-data', mode: 'prefill',
+    students: [
+      { email: 'marenal@uw.edu', name: 'Lujan Aranda,Maren', preferredFirst: 'Lujan', program: 'PHD', entryQuarter: 'AUT2022' },
+      { email: 'tessah5@uw.edu', name: 'Herbert,Tessa Maria', preferredFirst: 'Herbert,Tessa', program: 'PHD', entryQuarter: 'AUT2026' },
+      { email: 'nick@uw.edu', name: 'Predoc,Alex', preferredFirst: 'Lex', program: 'PHD', entryQuarter: 'AUT2025' }
+    ]
+  });
+  const rows = h.rows('Students');
+  assert.equal(rows.find(r => r.Email === 'marenal@uw.edu').Preferred_First, 'Maren');
+  assert.equal(rows.find(r => r.Email === 'tessah5@uw.edu').Preferred_First, 'Tessa');
+  assert.equal(rows.find(r => r.Email === 'nick@uw.edu').Preferred_First, 'Lex');
+});
+
 /* ---------- MUSTFIX #9: Authorization, DLQ, Alerting ---------- */
 
 test('MUSTFIX #9: releaseQuarter and releaseRecords reject unauthorized UW users without logging Audit_Log', () => {
