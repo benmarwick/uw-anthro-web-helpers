@@ -514,6 +514,10 @@
             <button type="button" id="btnParseFunding" class="btn secondary sm" onclick="runFundingOcr()"
                     data-tip="Reads the funding offer letters that applicants uploaded for this academic year and that have not yet been read. The quarters in each letter are compared with what the student reported, and any difference is marked for the Graduate Program Coordinator to check. This takes 10 to 30 seconds."
                     aria-label="Read the uploaded funding offer letters">Read Funding Letters <span class="muted" id="ageParseFunding" style="font-weight:400"></span></button>
+            <button type="button" id="btnAssignRank" class="btn sm" onclick="openRankingPreview(this)" disabled
+                    data-tip="Ranks the submitted applications for this academic year by the ASE Document rules and proposes a TA for each open place. You see a preview first, and nothing is saved until you confirm. No email is sent."
+                    data-tip-adv="Writes the Ranked_Applicants tab and PROPOSED rows on the Assignments tab."
+                    aria-label="Assign and rank applicants to courses">Assign and Rank Applicants to Courses</button>
             <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(true)" data-tip="Unfold full application details for every visible student row." aria-label="Expand all application details">Expand All</button>
             <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(false)" data-tip="Collapse all unfolded application detail panels." aria-label="Collapse all application details">Collapse All</button>
           </div>
@@ -1135,6 +1139,27 @@
     </div>
   </div>
 
+  <!-- RANKING PREVIEW: opened from the Applications tab -->
+  <div id="rankingModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rankingModalTitle">
+    <div class="modal-box" style="max-width:760px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="rankingModalTitle" style="margin:0;color:var(--primary)">Assign and Rank Applicants to Courses</h3>
+        <button type="button" class="btn secondary sm" onclick="closeRankingModal()" data-tip="Close without saving anything" aria-label="Close the ranking preview">Close</button>
+      </div>
+      <div id="rankingModalBody" style="max-height:60vh;overflow-y:auto"></div>
+      <div id="rankingModalStatus" class="ts-bridge-status" style="margin-top:8px" role="status" aria-live="polite"></div>
+      <div class="row" style="margin-top:12px">
+        <span class="muted" style="font-size:11.5px">Saving adds draft assignments only. No email is sent.</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closeRankingModal()" data-tip="Close without saving anything" aria-label="Cancel the ranking">Cancel</button>
+          <button type="button" class="btn ok" id="rankingConfirmBtn" onclick="confirmRanking(this)"
+                  data-tip="Saves the ranked list and the draft assignments shown above, then opens Course Fill &amp; Ranked Pool."
+                  aria-label="Save the ranking and draft assignments">Save Ranking and Draft Assignments</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- POOL CANDIDATE DECISION REASON MODAL (WAVE AB2/AB3) -->
   <div id="poolDecisionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="poolDecisionModalTitle">
     <div class="modal-box" style="max-width:580px">
@@ -1711,14 +1736,14 @@
         };
       }
 
-      // 7. Applications are in and nothing is assigned yet: the ranking is run on Launch.
+      // 7. Applications are in and nothing is assigned yet: run the ranking.
       const submitted = countWhere(applications, r => String(r.status || '').toUpperCase() === 'SUBMITTED');
       if (submitted > 0 && assignments.length === 0) {
         return {
           tab: 'applications',
-          text: plural(submitted, 'application is', 'applications are') + ' in and no TA has been assigned yet. The ranking is run on MyAnthGrad.',
-          launchSection: 'rankAndSendOffers',
-          launchLabel: 'Run the ranking on MyAnthGrad'
+          text: plural(submitted, 'application is', 'applications are') + ' in and no TA has been assigned yet. Use Assign and Rank Applicants to Courses on the Applications tab.',
+          launchSection: '',
+          launchLabel: ''
         };
       }
 
@@ -1998,6 +2023,116 @@
       }).parseFundingLettersBatch(cid);
     }
 
+    // ----- Assign and Rank Applicants to Courses: preview, then save -----
+
+    let RANKING_PREVIEW = null;
+    let RANKING_SAVING = false;
+
+    function setRankingStatus(text, tone) {
+      const el = document.getElementById('rankingModalStatus');
+      if (!el) return;
+      el.textContent = text || '';
+      el.className = 'ts-bridge-status' + (text && tone ? (' ' + tone) : '');
+    }
+
+    function closeRankingModal() {
+      if (RANKING_SAVING) return;
+      const modal = document.getElementById('rankingModal');
+      if (modal) modal.classList.remove('open');
+      RANKING_PREVIEW = null;
+      setRankingStatus('', '');
+    }
+
+    function rankingReplacesDrafts() {
+      const box = document.getElementById('chkRankingReplace');
+      return Boolean(box && box.checked);
+    }
+
+    function rankingSlotsTableHtml(slots) {
+      if (!slots.length) return '<p class="muted" style="margin:8px 0">No open place can be filled. The ranked list is still brought up to date.</p>';
+      return '<table class="mini-table" style="margin-top:8px"><thead><tr><th>Quarter</th><th>Course</th><th>Place</th><th>Proposed TA</th><th>Guaranteed funding</th><th>Course fit</th></tr></thead><tbody>' +
+        slots.map(p => '<tr><td>' + esc(p.quarter) + '</td><td><strong>' + esc(p.course) + '</strong></td><td>' + esc(p.slotIndex) + '</td><td>' + (p.taEmail ? studentProfileLink(p.taName || p.taEmail, p.taEmail) : esc(p.taName || '')) + '</td><td>' + esc(p.funded || 'No') + '</td><td>' + esc(p.strength || '') + '</td></tr>').join('') +
+        '</tbody></table>';
+    }
+
+    function rankingPreviewHtml(res, replaceDrafts, lettersNotRead) {
+      const ready = res.readiness || {};
+      const sum = res.summary || {};
+      const checks = [];
+      if (lettersNotRead > 0) checks.push(plural(lettersNotRead, 'funding letter has', 'funding letters have') + ' not been read yet. Use Read Funding Letters first.');
+      if (ready.fundingFlaggedCount > 0) checks.push(plural(ready.fundingFlaggedCount, 'application has', 'applications have') + ' guaranteed funding to check.');
+      if (ready.seniorityMismatchCount > 0) checks.push(plural(ready.seniorityMismatchCount, 'application has', 'applications have') + ' a seniority level that differs from the student record.');
+      if (ready.policy37BlockedCount > 0) checks.push(plural(ready.policy37BlockedCount, 'applicant is', 'applicants are') + ' left out because of UW Policy 3.7.');
+      if (ready.draftCount > 0) checks.push(plural(ready.draftCount, 'draft application is', 'draft applications are') + ' left out.');
+      (res.warnings || []).forEach(w => checks.push(typeof w === 'string' ? w : String((w && w.message) || '')));
+      const kept = Array.isArray(res.keptDecisions) ? res.keptDecisions : [];
+      const slots = (replaceDrafts ? res.previewSlotsIfReplace : res.previewSlots) || [];
+      const added = Number(replaceDrafts ? sum.newSlotsIfReplace : sum.newSlotsKeepAll) || 0;
+      const untouched = Number(replaceDrafts ? sum.protectedSlotCount : sum.existingSlotCount) || 0;
+      const replaceable = Number(sum.replaceableProposedCount || 0);
+      return '<div class="dec-summary-box">' +
+          '<div><strong>' + esc(yearName(res.cycleId)) + ':</strong> ' + plural(Number(ready.submittedCount || 0), 'submitted application', 'submitted applications') + ', ' +
+            plural(Number(ready.forecastCourseCount || 0), 'course', 'courses') + ', ' + plural(Number(ready.forecastSlotCount || 0), 'TA place', 'TA places') + '.</div>' +
+          '<div><strong>If you save:</strong> ' + plural(added, 'draft assignment is', 'draft assignments are') + ' added' +
+            (replaceDrafts ? (', ' + plural(replaceable, 'earlier draft is', 'earlier drafts are') + ' replaced') : '') +
+            ', and ' + plural(untouched, 'existing assignment stays', 'existing assignments stay') + ' as ' + (untouched === 1 ? 'it is' : 'they are') + '.</div>' +
+        '</div>' +
+        (checks.length ? '<div class="dec-p37-warn"><strong>Check before saving:</strong><ul style="margin:4px 0 0;padding-left:18px">' + checks.filter(Boolean).map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>' : '') +
+        (kept.length ? '<details style="margin-top:8px"><summary>' + plural(Number(sum.keptDecisionCount || kept.length), 'earlier decision', 'earlier decisions') + ' of yours will be followed</summary><ul style="margin:4px 0 0;padding-left:18px">' +
+          kept.map(k => '<li>' + esc(k.student) + ', ' + esc(k.course) + ' (' + esc(k.quarter) + '): ' + esc(k.decision) + '</li>').join('') + '</ul></details>' : '') +
+        (replaceable > 0 ? '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" id="chkRankingReplace" style="width:auto;margin-top:2px" onchange="renderRankingPreview()"' + (replaceDrafts ? ' checked' : '') + '><span>Replace ' + plural(replaceable, 'earlier draft', 'earlier drafts') + ' that you have not sent, edited or noted</span></label>' : '') +
+        rankingSlotsTableHtml(slots) +
+        (added > slots.length ? '<p class="muted">Showing the first ' + slots.length + ' of ' + added + '.</p>' : '');
+    }
+
+    function renderRankingPreview() {
+      if (!RANKING_PREVIEW) return;
+      const lettersNotRead = countWhere(WB && WB.workbenchApplications, r => r && String(r.fundingStatus || '').toUpperCase() === 'PENDING_OCR');
+      document.getElementById('rankingModalBody').innerHTML = rankingPreviewHtml(RANKING_PREVIEW, rankingReplacesDrafts(), lettersNotRead);
+    }
+
+    function openRankingPreview(btn) {
+      if (DIRTY_IDS && DIRTY_IDS.size > 0) {
+        setActionBanner('err', 'Save your edited assignment rows first. The ranking reloads this page and would lose them.');
+        return;
+      }
+      const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : ACTIVE_CYCLE_ID;
+      setBtnBusy(btn, true, 'Working out the ranking...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        document.getElementById('rankingModalBody').innerHTML = '';
+        RANKING_PREVIEW = res;
+        renderRankingPreview();
+        setRankingStatus('', '');
+        document.getElementById('rankingModal').classList.add('open');
+        const confirmBtn = document.getElementById('rankingConfirmBtn');
+        if (confirmBtn && confirmBtn.focus) confirmBtn.focus();
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        setActionBanner('err', 'The ranking could not be worked out: ' + (e && e.message ? e.message : String(e)));
+      }).previewRankingForCycle(cid, { replaceUnsentProposed: false });
+    }
+
+    function confirmRanking(btn) {
+      if (!RANKING_PREVIEW || RANKING_SAVING) return;
+      const cid = RANKING_PREVIEW.cycleId;
+      RANKING_SAVING = true;
+      setBtnBusy(btn, true, 'Saving...');
+      setRankingStatus('Saving the ranked list and the draft assignments...', 'info');
+      google.script.run.withSuccessHandler(res => {
+        RANKING_SAVING = false;
+        setBtnBusy(btn, false);
+        closeRankingModal();
+        const sum = (res && res.summary) || {};
+        setActionBanner('ok', 'Ranking saved: ' + plural(Number(sum.addedSlots || 0), 'draft assignment', 'draft assignments') + ' added. No email was sent.');
+        loadWorkbench(cid, null, () => switchTab('fill'), true);
+      }).withFailureHandler(e => {
+        RANKING_SAVING = false;
+        setBtnBusy(btn, false);
+        setRankingStatus('The ranking did not finish: ' + (e && e.message ? e.message : String(e)) + ' Reload the page to see what was saved before you try again.', 'err');
+      }).runRankingForCycleFromLaunch(cid, { replaceUnsentProposed: rankingReplacesDrafts() });
+    }
+
     async function runAutoFillInstructors() {
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       const ok = await uwConfirm({
@@ -2075,6 +2210,7 @@
           ['batchEmailModal', closeBatchEmailModal],
           ['annualOffersModal', closeAnnualOffersModal],
           ['taEvalModal', closeTaEvalModal],
+          ['rankingModal', closeRankingModal],
           ['poolDecisionModal', closePoolDecisionModal],
           ['decisionHistoryModal', closeDecisionHistoryModal]
         ];
@@ -3882,14 +4018,14 @@
       return '<div class="asg-chips">' + chips.join('') + '</div>';
     }
 
-    // Wave AS item 3: an empty list says why it is empty and where the step that fills it is done.
-    function launchRankingLinkHtml() {
-      return 'The ranking is run on MyAnthGrad: <a class="ase-link" target="_top" href="' + esc(launchUrlFor('rankAndSendOffers')) + '">Run the ranking on MyAnthGrad →</a>';
+    // Wave AS item 3: an empty list says why it is empty and which button fills it.
+    function rankingLinkHtml() {
+      return 'Use Assign and Rank Applicants to Courses on the Applications tab. <button type="button" class="btn secondary sm" data-wb-action="switch-tab" data-tab="applications">Show Applications</button>';
     }
 
     function assignmentsEmptyStateHtml(totalAssignments) {
       if (Number(totalAssignments || 0) > 0) return 'No assignments match these filters.';
-      return 'No TA has been assigned yet for this academic year. ' + launchRankingLinkHtml();
+      return 'No TA has been assigned yet for this academic year. ' + rankingLinkHtml();
     }
 
     function statusCellFillClass(status) {
@@ -4716,7 +4852,7 @@
             '<div class="ranked-sub">' +
             (hasAnyTableRows
               ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group and Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + emptyRankedRow + subRows + overrideSectionHtml + '</tbody></table>'
-              : '<div style="padding:10px" class="muted">No ranked applicants yet for ' + courseTipSpan(c.course, false) + ' (' + esc(c.quarter) + '). ' + launchRankingLinkHtml() + '</div>') +
+              : '<div style="padding:10px" class="muted">No ranked applicants yet for ' + courseTipSpan(c.course, false) + ' (' + esc(c.quarter) + '). ' + rankingLinkHtml() + '</div>') +
             '</div></td></tr>';
         }
         return html;
@@ -6809,7 +6945,7 @@
         const rankingNote = hasRanking ? ' Ranked lists already built keep the earlier level until the ranking is run again.' : '';
         if (r && r.changed) {
           setActionBanner('ok', 'Seniority saved as ' + r.seniority + ' (was ' + (r.previous || 'blank') + ').' + rankingNote,
-            hasRanking ? [{ label: 'Run the ranking on MyAnthGrad', href: launchUrlFor('rankAndSendOffers') }] : null);
+            hasRanking ? [{ label: 'Assign and Rank Applicants Again', onClick: () => openRankingPreview(document.getElementById('btnAssignRank')) }] : null);
         } else {
           setActionBanner('ok', 'The application already says ' + seniority + ', so nothing was changed.');
         }
@@ -6930,6 +7066,8 @@
       const fundedCnt = all.filter(r => r && r.hasGuaranteedFunding).length;
       const reviewCnt = all.filter(r => r && applicationFundingNeedsCheck(r)).length;
       const mismatchCnt = all.filter(r => r && r.seniorityMismatch).length;
+      const rankBtn = document.getElementById('btnAssignRank');
+      if (rankBtn && !rankBtn.querySelector('.uw-spin')) rankBtn.disabled = submittedCnt === 0;
       const sumEl = document.getElementById('appsSummaryCounts');
       if (sumEl) {
         sumEl.innerHTML =

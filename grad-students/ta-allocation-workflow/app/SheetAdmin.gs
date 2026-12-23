@@ -380,6 +380,49 @@ function classifyExistingAssignmentSlots_(existingAsg, proposedAssignments) {
   };
 }
 
+function rankingPreviewSlot_(p) {
+  return {
+    quarter: p.Quarter,
+    course: p.Course_Code,
+    slotIndex: p.Slot_Index,
+    taName: p.TA_Name,
+    taEmail: p.TA_Email,
+    funded: p.Guaranteed_Funding_Quarter,
+    strength: p.Credential_Strength
+  };
+}
+
+/** Pure helper: the coordinator decisions a ranking run follows, for the preview. */
+function listKeptRankingDecisions_(constraints) {
+  return Object.keys(constraints.decisions).map(function (key) {
+    const row = constraints.latestDecisionRows[key];
+    return {
+      student: String(row.Student_Name || row.Student_Email || '').trim(),
+      course: String(row.Course_Code || '').trim(),
+      quarter: String(row.Quarter || '').trim(),
+      decision: constraints.decisions[key] === 'REMOVED' ? 'removed from the course' : 'kept on the waitlist'
+    };
+  });
+}
+
+/** Pure helper: earlier ranked rows of students who keep a slot but were not ranked for that course this time. */
+function priorRankRowsForHeldStudents_(priorRows, newRows, held) {
+  const keysOf = function (r) {
+    const place = normalizeQuarterKey_(r.Quarter) + '|' + normCodeKey_(r.Course) + '|';
+    return { email: place + normalizeRankedEmailKey_(r.Email), name: place + normalizeRankedStudentNameKey_(r.Applicant_Name) };
+  };
+  const ranked = {};
+  newRows.forEach(function (r) { const k = keysOf(r); ranked[k.email] = true; ranked[k.name] = true; });
+  return priorRows.filter(function (r) {
+    const k = keysOf(r);
+    if (ranked[k.email] || ranked[k.name]) return false;
+    return held.some(function (h) {
+      const place = h.quarterKey + '|' + h.courseKey + '|';
+      return h.email ? place + h.email === k.email : place + h.nameKey === k.name;
+    });
+  });
+}
+
 /**
  * Wave AO3 (AN2): Cycle-scoped, script-locked ASE filtering and ranking engine
  * supporting dry-run preview (`dryRun: true`) and live write (`dryRun: false`)
@@ -437,7 +480,7 @@ function runRankingForCycle_(requestedCycleId, options) {
 
     const rawForecastAll = readLiveForecastRows_();
     const rawForecast = filterForecastRowsForCycle_(rawForecastAll, cycle);
-    const forecast = rawForecast.map(function (r) {
+    const forecastAllCourses = rawForecast.map(function (r) {
       const p = String(r.Prefix || '').trim();
       const n = String(r['Course #'] || '').trim();
       const q = String(r.Quarter || '').trim();
@@ -453,6 +496,10 @@ function runRankingForCycle_(requestedCycleId, options) {
         tasNeeded: Number(r['# TAs'] || 0)
       };
     }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+    // Courses the coordinator deleted from Course Fill for this academic year stay out of the ranking.
+    const forecast = typeof filterExcludedCourseFill_ === 'function'
+      ? filterExcludedCourseFill_(forecastAllCourses, cycle.Cycle_ID, getSettings_())
+      : forecastAllCourses;
     const forecastSlotCount = forecast.reduce(function (sum, c) { return sum + Number(c.tasNeeded || 0); }, 0);
 
     const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
@@ -522,12 +569,22 @@ function runRankingForCycle_(requestedCycleId, options) {
       };
     });
 
-    const out = runAllocationAlgorithm_(preparedApps, forecast);
-
     const existingAsg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (x) {
       return String(x.Cycle_ID) === String(cycle.Cycle_ID);
     });
-    const slotPlan = classifyExistingAssignmentSlots_(existingAsg, out.proposedAssignments);
+    const decisionRows = readTabObjects_(CONFIG.TABS.ASSIGNMENT_DECISION_LOG).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() === String(cycle.Cycle_ID);
+    });
+    const slotPlan = classifyExistingAssignmentSlots_(existingAsg, []);
+    const replaceableIds = slotPlan.replaceableRows.map(function (r) { return r.rowIndex; });
+    const protectedAsg = existingAsg.filter(function (x) { return replaceableIds.indexOf(x._rowNumber || null) === -1; });
+    const rankKeeping = function (rowsToKeep) {
+      return runAllocationAlgorithm_(preparedApps, forecast, buildRankingConstraints_(rowsToKeep, decisionRows));
+    };
+    const out = rankKeeping(replaceUnsentProposed ? protectedAsg : existingAsg);
+    const outKeepAll = replaceUnsentProposed && dryRun ? rankKeeping(existingAsg) : out;
+    const outIfReplace = !replaceUnsentProposed && dryRun && replaceableIds.length ? rankKeeping(protectedAsg) : out;
+    const keptDecisions = listKeptRankingDecisions_(buildRankingConstraints_([], decisionRows));
 
     const readiness = {
       submittedCount: appRows.length,
@@ -547,9 +604,10 @@ function runRankingForCycle_(requestedCycleId, options) {
         summary: {
           rankedRowCount: out.rankedResults.length,
           proposedSlotCount: out.proposedAssignments.length,
-          newSlotsToAdd: replaceUnsentProposed ? slotPlan.newSlotsIfReplace : slotPlan.newSlotsKeepAll,
-          newSlotsKeepAll: slotPlan.newSlotsKeepAll,
-          newSlotsIfReplace: slotPlan.newSlotsIfReplace,
+          newSlotsToAdd: out.proposedAssignments.length,
+          newSlotsKeepAll: outKeepAll.proposedAssignments.length,
+          newSlotsIfReplace: outIfReplace.proposedAssignments.length,
+          keptDecisionCount: keptDecisions.length,
           existingSlotCount: slotPlan.totalExisting,
           preservedSlotCount: replaceUnsentProposed ? slotPlan.protectedCount : slotPlan.totalExisting,
           protectedSlotCount: slotPlan.protectedCount,
@@ -559,31 +617,30 @@ function runRankingForCycle_(requestedCycleId, options) {
         },
         displacements: out.displacements.slice(0, 20),
         warnings: out.warnings.slice(0, 20),
-        previewSlots: out.proposedAssignments.slice(0, 30).map(function (p) {
-          return {
-            quarter: p.Quarter,
-            course: p.Course_Code,
-            slotIndex: p.Slot_Index,
-            taName: p.TA_Name,
-            taEmail: p.TA_Email,
-            funded: p.Guaranteed_Funding_Quarter,
-            strength: p.Credential_Strength
-          };
-        })
+        keptDecisions: keptDecisions.slice(0, 30),
+        previewSlots: outKeepAll.proposedAssignments.slice(0, 200).map(rankingPreviewSlot_),
+        previewSlotsIfReplace: outIfReplace.proposedAssignments.slice(0, 200).map(rankingPreviewSlot_)
       };
     }
 
     // Write Ranked_Applicants for this cycle only (preserving any other cycles' ranked rows)
     const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
     const rankHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
-    const keptRankRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+    const allPriorRankRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS);
+    const keptRankRows = allPriorRankRows.filter(function (r) {
       return String(r.Cycle_ID || '').trim() !== String(cycle.Cycle_ID);
     });
     const newRankRows = out.rankedResults.map(function (r) {
       r.Cycle_ID = cycle.Cycle_ID;
       return r;
     });
-    const allRankRows = keptRankRows.concat(newRankRows);
+    // A student assigned by hand to a course they did not list has no newly ranked row: keep the earlier one.
+    const heldRankRows = priorRankRowsForHeldStudents_(
+      allPriorRankRows.filter(function (r) { return String(r.Cycle_ID || '').trim() === String(cycle.Cycle_ID); }),
+      newRankRows,
+      buildRankingConstraints_(replaceUnsentProposed ? protectedAsg : existingAsg, []).held
+    );
+    const allRankRows = keptRankRows.concat(newRankRows, heldRankRows);
     if (rankTab.getLastRow() > 1) rankTab.getRange(2, 1, rankTab.getLastRow() - 1, rankHeaders.length).clearContent();
     if (allRankRows.length) {
       rankTab.getRange(2, 1, allRankRows.length, rankHeaders.length).setValues(
@@ -915,6 +972,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseCycleAcademicYears_,
     filterForecastRowsForCycle_,
     classifyExistingAssignmentSlots_,
+    listKeptRankingDecisions_,
+    priorRankRowsForHeldStudents_,
     runRankingForCycle_,
     previewRankingForCycle,
     runRankingForCycleFromLaunch,

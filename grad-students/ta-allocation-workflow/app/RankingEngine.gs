@@ -648,11 +648,64 @@ function matchFundedStudentsToQuarterCourses_(fundedPool, qCourses) {
 }
 
 /**
+ * Pure helper: what a ranking run must keep. Reads this academic year's Assignments rows and the
+ * decision history and returns the `constraints` argument of runAllocationAlgorithm_.
+ * The latest decision for a student in a course and quarter is the one that counts.
+ */
+function buildRankingConstraints_(assignmentRows, decisionRows) {
+  const inactive = { DECLINED: true, CANCELLED: true, CANCELED: true };
+  const held = [];
+  const occupied = {};
+  (assignmentRows || []).forEach(function (r) {
+    if (!r) return;
+    const quarterKey = normalizeQuarterKey_(r.Quarter);
+    const courseKey = normCodeKey_(r.Course_Code);
+    if (!quarterKey || !courseKey) return;
+    const key = quarterKey + '|' + courseKey;
+    if (!occupied[key]) occupied[key] = {};
+    // A declined slot stays taken: the coordinator chooses the replacement on the Workbench.
+    occupied[key][Number(r.Slot_Index || 1)] = true;
+    if (inactive[String(r.Assignment_Status || '').trim().toUpperCase()]) return;
+    const email = normalizeRankedEmailKey_(r.TA_Email);
+    const nameKey = normalizeRankedStudentNameKey_(r.TA_Name);
+    if (!email && !nameKey) return;
+    held.push({ quarterKey: quarterKey, courseKey: courseKey, email: email, nameKey: nameKey, source: String(r.Assignment_Source || '').trim() });
+  });
+
+  const latest = {};
+  (decisionRows || []).forEach(function (r) {
+    if (!r) return;
+    const key = [normalizeQuarterKey_(r.Quarter), normCodeKey_(r.Course_Code), normalizeRankedEmailKey_(r.Student_Email)].join('|');
+    const prev = latest[key];
+    const byVersion = prev ? Number(r.Version_Number || 0) - Number(prev.Version_Number || 0) : 1;
+    if (byVersion > 0 || (byVersion === 0 && String(r.Recorded_At || '') >= String(prev.Recorded_At || ''))) latest[key] = r;
+  });
+  const decisions = {};
+  Object.keys(latest).forEach(function (key) {
+    const action = String(latest[key].Action_Type || '').trim().toUpperCase();
+    if (action === 'MOVE_TO_WAITLIST') decisions[key] = 'WAITLIST';
+    else if (action === 'REMOVE_FROM_COURSE') decisions[key] = 'REMOVED';
+  });
+  return { held: held, occupied: occupied, decisions: decisions, latestDecisionRows: latest };
+}
+
+/**
  * Core deterministic allocation algorithm (Pass 1A Bipartite Funded Matching -> Open Pool -> Pass 1B Displacement).
  * Pure function: takes prepared applicants[] and forecast[] and returns
  * { rankedResults, proposedAssignments, displacements, warnings }.
+ *
+ * Optional third argument `constraints` (from buildRankingConstraints_) keeps earlier work on a
+ * second run: slots already on Assignments stay as they are, a student who already has a slot in a
+ * quarter is not placed again that quarter, and coordinator decisions (moved to the waitlist,
+ * removed from the course) are followed. Without it the result is the same as before.
  */
-function runAllocationAlgorithm_(applicants, forecast) {
+function runAllocationAlgorithm_(applicants, forecast, constraints) {
+  const cons = constraints || {};
+  const heldRows = Array.isArray(cons.held) ? cons.held : [];
+  const occupiedSlots = cons.occupied || {};
+  const decisions = cons.decisions || {};
+  const hasConstraints = heldRows.length > 0 || Object.keys(occupiedSlots).length > 0 || Object.keys(decisions).length > 0;
+
   // Wave AI3: Deduplicate forecast entries by (normalizedCode, quarterKey) so
   // multi-section rows for the same course+quarter never emit duplicate ranked rows.
   const forecastByKey = {};
@@ -740,8 +793,37 @@ function runAllocationAlgorithm_(applicants, forecast) {
 
     qCourses.forEach(function (c) { courseSlots[c.normalizedCode] = []; });
 
+    // Slots already on Assignments use up places, and their students are taken for this quarter.
+    const heldInQuarter = heldRows.filter(function (h) { return h.quarterKey === qKey; });
+    const heldFor = function (a) {
+      const nameKey = normalizeRankedStudentNameKey_(a.name);
+      return heldInQuarter.filter(function (h) {
+        return h.email ? h.email === a.emailLower : Boolean(h.nameKey && h.nameKey === nameKey);
+      });
+    };
+    const takenSlots = function (c) { return occupiedSlots[qKey + '|' + c.normalizedCode] || {}; };
+    const openPlaces = {};
+    qCourses.forEach(function (c) {
+      openPlaces[c.normalizedCode] = Math.max(0, c.tasNeeded - Object.keys(takenSlots(c)).length);
+    });
+    const withoutCourses = function (a, blockedStates) {
+      const elig = {};
+      Object.keys(a.eligibilityMap || {}).forEach(function (ck) {
+        if (blockedStates.indexOf(decisions[[qKey, ck, a.emailLower].join('|')]) === -1) elig[ck] = a.eligibilityMap[ck];
+      });
+      return Object.assign({}, a, { eligibilityMap: elig });
+    };
+    // listedApps appear in the ranked pool; placeableApps may also be given a slot.
+    const listedApps = hasConstraints
+      ? eligibleApps.map(function (a) { return withoutCourses(a, ['REMOVED']); })
+      : eligibleApps;
+    const placeableApps = hasConstraints
+      ? eligibleApps.filter(function (a) { return !heldFor(a).length; })
+          .map(function (a) { return withoutCourses(a, ['REMOVED', 'WAITLIST']); })
+      : eligibleApps;
+
     // --- PASS 1A: Place Guaranteed-Funding Students via preference-weighted max-cardinality bipartite matching ---
-    const fundedPool = eligibleApps.filter(function (a) {
+    const fundedPool = placeableApps.filter(function (a) {
       return a.guaranteedFunding && a.guaranteedFunding[qKey] && (!a.available || a.available[qKey] !== false);
     }).sort(function (a, b) {
       if ((a.taCount <= 5) !== (b.taCount <= 5)) return (a.taCount <= 5) ? -1 : 1;
@@ -749,7 +831,9 @@ function runAllocationAlgorithm_(applicants, forecast) {
       return (a.timestampMs || 0) - (b.timestampMs || 0);
     });
 
-    const fundedMatches = matchFundedStudentsToQuarterCourses_(fundedPool, qCourses);
+    const fundedMatches = matchFundedStudentsToQuarterCourses_(fundedPool, qCourses.map(function (c) {
+      return Object.assign({}, c, { tasNeeded: openPlaces[c.normalizedCode] });
+    }));
     fundedPool.forEach(function (student, idx) {
       const cIdx = fundedMatches[idx];
       if (cIdx === undefined || cIdx < 0 || !qCourses[cIdx]) return;
@@ -765,7 +849,7 @@ function runAllocationAlgorithm_(applicants, forecast) {
 
     // --- OPEN POOL: Fill remaining slots per course ---
     qCourses.forEach(function (c) {
-      const openCandidates = eligibleApps.filter(function (a) {
+      const openCandidates = placeableApps.filter(function (a) {
         return !placedInQuarter.has(a.emailLower) &&
           (!a.available || a.available[qKey] !== false) &&
           Boolean(a.eligibilityMap[c.normalizedCode]);
@@ -773,7 +857,7 @@ function runAllocationAlgorithm_(applicants, forecast) {
         return compareApplicantsForCourse_(a, b, c.normalizedCode, qKey);
       });
 
-      for (let i = 0; i < openCandidates.length && courseSlots[c.normalizedCode].length < c.tasNeeded; i++) {
+      for (let i = 0; i < openCandidates.length && courseSlots[c.normalizedCode].length < openPlaces[c.normalizedCode]; i++) {
         courseSlots[c.normalizedCode].push({
           applicant: openCandidates[i],
           assignmentType: 'Open Pool',
@@ -844,14 +928,22 @@ function runAllocationAlgorithm_(applicants, forecast) {
 
     // --- Emit dense-ranked rows & proposedAssignments for this quarter ---
     qCourses.forEach(function (c) {
-      const appointed = courseSlots[c.normalizedCode];
+      const appointed = courseSlots[c.normalizedCode].slice();
+      if (heldInQuarter.length) {
+        listedApps.forEach(function (a) {
+          const held = heldFor(a).find(function (h) { return h.courseKey === c.normalizedCode; });
+          if (held && a.eligibilityMap[c.normalizedCode]) {
+            appointed.push({ applicant: a, assignmentType: held.source || 'Already Assigned', isHeld: true });
+          }
+        });
+      }
       const appointedEmails = new Set(appointed.map(function (x) { return x.applicant.emailLower; }));
 
       // Appointed rows first (sorted by policy comparator), then eligible waitlisted applicants
       const sortedAppointed = appointed.slice().sort(function (x, y) {
         return compareApplicantsForCourse_(x.applicant, y.applicant, c.normalizedCode, qKey);
       });
-      const waitlisted = eligibleApps.filter(function (a) {
+      const waitlisted = listedApps.filter(function (a) {
         return !appointedEmails.has(a.emailLower) && Boolean(a.eligibilityMap[c.normalizedCode]);
       }).sort(function (a, b) {
         const avA = (!a.available || a.available[qKey] !== false) ? 1 : 0;
@@ -873,7 +965,9 @@ function runAllocationAlgorithm_(applicants, forecast) {
         return currentRank;
       }
 
-      sortedAppointed.forEach(function (slot, slotIdx) {
+      const taken = takenSlots(c);
+      let nextSlot = 0;
+      sortedAppointed.forEach(function (slot) {
         const a = slot.applicant;
         const elig = a.eligibilityMap[c.normalizedCode];
         rankedResults.push({
@@ -898,10 +992,12 @@ function runAllocationAlgorithm_(applicants, forecast) {
           Eligibility_Reasons: elig.reasons.join(' | ')
         });
 
+        if (slot.isHeld) return;
+        do { nextSlot++; } while (taken[nextSlot]);
         proposedAssignments.push({
           Quarter: c.quarterLabel,
           Course_Code: c.displayCode,
-          Slot_Index: slotIdx + 1,
+          Slot_Index: nextSlot,
           TA_Name: a.name,
           TA_Email: a.email,
           TA_Program: a.program,
@@ -916,8 +1012,11 @@ function runAllocationAlgorithm_(applicants, forecast) {
         const elig = a.eligibilityMap[c.normalizedCode];
         const isDisplaced = displacedKeys.has([qKey, c.normalizedCode, a.emailLower].join('|'));
         const isUnavailable = Boolean(a.available && a.available[qKey] === false);
+        const isManualWaitlist = decisions[[qKey, c.normalizedCode, a.emailLower].join('|')] === 'WAITLIST';
         const assignmentType = isDisplaced
           ? 'Displaced (Funded Student Accommodation)'
+          : isManualWaitlist
+          ? 'Waitlist (Manual Override)'
           : (isUnavailable ? 'Waitlist (Unavailable This Quarter)' : 'Waitlist');
 
         rankedResults.push({
@@ -1883,6 +1982,7 @@ if (typeof module !== 'undefined' && module.exports) {
     compareApplicantsForCourse_,
     matchFundedStudentsToQuarterCourses_,
     runAllocationAlgorithm_,
+    buildRankingConstraints_,
     deriveForecastFromRankedAndAssignments_,
     computeWorkbenchAnalytics_,
     computeGuaranteedAccommodationHints_,

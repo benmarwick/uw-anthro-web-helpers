@@ -97,7 +97,8 @@ test('LaunchPage.html renders Q2 and Q3 tables and links every student name to S
   assert.ok(lp.includes('id="q2JobDescTable"'), 'LaunchPage should render Q2 Job Descriptions table');
   assert.ok(lp.includes('id="q3MidQuarterTable"'), 'LaunchPage should render Q3 Mid-Quarter Check-In results table');
   assert.ok(lp.includes('r.studentEmail\n          ? studentProfileLink(') || lp.includes('r.studentEmail ? studentProfileLink('), 'buildTaskOutstandingHtml must link student rows');
-  assert.ok(lp.includes('p.taEmail ? studentProfileLink(p.taName || p.taEmail, p.taEmail'), 'A6 ranking preview must link TA names');
+  const wb = fs.readFileSync(path.join(TA_APP, 'WorkbenchPage.html'), 'utf8');
+  assert.ok(wb.includes('p.taEmail ? studentProfileLink(p.taName || p.taEmail, p.taEmail)'), 'Workbench ranking preview must link TA names');
   assert.ok(lp.includes('(row.taEmail || row.TA_Email) ? studentProfileLink(row.taName || row.TA_Name'), 'Q5 Safe-Mode table must link TA names');
   assert.ok(lp.includes('(row.taEmail || row.TA_Email) ? studentProfileLink(row.taName || row.taEmail'), 'Q5 Live table must link TA names');
   assert.ok(lp.includes('resolved.map(r => r.email ? studentProfileLink(r.name || r.email, r.email, appUrl)'), 'A1 resolved list must link student names');
