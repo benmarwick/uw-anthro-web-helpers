@@ -273,6 +273,8 @@ function onOpen() {
     .addItem('Run Data Check', 'runDataCheck')
     .addItem('Apply entry rules to planning sheets', 'applyPlanningRulesFromMenu')
     .addSeparator()
+    .addItem('Course history', 'openHistoryDialog')
+    .addSeparator()
     .addItem('Add # Readers column', 'addReadersColumnFromMenu')
     .addItem('Add # Readers column to the planning template', 'addReadersColumnToTemplateFromMenu')
     .addToUi();

@@ -58,7 +58,7 @@ People type into the planning sheets, the setup form (which writes the **Setting
 
 ## Files in This Folder
 
-All seventeen files (twelve scripts and five HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template contains them all except the course planner's files (`HANDOFF.md`, first table).
+All nineteen files (thirteen scripts and six HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template contains them all except the course planner's files (`HANDOFF.md`, first table).
 
 | File | What it does |
 |------------------------|------------------------------------------------|
@@ -68,7 +68,8 @@ All seventeen files (twelve scripts and five HTML pages) belong in one Apps Scri
 | `Code.gs` | Serves the web page and sends it data: `getCourseData` for the course list, `getScheduleData` for the schedule view, `getPageSettings` for the department's names and links. |
 | `Index.html` | The student course list, with filters for prefix, quarter, year, Gen Ed, major option and instructor. |
 | `ScheduleDashboard.html` | A weekly timetable chart of one quarter, with a "pathway checker" that plots any set of courses together. |
-| `Scraper.gs` | `runFullUpdate` reads the UW course catalog pages and the major option pages, and rewrites the `Ref_GenEd` and `Ref_Options` tabs. |
+| `Scraper.gs` | `runFullUpdate` reads the UW course catalog pages and the major option pages, and rewrites the `Ref_GenEd` and `Ref_Options` tabs. It then reads any missing public quarters of the course history (`History.gs`). |
+| `History.gs`, `HistoryDialog.html` | **Admin Tools \> Course history**: saves each course's past lecture sections, enrollment and limits from the UW Time Schedule in the `Course history` and `History reads` tabs, for the course planner (see [Yearly and Quarterly Tasks](#yearly-and-quarterly-tasks)). |
 | `Conflict Report Script.gs` | Adds the **Admin Tools** and **Forecast setup** menus. **Run Schedule Validation** reads the forAdmin tabs, checks them with the rules in `Rules.gs` (block schedule, day patterns, overlapping classes, the 12% hour limit) and lists the problems in the `Conflict Report` tab. |
 | `Rules.gs` | The rule engine shared by the Conflict Report, Data Check and (later) the course planner: every rule inside one function, `planRules_`, which uses no Apps Script service so the planner page can run it too. Rule numbers follow `course-planner/RULEBOOK.md`. |
 | `PlanningRules.gs` | **Admin Tools \> Apply entry rules to planning sheets**: dropdowns, checks and highlights on columns A to T of each planning sheet (see [Entry Rules](#entry-rules)). Setup applies them too. |
@@ -269,7 +270,14 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 2.  Choose **Admin Tools \> Run Schedule Validation** and settle each line of the **Conflict Report** with the coordinator, in comments on the planning sheet.
 3.  Check **TA needs**, **Reader needs** and **Summaries** against your TA budget and your balance of course levels.
 
-**Automatic.** On the 1st of each month, `runFullUpdate` refreshes **Ref_GenEd** (Course ID, Gen Ed, W, Description and Title) and **Ref_Options**. If a catalog or option page cannot be read, has no courses, or the new list is under half the old one, the tab is left as it was and the run ends with an error, so Google emails the trigger's owner. If the drop is real (say, an option was removed), clear the tab and run `runFullUpdate` from the script editor.
+**Automatic.** On the 1st of each month, `runFullUpdate` refreshes **Ref_GenEd** (Course ID, Gen Ed, W, Description and Title) and **Ref_Options**. If a catalog or option page cannot be read, has no courses, or the new list is under half the old one, the tab is left as it was and the run ends with an error, so Google emails the trigger's owner. If the drop is real (say, an option was removed), clear the tab and run `runFullUpdate` from the script editor. The same run then adds any missing Time Schedule quarter whose pages are public to **Course history**; a page that fails to load also ends the run with an error.
+
+**Course history, after each quarter ends.** The newest Time Schedule pages need a UW NetID, so the monthly update cannot read them. In the forecast spreadsheet, choose **Admin Tools \> Course history**. The box names the quarters still missing. A quarter can be read from the first of the month after it ends: 1 January for Autumn, 1 April for Winter and 1 July for Spring.
+
+1.  Click **Read the public quarters** the first time, for the older quarters.
+2.  Click **Open the Time Schedule** for the recent ones, sign in if UW asks, and click the [Time Schedule Sections bookmark](../readme.md#time-schedule-sections-bookmarklet) in the new tab once. Keep both tabs open until the box says it is done.
+
+Each quarter is read once. To read one again, delete its rows from the **History reads** tab. Do not change the headings of either tab: the script refuses a tab whose headings differ.
 
 ## How the Checks Work
 
@@ -360,7 +368,7 @@ Highlights: red for a course number with no title, times with no days, days with
 | The Settings tab (from the form) | The Dashboard's years and `x` marks |
 | One forAdmin tab per prefix: row 1, columns B to U, and B2 | The notice text, apart from the template's contact placeholder |
 | Student tab A6 and K6; TA needs A2 (and it clears R2 to X, where a readers list was until December 2026); the **Reader needs** tab (made if missing): headings, A2, and totals by quarter, by prefix, and by prefix and quarter in J to S. TA needs and Reader needs read the next academic year (Dashboard B5, through C19 and B23), the year the TA allocation app works on | Planning tabs not named for a Dashboard year |
-| The Summaries blocks | Ref_GenEd and Ref_Options (the monthly update owns them) |
+| The Summaries blocks | Ref_GenEd and Ref_Options (the monthly update owns them); Course history and History reads |
 | The entry rules on each planning tab for each Dashboard year (only its own rules) | Values typed in planning sheets, except lowercase `x` and `q` in the day columns, which become capitals |
 | The Data Check tab; the overlap checker's year list (adds years, removes none) | The Conflict Report, sharing and calculation settings |
 | The monthly trigger, if there is none | Planning sheets of removed prefixes (only their forAdmin tab goes, after a tick in the form) |
