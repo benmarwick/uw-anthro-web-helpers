@@ -1051,7 +1051,7 @@ Tests in `tests/run.js` cover each written form, 12:00 AM and 12:00 PM, and the 
 
 **Ben's answer on Use all, 21 December 2026.** Ben chose the recommended option: Use all leaves out a ghost whose course 2027-28 has in another quarter. It adds every other ghost of the shown quarter whose course is on the catalog list, with or without a time. By the exports read for the question, a press on ARCHY's page would add 5, 3 and 7 courses in Autumn, Winter and Spring. On ANTH's it would add 20, 16 and 18, and on BIO A's 2, 2 and 1. These count each quarter alone. ANTH's Winter figure leaves out ANTH 428 A, the one ghost not on the catalog list. The exports' display text decides which rows have a time, so these figures are approximate. As built, a press sees the cards earlier presses added, so under this rule ANTH's figures changed when the quarters were pressed in turn. Ben chose another rule on 23 December 2026 (below).
 
-**Ben's second answer on Use all, 23 December 2026.** Use all leaves out a course only when 2027-28 has it in a quarter 2025-26 did not have it in. The first rule left out any course 2027-28 has in another quarter, so Autumn's press removed courses from Winter's and Spring's. Pressed in turn from Autumn, ANTH's presses would have added 20, 5 and 7 courses. Under the new rule the order of presses does not matter. By the same exports, a press adds 5, 3 and 7 courses on ARCHY's page in Autumn, Winter and Spring, 22, 21 and 20 on ANTH's, and 2, 2 and 2 on BIO A's. These figures were worked out on 21 December 2026 and are approximate.
+**Ben's second answer on Use all, 23 December 2026.** Use all leaves out a course only when 2027-28 has it in a quarter 2025-26 did not have it in. The first rule left out any course 2027-28 has in another quarter, so Autumn's press removed courses from Winter's and Spring's. Pressed in turn from Autumn, ANTH's presses would have added 20, 5 and 7 courses. Under the new rule the order of presses does not matter. By the same exports, a press adds 5, 3 and 7 courses on ARCHY's page in Autumn, Winter and Spring, 22, 21 and 20 on ANTH's, and 2, 2 and 2 on BIO A's. These figures were worked out on 21 December 2026 and are approximate. The live check of 23 December (below) found the same figures except on BIO A's page in Autumn, where a press adds 3.
 
 **Use all, built on branch `planner-ghosts-use-all` (21 December 2026).** This is the second ghost pull request. The Last year switch is left for a third.
 
@@ -1100,7 +1100,22 @@ A course added from 2026-27 is planned two years running. Data Check then lists 
 
 Tests in `tests/run.js` cover the server's `back`, its failure sentence, and the page: the switch, one call for last year, the wait, the answer, the focus, a held card, a change of quarter, going back and forth, Use this, Use all and its Undo's name. Other cases: a late answer, two failures read again, a viewer, and a new plan while last year is being read. Of 21 deliberate breaks, 20 made a test fail. The one left resets a value the page replaces before it is used. The breaks also found a fault, now fixed: reading 2025-26 again after a failure emptied the whole box.
 
-A look in a browser, with the tests' made-up plan and a stand-in for the server, found the switch working by mouse and by keyboard. The two buttons keep their size and place when pressed. Not seen: the switch on the live sheets, and how long last year's tab takes to read there.
+A look in a browser, with the tests' made-up plan and a stand-in for the server, found the switch working by mouse and by keyboard. The two buttons keep their size and place when pressed. Not seen before the push: the switch on the live sheets, and how long last year's tab takes to read there.
+
+**Results of the push of the Last year switch, 23 December 2026 (Pacific time).** PR #81 was merged at 06:24 PST (de644de) and pushed to the live project at 06:25. Before the push the live project matched f9f8806, and after it de644de: 18 files, none different. With Ben's yes, Claude then pressed only the year and quarter buttons on the three pages, by script in background tabs of Ben's Chrome. Nothing was saved, and Undo stayed disabled.
+
+-   **The lists.** Claude worked out all 18 lists (three pages, two years, three quarters) from new exports of the planning sheets. Each matched the page: 164 ghosts in all, with their days, times and "has it in" lines. The Use all counts matched too.
+
+    | Page | From 2025-26: ghosts (Use all) in AU, WI, SP | From 2026-27: ghosts (Use all) in AU, WI, SP |
+    | --- | --- | --- |
+    | ARCHY | 5 (5), 5 (3), 7 (7) | 6 (4), 5 (5), 10 (6) |
+    | ANTH | 23 (22), 24 (21), 23 (20) | 11 (7), 7 (7), 7 (4) |
+    | BIO A | 6 (3), 7 (2), 8 (2) | 6 (6), 2 (2), 2 (2) |
+
+-   **BIO A in Autumn.** The figure worked out on 21 December for Use all from 2025-26 was 2, and the sheet now gives 3. Why the two differ was not looked into.
+-   **Not in the catalog list.** ANTH 428 A (Winter, from 2025-26) and ARCHY 581 A (Spring, from 2026-27) cannot be added.
+-   **Timing.** Last year's list took 3.95 s on ARCHY's page, 4.31 s on ANTH's and 4.04 s on BIO A's. Going back and forth on ARCHY's page then took about 0.01 s. No item was wider than the list's box.
+-   **Not seen.** Use this and Use all from last year's list on the live sheets, a real pointer or keyboard on the switch there, and a failed read.
 
 ### Steps 5 to 10
 
