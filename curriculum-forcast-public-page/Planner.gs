@@ -835,58 +835,143 @@ function plannerPruneCleared_(props, now, room) {
  * row (blank); after a restore or an add, the row written; when a clear finds other days or times, the row as it is.
  */
 function savePlannerRow(request) {
-  const refuse = function(message, more) {
-    return Object.assign({ ok: false, conflict: false, sameCourse: false, stale: false, busy: false, message: message, row: null }, more || {});
-  };
   const q = request && typeof request === 'object' ? request : {};
-  const kind = q.kind;
-  if (['clear', 'restore', 'add'].indexOf(kind) === -1) return refuse('The page asked for a change the planner cannot make, so nothing was saved.');
+  if (['clear', 'restore', 'add'].indexOf(q.kind) === -1) return plannerRowRefusal_('The page asked for a change the planner cannot make, so nothing was saved.');
+  const cx = plannerRowContext_(q.sheet, q.tab);
+  if (cx.refused) return cx.refused;
+  const job = plannerRowJob_(cx, q);
+  if (job.refused) return job.refused;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return plannerRowRefusal_('Another change is being saved. Try again in a moment.', { busy: true });
+  try {
+    return plannerRowDo_(cx, job);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Called by the planner page to make several whole-row changes to one planning tab in one call (step 7, Use all; Ben,
+ * 21 December 2026). One savePlannerRow call took about 6 s on the live sheets, so Use all, and its Undo and Redo,
+ * save their rows together, with the tab opened once. request: { sheet, tab, changes: [change] }, at
+ * most PLANNER_MOVE_ROWS_ changes, each as savePlannerRow takes it without sheet and tab. Under one script lock the
+ * changes are made in order, each exactly as savePlannerRow makes it, and the first that is not saved ends the call;
+ * the rows before it stay saved. Returns { answers: [reply] }: a savePlannerRow reply for each change made or refused,
+ * in order. A refusal of the whole call (no access, too many changes, a busy lock) is the first answer.
+ */
+function savePlannerRows(request) {
+  const q = request && typeof request === 'object' ? request : {};
+  const one = function(r) { return { answers: [r] }; };
+  const list = Array.isArray(q.changes) ? q.changes : [];
+  if (!list.length) return one(plannerRowRefusal_('There was nothing to save.'));
+  if (list.length > PLANNER_MOVE_ROWS_) return one(plannerRowRefusal_('One save can change at most ' + PLANNER_MOVE_ROWS_ + ' rows, so nothing was saved.'));
+  const cx = plannerRowContext_(q.sheet, q.tab);
+  if (cx.refused) return one(cx.refused);
+  const answers = [];
+  let lock = null;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const job = plannerRowJob_(cx, list[i] && typeof list[i] === 'object' ? list[i] : {});
+      if (job.refused) { answers.push(job.refused); break; }
+      if (!lock) {
+        const l = LockService.getScriptLock();
+        if (!l.tryLock(10000)) { answers.push(plannerRowRefusal_('Another change is being saved. Try again in a moment.', { busy: true })); break; }
+        lock = l;
+      }
+      const r = plannerRowDo_(cx, job);
+      answers.push(r);
+      if (!r.ok) break;
+    }
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+  return { answers: answers };
+}
+
+/* A refusal from savePlannerRow, with every field of its reply. */
+function plannerRowRefusal_(message, more) {
+  return Object.assign({ ok: false, conflict: false, sameCourse: false, stale: false, busy: false, message: message, row: null }, more || {});
+}
+
+/* A request field as trimmed text, a finite number as text, or null for anything else. */
+function plannerWord_(x) { return typeof x === 'string' ? x.trim() : typeof x === 'number' && isFinite(x) ? String(x) : null; }
+
+/* "ARCHY 205 A" from { prefix, number, section }, leaving out what is blank. */
+function plannerNamed_(f) { return [f.prefix, f.number, f.section].filter(String).join(' '); }
+
+/*
+ * The checks savePlannerRow and savePlannerRows make once a call, before the lock: an email the script can see, a
+ * planning sheet named label that the person may change, and tab one of the Dashboard's years. Returns { refused } or
+ * the call's context { access, ss, label, tab, source, refRows, sheet }; refRows (the Ref_GenEd rows) and sheet (the
+ * tab) are read on first need and kept for the call's later rows.
+ */
+function plannerRowContext_(label0, tab0) {
+  const refused = function(message) { return { refused: plannerRowRefusal_(message) }; };
   const access = plannerAccess_();
-  if (!access.email) return refuse('The planner cannot see which account you are signed in with, so it saved nothing.');
+  if (!access.email) return refused('The planner cannot see which account you are signed in with, so it saved nothing.');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const src = planningSources_(ss);
-  const label = typeof q.sheet === 'string' ? q.sheet : '';
+  const label = typeof label0 === 'string' ? label0 : '';
   const source = src.sheets.filter(function(s) { return s.label === label; })[0];
-  if (!source) return refuse('No planning sheet has that name, so nothing was saved.');
+  if (!source) return refused('No planning sheet has that name, so nothing was saved.');
   if (access.sheets.indexOf(label) === -1) {
-    return refuse('You can view this plan but not change it. To change ' + label + ' courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.');
+    return refused('You can view this plan but not change it. To change ' + label + ' courses, your email must be on the Planner editors list on the forecast spreadsheet\u2019s Settings tab.');
   }
-  const tab = typeof q.tab === 'string' ? q.tab : '';
-  if (src.years.indexOf(tab) === -1) return refuse('The planner changes only the tabs of the academic years on the Dashboard, so nothing was saved.');
-  const C = PLAN_COLS_;
-  const word = function(x) { return typeof x === 'string' ? x.trim() : typeof x === 'number' && isFinite(x) ? String(x) : null; };
+  const tab = typeof tab0 === 'string' ? tab0 : '';
+  if (src.years.indexOf(tab) === -1) return refused('The planner changes only the tabs of the academic years on the Dashboard, so nothing was saved.');
+  return { access: access, ss: ss, label: label, tab: tab, source: source, refRows: null, sheet: undefined };
+}
+
+/* One row change's own checks, before the lock (savePlannerRow's request without sheet and tab). Returns { refused } or
+   the job { kind, row, e, add }. */
+function plannerRowJob_(cx, q) {
+  const refused = function(message) { return { refused: plannerRowRefusal_(message) }; };
+  const kind = q.kind, label = cx.label, word = plannerWord_;
+  if (['clear', 'restore', 'add'].indexOf(kind) === -1) return refused('The page asked for a change the planner cannot make, so nothing was saved.');
   const five = function(d) { return Array.isArray(d) && d.length === 5 && d.every(function(t) { return typeof t === 'string'; }); };
-  const named = function(f) { return [f.prefix, f.number, f.section].filter(String).join(' '); };
-  const badTimes = 'A start or end time must be blank, or TBD for a start not known yet, or from 7:00 AM to 10:00 PM with the end after the start, as the planning sheets’ entry rules require, so nothing was saved.';
+  const badTimes = 'A start or end time must be blank, or TBD for a start not known yet, or from 7:00 AM to 10:00 PM with the end after the start, as the planning sheets\u2019 entry rules require, so nothing was saved.';
   let row = null, e = null, add = null;
   if (kind === 'add') {
     const quarter = word(q.quarter), number = word(q.number), section = word(q.section);
-    if (['AU', 'WI', 'SP'].indexOf(quarter) === -1) return refuse('A new course needs a quarter of AU, WI or SP, so nothing was saved.');
-    if (!/^\d{3}$/.test(number || '')) return refuse('A new course needs a three-digit course number, so nothing was saved.');
-    if (section === null || !/^[A-Z]{0,2}$/.test(section)) return refuse('A new course’s section must be blank or one or two capital letters, so nothing was saved.');
-    if (!five(q.days)) return refuse('The page sent days the planner cannot save, so nothing was saved.');
+    if (['AU', 'WI', 'SP'].indexOf(quarter) === -1) return refused('A new course needs a quarter of AU, WI or SP, so nothing was saved.');
+    if (!/^\d{3}$/.test(number || '')) return refused('A new course needs a three-digit course number, so nothing was saved.');
+    if (section === null || !/^[A-Z]{0,2}$/.test(section)) return refused('A new course\u2019s section must be blank or one or two capital letters, so nothing was saved.');
+    if (!five(q.days)) return refused('The page sent days the planner cannot save, so nothing was saved.');
     const startTbd = isTbd_(q.start);
     const start = startTbd ? null : plannerTimeIn_(q.start, 420, 1320), end = plannerTimeIn_(q.end, 420, 1320);
-    if (start === undefined || end === undefined || (start === null) !== (end === null) || (start !== null && end <= start)) return refuse(badTimes);
+    if (start === undefined || end === undefined || (start === null) !== (end === null) || (start !== null && end <= start)) return refused(badTimes);
     const want = (label + number).replace(/\s+/g, '').toUpperCase();
-    const hit = planRefRows_(ss, 'Ref_GenEd').filter(function(r) { return String(r[0] == null ? '' : r[0]).replace(/\s+/g, '').toUpperCase() === want; })[0];
-    if (!hit) return refuse(label + ' ' + number + ' is not on the forecast’s catalog list (the Ref_GenEd tab), so the planner cannot add it. Nothing was saved.');
+    if (!cx.refRows) cx.refRows = planRefRows_(cx.ss, 'Ref_GenEd');
+    const hit = cx.refRows.filter(function(r) { return String(r[0] == null ? '' : r[0]).replace(/\s+/g, '').toUpperCase() === want; })[0];
+    if (!hit) return refused(label + ' ' + number + ' is not on the forecast\u2019s catalog list (the Ref_GenEd tab), so the planner cannot add it. Nothing was saved.');
     add = { quarter: quarter, number: number, section: section, x: plannerXDays_(q.days), start: start, end: end, startTbd: startTbd, title: String(hit[4] == null ? '' : hit[4]).trim() };
   } else {
     row = q.row;
-    if (typeof row !== 'number' || row !== Math.floor(row) || row < 2) return refuse('That is not a course row, so nothing was saved.');
+    if (typeof row !== 'number' || row !== Math.floor(row) || row < 2) return refused('That is not a course row, so nothing was saved.');
     e = q.expect && typeof q.expect === 'object' ? q.expect : null;
-    if (!e || ['quarter', 'prefix', 'number', 'section'].some(function(k) { return word(e[k]) === null; })) return refuse('The page did not say which course it read, so nothing was saved.');
+    if (!e || ['quarter', 'prefix', 'number', 'section'].some(function(k) { return word(e[k]) === null; })) return refused('The page did not say which course it read, so nothing was saved.');
     if (kind === 'clear') {
       e = Object.assign({}, e, { had: five(e.days) ? { x: plannerXDays_(e.days), start: plannerTimeIn_(e.start, 0, 1439), end: plannerTimeIn_(e.end, 0, 1439) } : null });
-      if (!e.had || e.had.start === undefined || e.had.end === undefined) return refuse('The page did not say which course it read, so nothing was saved.');
+      if (!e.had || e.had.start === undefined || e.had.end === undefined) return refused('The page did not say which course it read, so nothing was saved.');
     }
   }
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return refuse('Another change is being saved. Try again in a moment.', { busy: true });
+  return { kind: kind, row: row, e: e, add: add };
+}
+
+/*
+ * One row change, made under the script lock the caller has taken (savePlannerRow, savePlannerRows): a clear, a restore
+ * or an add, as savePlannerRow describes. A write that fails or reads back wrong is undone. Returns the reply.
+ */
+function plannerRowDo_(cx, job) {
+  const refuse = plannerRowRefusal_, word = plannerWord_, named = plannerNamed_;
+  const access = cx.access, ss = cx.ss, label = cx.label, tab = cx.tab, source = cx.source;
+  const kind = job.kind, e = job.e, add = job.add;
+  const C = PLAN_COLS_;
+  let row = job.row;
   let undo = null;   // puts back what this call wrote; returns true when the row is as it was
   try {
-    const sheet = SpreadsheetApp.openById(source.id).getSheetByName(tab);
+    if (cx.sheet === undefined) cx.sheet = SpreadsheetApp.openById(source.id).getSheetByName(tab);
+    const sheet = cx.sheet;
     if (!sheet) return refuse('The ' + label + ' planning sheet has no tab named ' + tab + ', so nothing was saved.');
     const width = Math.max(PLAN_WIDTH_, sheet.getLastColumn());
     const headings = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
@@ -1100,8 +1185,6 @@ function savePlannerRow(request) {
     let back = !undo;
     try { if (undo) back = undo(); } catch (y) { back = false; }
     return refuse('The change could not be saved. The script owner can see why in the script’s executions log.' + (back ? '' : PLANNER_RELOAD_), { stale: !back });
-  } finally {
-    lock.releaseLock();
   }
 }
 
