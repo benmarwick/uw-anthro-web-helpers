@@ -615,8 +615,10 @@ function runRankingForCycle_(requestedCycleId, options) {
           displacementCount: out.displacements.length,
           warningCount: out.warnings.length
         },
-        displacements: out.displacements.slice(0, 20),
-        warnings: out.warnings.slice(0, 20),
+        displacements: outKeepAll.displacements.slice(0, 20),
+        warnings: outKeepAll.warnings.slice(0, 20),
+        displacementsIfReplace: outIfReplace.displacements.slice(0, 20),
+        warningsIfReplace: outIfReplace.warnings.slice(0, 20),
         keptDecisions: keptDecisions.slice(0, 30),
         previewSlots: outKeepAll.proposedAssignments.slice(0, 200).map(rankingPreviewSlot_),
         previewSlotsIfReplace: outIfReplace.proposedAssignments.slice(0, 200).map(rankingPreviewSlot_)

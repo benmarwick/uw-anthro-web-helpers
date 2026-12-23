@@ -2064,7 +2064,8 @@
       if (ready.seniorityMismatchCount > 0) checks.push(plural(ready.seniorityMismatchCount, 'application has', 'applications have') + ' a seniority level that differs from the student record.');
       if (ready.policy37BlockedCount > 0) checks.push(plural(ready.policy37BlockedCount, 'applicant is', 'applicants are') + ' left out because of UW Policy 3.7.');
       if (ready.draftCount > 0) checks.push(plural(ready.draftCount, 'draft application is', 'draft applications are') + ' left out.');
-      (res.warnings || []).forEach(w => checks.push(typeof w === 'string' ? w : String((w && w.message) || '')));
+      ((replaceDrafts ? res.warningsIfReplace : res.warnings) || []).forEach(w => checks.push(typeof w === 'string' ? w : String((w && w.message) || '')));
+      const moved = (replaceDrafts ? res.displacementsIfReplace : res.displacements) || [];
       const kept = Array.isArray(res.keptDecisions) ? res.keptDecisions : [];
       const slots = (replaceDrafts ? res.previewSlotsIfReplace : res.previewSlots) || [];
       const added = Number(replaceDrafts ? sum.newSlotsIfReplace : sum.newSlotsKeepAll) || 0;
@@ -2078,6 +2079,7 @@
             ', and ' + plural(untouched, 'existing assignment stays', 'existing assignments stay') + ' as ' + (untouched === 1 ? 'it is' : 'they are') + '.</div>' +
         '</div>' +
         (checks.length ? '<div class="dec-p37-warn"><strong>Check before saving:</strong><ul style="margin:4px 0 0;padding-left:18px">' + checks.filter(Boolean).map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>' : '') +
+        (moved.length ? '<div style="margin-top:8px"><strong>Places given to students with guaranteed funding:</strong><ul style="margin:4px 0 0;padding-left:18px">' + moved.map(m => '<li>' + esc(m.course) + ' (' + esc(m.quarter) + '): ' + esc(m.fundedStudent) + ' instead of ' + esc(m.displacedStudent) + '</li>').join('') + '</ul></div>' : '') +
         (kept.length ? '<details style="margin-top:8px"><summary>' + plural(Number(sum.keptDecisionCount || kept.length), 'earlier decision', 'earlier decisions') + ' of yours will be followed</summary><ul style="margin:4px 0 0;padding-left:18px">' +
           kept.map(k => '<li>' + esc(k.student) + ', ' + esc(k.course) + ' (' + esc(k.quarter) + '): ' + esc(k.decision) + '</li>').join('') + '</ul></details>' : '') +
         (replaceable > 0 ? '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;font-size:13px"><input type="checkbox" id="chkRankingReplace" style="width:auto;margin-top:2px" onchange="renderRankingPreview()"' + (replaceDrafts ? ' checked' : '') + '><span>Replace ' + plural(replaceable, 'earlier draft', 'earlier drafts') + ' that you have not sent, edited or noted</span></label>' : '') +

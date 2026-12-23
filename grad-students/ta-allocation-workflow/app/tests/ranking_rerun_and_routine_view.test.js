@@ -159,6 +159,26 @@ test('A hand-assigned student who is not an applicant keeps their row in the poo
   assert.strictEqual(slots(s.tables).filter(x => x.startsWith('ANTH 101')).length, 1);
 });
 
+test('The preview gives separate warnings for keeping and for replacing drafts', () => {
+  const s = server({
+    forecast: [{ Prefix: 'ANTH', 'Course #': '101', Quarter: 'Autumn', Year: '2027', '# TAs': 1 }],
+    tables: {
+      Applications: [application('A1', 'Ana'), application('A2', 'Fay', { Funded_AU: 'YES' })],
+      Assignments: [assignment('ANTH 101', 1, 'ana@uw.edu')]
+    }
+  });
+  const preview = s.ctx.previewRankingForCycle('2027-28', {});
+  assert.deepStrictEqual(Array.from(preview.warnings, w => w.email), ['fay@uw.edu'], 'Her only course is taken by a draft');
+  assert.strictEqual(preview.warningsIfReplace.length, 0);
+  assert.strictEqual(preview.previewSlotsIfReplace[0].taEmail, 'fay@uw.edu');
+});
+
+test('Current behaviour: a declined slot is left for the coordinator, and that student can still be proposed elsewhere', () => {
+  const s = server({ tables: { Assignments: [assignment('ANTH 101', 1, 'ana@uw.edu', { Assignment_Status: 'DECLINED' })] } });
+  s.ctx.runRankingForCycleFromLaunch('2027-28', {});
+  assert.deepStrictEqual(slots(s.tables), ['ANTH 101#1:ana@uw.edu', 'ANTH 102#1:ana@uw.edu']);
+});
+
 test('No applications: the run adds nothing', () => {
   const s = server({ tables: { Applications: [] } });
   assert.strictEqual(s.ctx.runRankingForCycleFromLaunch('2027-28', {}).summary.addedSlots, 0);
@@ -198,7 +218,8 @@ const PREVIEW = {
   summary: { newSlotsKeepAll: 1, newSlotsIfReplace: 2, existingSlotCount: 1, protectedSlotCount: 0, replaceableProposedCount: 1, keptDecisionCount: 1 },
   warnings: [{ message: 'Dee has guaranteed funding for AU but could not be placed.' }],
   keptDecisions: [{ student: 'Ana', course: 'ANTH 101', quarter: 'AUT27', decision: 'kept on the waitlist' }],
-  previewSlots: [{ quarter: 'AUT27', course: 'ANTH 102', slotIndex: 1, taName: 'Ben', taEmail: 'ben@uw.edu' }], previewSlotsIfReplace: []
+  previewSlots: [{ quarter: 'AUT27', course: 'ANTH 102', slotIndex: 1, taName: 'Ben', taEmail: 'ben@uw.edu' }], previewSlotsIfReplace: [],
+  displacements: [{ course: 'ANTH 102', quarter: 'AUT27', fundedStudent: 'Ben', displacedStudent: 'Eli' }], displacementsIfReplace: [], warningsIfReplace: []
 };
 
 test('Workbench: preview, save once, reload fresh and open Course Fill & Ranked Pool', () => {
@@ -208,8 +229,12 @@ test('Workbench: preview, save once, reload fresh and open Course Fill & Ranked 
   p.calls[0].ok(PREVIEW);
   assert(p.els.rankingModal.open);
   const body = p.els.rankingModalBody.innerHTML;
-  ['3 submitted applications', '1 draft assignment is', '1 funding letter has not been read yet', 'could not be placed', '1 applicant is left out because of UW Policy 3.7', '1 earlier decision', 'Ben']
+  ['3 submitted applications', '1 draft assignment is', '1 funding letter has not been read yet', 'could not be placed', '1 applicant is left out because of UW Policy 3.7', '1 earlier decision', 'Ben instead of Eli']
     .forEach(t => assert(body.includes(t), 'Preview says: ' + t));
+  p.els.chkRankingReplace.checked = true;
+  p.ctx.renderRankingPreview();
+  assert(!/could not be placed|instead of Eli/.test(p.els.rankingModalBody.innerHTML), 'Ticking Replace shows the warnings of that choice');
+  p.els.chkRankingReplace.checked = false;
   p.ctx.confirmRanking({});
   p.ctx.confirmRanking({});
   assert.strictEqual(p.calls.filter(c => c.fn === 'run').length, 1, 'A double click saves once');
