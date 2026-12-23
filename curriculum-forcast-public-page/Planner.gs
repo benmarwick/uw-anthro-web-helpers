@@ -137,7 +137,8 @@ function getPlannerData(request) {
 /*
  * Called by the planner page after the plan has loaded, with { prefix, year } as for getPlannerData: the focus sheet's
  * rows from two years before the plan year (2025-26 for 2027-28), for the ghost list (PLAN.md, step 7; Ben, 19 and 20
- * December 2026). It reads that one tab and changes nothing. Each row has only its quarter, prefix, course number,
+ * December 2026), or, with back: 1, from the year before (2026-27; the Last year switch). It reads that one tab and
+ * changes nothing. Each row has only its quarter, prefix, course number,
  * section, days and times (planGhostRows_). The reply: { year, focus, tab, ghosts, note, ms }; note says in plain words
  * why there are no rows, and the reason for a failure goes to the script's executions log, for the owner. It never
  * returns sheet IDs.
@@ -145,6 +146,7 @@ function getPlannerData(request) {
 function getPlannerGhosts(request) {
   const started = Date.now();
   const out = { year: '', focus: '', tab: '', ghosts: [], note: '', ms: 0 };
+  const back = request && typeof request === 'object' && request.back === 1 ? 1 : 2;
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const src = planningSources_(ss);
@@ -155,7 +157,7 @@ function getPlannerGhosts(request) {
     if (!fy.year || !source) {
       out.note = 'There is no plan year or planning sheet, so there are no ghost cards.';
     } else {
-      out.tab = yearTabName_(Number(fy.year.slice(0, 4)), -2);
+      out.tab = yearTabName_(Number(fy.year.slice(0, 4)), -back);
       const tab = SpreadsheetApp.openById(source.id).getSheetByName(out.tab);
       const last = tab ? tab.getLastRow() : 0;
       if (!tab) out.note = 'The ' + fy.focus + ' planning sheet has no ' + out.tab + ' tab, so there are no ghost cards.';
@@ -169,7 +171,7 @@ function getPlannerGhosts(request) {
   } catch (e) {
     Logger.log('Planner: the ghost cards were not read: ' + (e && e.stack ? e.stack : e));
     out.ghosts = [];
-    out.note = 'The plan from two years back could not be read, so there are no ghost cards. The script owner can see why in the script\u2019s executions log.';
+    out.note = 'The plan from ' + (back === 1 ? 'the year before' : 'two years back') + ' could not be read, so there are no ghost cards. The script owner can see why in the script\u2019s executions log.';
   }
   out.ms = Date.now() - started;
   return out;
