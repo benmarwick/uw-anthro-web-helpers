@@ -964,7 +964,7 @@ test('AS3: funding letters not yet read come before the checks, and the filter, 
   assert(page.includes('id="btnParseFunding"') && page.includes('>Read Funding Letters '), 'The button the card names is on the page under that name');
 });
 
-test('AS1: the next-step card names the step, offers its tab only from another tab, and links to the Launch task', () => {
+test('AS1: the next-step card names the step, offers its tab only from another tab, and names the ranking button', () => {
   const workbench = loadWorkbenchPage({ appUrl: 'https://example.test/exec' });
   const data = { workbenchApplications: [{ status: 'SUBMITTED' }], assignments: [] };
   workbench.renderWorkbenchNextStep(data);
@@ -972,7 +972,8 @@ test('AS1: the next-step card names the step, offers its tab only from another t
   assert(workbench.card.innerHTML.startsWith('<strong>Next step:</strong> 1 application is in and no TA has been assigned yet.'));
   // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="switch-tab" + delegated listener
   assert(workbench.card.innerHTML.includes('data-wb-action="switch-tab" data-tab="applications">Show Applications</button>'));
-  assert(workbench.card.innerHTML.includes('target="_top" href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on MyAnthGrad →</a>'));
+  assert(workbench.card.innerHTML.includes('Use Assign and Rank Applicants to Courses on the Applications tab.'));
+  assert(!workbench.card.innerHTML.includes('view=launch'), 'The ranking is on this page, so the card does not send people to Launch');
 
   workbench.setActiveTab('applications');
   workbench.renderWorkbenchNextStep(data);

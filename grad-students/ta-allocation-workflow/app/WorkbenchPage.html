@@ -1146,7 +1146,7 @@
         <h3 id="rankingModalTitle" style="margin:0;color:var(--primary)">Assign and Rank Applicants to Courses</h3>
         <button type="button" class="btn secondary sm" onclick="closeRankingModal()" data-tip="Close without saving anything" aria-label="Close the ranking preview">Close</button>
       </div>
-      <div id="rankingModalBody" style="max-height:60vh;overflow-y:auto"></div>
+      <div id="rankingModalBody" style="max-height:60vh;overflow-y:auto;font-size:13px"></div>
       <div id="rankingModalStatus" class="ts-bridge-status" style="margin-top:8px" role="status" aria-live="polite"></div>
       <div class="row" style="margin-top:12px">
         <span class="muted" style="font-size:11.5px">Saving adds draft assignments only. No email is sent.</span>
@@ -2080,7 +2080,7 @@
         (checks.length ? '<div class="dec-p37-warn"><strong>Check before saving:</strong><ul style="margin:4px 0 0;padding-left:18px">' + checks.filter(Boolean).map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>' : '') +
         (kept.length ? '<details style="margin-top:8px"><summary>' + plural(Number(sum.keptDecisionCount || kept.length), 'earlier decision', 'earlier decisions') + ' of yours will be followed</summary><ul style="margin:4px 0 0;padding-left:18px">' +
           kept.map(k => '<li>' + esc(k.student) + ', ' + esc(k.course) + ' (' + esc(k.quarter) + '): ' + esc(k.decision) + '</li>').join('') + '</ul></details>' : '') +
-        (replaceable > 0 ? '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" id="chkRankingReplace" style="width:auto;margin-top:2px" onchange="renderRankingPreview()"' + (replaceDrafts ? ' checked' : '') + '><span>Replace ' + plural(replaceable, 'earlier draft', 'earlier drafts') + ' that you have not sent, edited or noted</span></label>' : '') +
+        (replaceable > 0 ? '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;font-size:13px"><input type="checkbox" id="chkRankingReplace" style="width:auto;margin-top:2px" onchange="renderRankingPreview()"' + (replaceDrafts ? ' checked' : '') + '><span>Replace ' + plural(replaceable, 'earlier draft', 'earlier drafts') + ' that you have not sent, edited or noted</span></label>' : '') +
         rankingSlotsTableHtml(slots) +
         (added > slots.length ? '<p class="muted">Showing the first ' + slots.length + ' of ' + added + '.</p>' : '');
     }
