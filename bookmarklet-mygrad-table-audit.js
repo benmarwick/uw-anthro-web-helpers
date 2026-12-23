@@ -221,6 +221,17 @@ function nameParts(gridName){
     return {last:n.slice(0, i).trim(), first:n.slice(i + 1).trim().split(/\s+/)[0]};
 }
 
+function extractPreferredFirst(preferredRaw, legalRaw){
+    const pref = norm(preferredRaw);
+    if(pref){
+        const ci = pref.indexOf(',');
+        const given = ci >= 0 ? pref.slice(ci + 1).trim() : pref;
+        const tok = given.split(/\s+/)[0] || '';
+        if(tok) return tok;
+    }
+    return nameParts(legalRaw).first;
+}
+
 function nameMatches(page, gridName){
     if(!page) return false;
     const p = String(page == null ? '' : page).toLowerCase();
@@ -1384,7 +1395,7 @@ function studentFields(d){
         email: norm(d.EmailUCS).toLowerCase(),
         mygradId: norm(d.SystemKey || d.StudentID || ''),
         name: norm(d.StudentName),
-        preferredFirst: norm(d.StudentPreferredName).split(/\s+/)[0] || nameParts(d.StudentName).first,
+        preferredFirst: extractPreferredFirst(d.StudentPreferredName, d.StudentName),
         program: norm(d.DegLevel) === "Master's" ? 'MA' : 'PHD',
         degLevel: norm(d.DegLevel),
         enrollmentStatus: enrollmentStatus,

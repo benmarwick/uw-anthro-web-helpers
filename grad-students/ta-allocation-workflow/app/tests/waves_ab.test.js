@@ -450,6 +450,10 @@ test('Q5: parseMyGradName_ fixes "Last, First Middle" splitting and infers Progr
   assert.deepStrictEqual(stu.parseMyGradName_('Marwick, Ben A.', ''), { firstName: 'Ben', lastName: 'Marwick', legalFirst: 'Ben' });
   assert.deepStrictEqual(stu.parseMyGradName_('García-López, María Elena', 'Mari'), { firstName: 'Mari', lastName: 'García-López', legalFirst: 'María' });
   assert.deepStrictEqual(stu.parseMyGradName_('Benjamin van der Berg', ''), { firstName: 'Benjamin', lastName: 'van der Berg', legalFirst: 'Benjamin' });
+  // Guard against malformed MyGrad Preferred_First ("Last,First" or first token of a multi-word surname)
+  assert.deepStrictEqual(stu.parseMyGradName_('Lujan Aranda,Maren', 'Lujan'), { firstName: 'Maren', lastName: 'Lujan Aranda', legalFirst: 'Maren' });
+  assert.deepStrictEqual(stu.parseMyGradName_('Herbert,Tessa Maria', 'Herbert,Tessa'), { firstName: 'Tessa', lastName: 'Herbert', legalFirst: 'Tessa' });
+  assert.deepStrictEqual(stu.parseMyGradName_('Saint Louis,Yveline Camille', 'Saint'), { firstName: 'Yveline', lastName: 'Saint Louis', legalFirst: 'Yveline' });
 
   assert.strictEqual(stu.inferProgramFromRoster_({ Program: 'PHD', Subfield: 'ARCHY' }), 'Archaeology PhD');
   assert.strictEqual(stu.inferProgramFromRoster_({ Program: 'PHD', Subfield: 'BIO A' }), 'Biological Anthropology PhD');

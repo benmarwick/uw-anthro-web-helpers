@@ -655,6 +655,31 @@ function resolveMyGradImportStatus_(studentRec, currentQ, existingStatus) {
   return leaveIsActive ? 'ON_LEAVE' : 'ACTIVE';
 }
 
+/* Normalizes MyGrad Preferred_First values: handles "Last,First Middle" strings and
+   rejects the first word of a multi-word surname when an older bookmarklet split
+   StudentPreferredName on whitespace instead of on the comma. */
+function normalizeImportedPreferredFirst_(preferredFirst, fullName) {
+  var pref = String(preferredFirst || '').trim().replace(/\s+/g, ' ');
+  var full = String(fullName || '').trim().replace(/\s+/g, ' ');
+  var fullComma = full.indexOf(',');
+  var fullLast = fullComma !== -1 ? full.slice(0, fullComma).trim() : '';
+  var fullGiven = fullComma !== -1 ? full.slice(fullComma + 1).trim() : full;
+  var legalFirst = fullGiven ? (fullGiven.split(/\s+/)[0] || '') : '';
+
+  if (pref.indexOf(',') !== -1) {
+    var after = pref.slice(pref.indexOf(',') + 1).trim();
+    pref = after ? (after.split(/\s+/)[0] || '') : '';
+  }
+  if (pref && fullLast) {
+    var lastWords = fullLast.split(/\s+/).filter(Boolean);
+    var prefLow = pref.toLowerCase();
+    if (lastWords.length > 1 && prefLow === lastWords[0].toLowerCase() && prefLow !== legalFirst.toLowerCase()) {
+      pref = legalFirst;
+    }
+  }
+  return pref || legalFirst;
+}
+
 /* Updates Students from the bridge's prefill data. Columns the administrator maintains (subfield,
    advisors, chair, GSR, alternate reviewer, and manual terminal statuses) are never overwritten. */
 function importMyGradPrefill(data) {
@@ -674,7 +699,7 @@ function importMyGradPrefill(data) {
     const resolvedStatus = resolveMyGradImportStatus_(s, currentQ, row ? row.Status : '');
     if (resolvedStatus === 'INACTIVE') inactiveCount++;
     const fields = {
-      Name: sanitizeText_(s.name, 200, false), Preferred_First: sanitizeText_(s.preferredFirst, 60, false),
+      Name: sanitizeText_(s.name, 200, false), Preferred_First: sanitizeText_(normalizeImportedPreferredFirst_(s.preferredFirst, s.name), 60, false),
       Program: s.program === 'MA' ? 'MA' : 'PHD', Entry_Quarter: sanitizeText_(s.entryQuarter, 10, false),
       GPA: sanitizeText_(s.gpa, 10, false), Leave_Ends: sanitizeText_(s.leaveEnds, 10, false),
       Has_Advisor: sanitizeText_(s.hasAdvisor, 10, false), Has_Doc_Comm: sanitizeText_(s.hasDocComm, 10, false),
