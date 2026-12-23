@@ -388,7 +388,8 @@ asUser('', 'owner@uw.edu'); assert(!allowed(), 'a visitor whose address is hidde
 asUser('', 'owner@uw.edu', ['123']); assert(allowed({ triggerUid: '123' }), 'the monthly trigger');
 asUser('student@uw.edu', 'owner@uw.edu', ['123']); assert(!allowed({ triggerUid: '999' }), 'a made-up trigger ID');
 asUser('student@uw.edu', 'owner@uw.edu');
-for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'addReadersColumnFromMenu', 'addReadersColumnToTemplateFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger']) {
+for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'addReadersColumnFromMenu', 'addReadersColumnToTemplateFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger',
+  'openHistoryDialog', 'getHistoryState', 'readPublicHistory', 'saveBookmarkletHistory']) {
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
@@ -7337,4 +7338,165 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   pairs.sort((p, q) => p[1] - q[1]);
   assert(pairs[0][1] >= 10, 'every pair at least 10 apart: ' + pairs[0][0] + ' is ' + pairs[0][1].toFixed(1));
   console.log('Level colours: closest pairs ' + pairs.slice(0, 3).map(p => p[0] + ' ' + p[1].toFixed(1)).join(', ') + ' (CIEDE2000): all checks pass');
+}
+
+// Time Schedule history (History.gs; PLAN.md, step 3, second pull request). The pages in fixtures/time-schedule are real
+// ones with every name, title and note masked (X, x and 0); headers, section IDs, enrollment and codes are as they were.
+{
+  const mark = require(path.join(DIR, '..', 'bookmarklet-time-schedule-sections.js'));
+  const page = n => fs.readFileSync(path.join(__dirname, 'fixtures', 'time-schedule', n + '.html'), 'utf8');
+  const keep = list => plain(list).map(x => ({ curric: x.curric, number: x.number, section: x.section, enrolled: x.enrolled, limit: x.limit }));
+  const sizes = {};
+  for (const n of ['AUT2019-anthro', 'WIN2025-anthro', 'WIN2025-archeo', 'WIN2025-bioanth']) {
+    const mine = plain(S('parseTimeSchedule_')(page(n)));
+    assert.deepStrictEqual(mine, keep(mark.parseSections(page(n), n.slice(0, 7))), n + ': the script and the bookmarklet read the same sections');
+    sizes[n] = [mine.length, mine.filter(x => /^[A-Z]$/.test(x.section)).length];
+  }
+  assert.deepStrictEqual(sizes, { 'AUT2019-anthro': [60, 27], 'WIN2025-anthro': [42, 28], 'WIN2025-archeo': [14, 12], 'WIN2025-bioanth': [20, 16] }, 'sections, and lecture sections, on each page');
+  const indexHtml = '<a href="anthro.html">Anthropology (ANTH)</a><a href="archeo.html">Archaeology (ARCHY)</a><a href="bioanth.html">Biological\nAnthropology (BIO A)</a><a href="help.html">Help</a><a href="ae.html">Aeronautics &amp; Astronautics (A A)</a>';
+  assert.deepStrictEqual(plain(S('parseTimeScheduleIndex_')(indexHtml)), { ANTH: 'anthro.html', ARCHY: 'archeo.html', BIOA: 'bioanth.html', AA: 'ae.html' }, 'the list of departments');
+
+  // Finished quarters, from seven years before the earliest Dashboard year.
+  const qs = (years, today) => plain(S('historyQuarters_')(years, today));
+  let q = qs(['2026-27', '2027-28'], '2026-12-23');
+  assert.deepStrictEqual([q.length, q[0], q[1], q[2], q[q.length - 1]], [21, 'AUT2019', 'WIN2020', 'SPR2020', 'SPR2026'], 'December 2026: Autumn 2019 to Spring 2026');
+  assert.deepStrictEqual([['2026-12-31', 'SPR2026'], ['2027-01-01', 'AUT2026'], ['2027-03-31', 'AUT2026'], ['2027-04-01', 'WIN2027'], ['2027-06-30', 'WIN2027'], ['2027-07-01', 'SPR2027']].map(x => qs(['2027-28', '2026-27'], x[0]).pop()),
+    ['SPR2026', 'AUT2026', 'AUT2026', 'WIN2027', 'WIN2027', 'SPR2027'], 'a quarter is read from the first of the month after it ends');
+  assert.deepStrictEqual([qs([], '2026-12-23'), qs(['TBD'], '2026-12-23')], [[], []], 'no Dashboard year, no quarters');
+
+  // A spreadsheet whose tabs can be written, with the Dashboard's years and the Settings tab's prefixes.
+  const ID30 = 'x'.repeat(33);
+  const tab = rows => ({
+    rows, failNext: false, formats: [],
+    getLastRow() { let n = rows.length; while (n && rows[n - 1].every(v => v === '')) n--; return n; },
+    getRange(r, c, nr, nc) {
+      const me = this;
+      return {
+        getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (rows[r - 1 + i] || [])[c - 1 + j] === undefined ? '' : rows[r - 1 + i][c - 1 + j])),
+        setValues(v) {
+          if (me.failNext) { me.failNext = false; throw new Error('write failed'); }
+          assert(v.length === nr && v.every(x => x.length === nc), 'the values fit the range');
+          v.forEach((x, i) => { while (rows.length < r + i) rows.push([]); x.forEach((y, j) => { rows[r - 1 + i][c - 1 + j] = y; }); });
+          return this;
+        },
+        setNumberFormat(f) { me.formats.push([c, f]); return this; }, setFontWeight() { return this; },
+        clearContent() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (rows[r - 1 + i]) rows[r - 1 + i][c - 1 + j] = ''; return this; }
+      };
+    }
+  });
+  let tabs, locks, fetched, web;
+  const reset = () => {
+    tabs = { Dashboard: { getRange: a => ({ getDisplayValue: () => ({ B4: '2026-27', B5: '2027-28', B8: '2026-27' })[a] || '' }) } };
+    locks = { taken: 0, free: true };
+    fetched = [];
+    vm.runInContext('settingsCache_ = null', ctx);
+  };
+  const settingsRows = [['[Prefixes]', '', ''], ['Prefix', 'Sheet', 'Catalog'], ['ANTH', ID30, ''], ['ARCHY', ID30, ''], ['BIO A', ID30, '']];
+  const book = { getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => settingsRows }) } : tabs[n] || null, insertSheet: n => (tabs[n] = tab([])) };
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => book, flush: () => {} };
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => { if (locks.free) locks.taken++; return locks.free; }, releaseLock: () => { locks.taken--; } }) };
+  ctx.Utilities = Object.assign({}, ctx.Utilities, { formatDate: () => '2026-12-23' });
+  const signInPage = '<html><head><title>Shibboleth Authentication Request</title></head><body></body></html>';
+  const files = { 'anthro.html': 'WIN2025-anthro', 'archeo.html': 'WIN2025-archeo', 'bioanth.html': 'WIN2025-bioanth' };
+  const publicWeb = url => {
+    const m = url.match(/^https:\/\/www\.washington\.edu\/students\/timeschd\/((?:AUT|WIN|SPR)(\d{4}))\/([a-z]*\.html)?$/);
+    assert(m, 'only Time Schedule pages are fetched: ' + url);
+    if (Number(m[2]) > 2025 || m[1] === 'AUT2025') return [200, signInPage];
+    return [200, m[3] ? page(files[m[3]]) : indexHtml];
+  };
+  ctx.UrlFetchApp = { fetch: (url, o) => { assert(o && o.muteHttpExceptions, 'a status is read, not thrown'); fetched.push(url); const [code, text] = web(url); return { getResponseCode: () => code, getContentText: () => text }; } };
+  const update = budget => plain(S('updateHistory_')(book, '2026-12-23', budget === undefined ? 1e9 : budget));
+  const state = () => plain(S('historyState_')(book, '2026-12-23'));
+  const wi25 = () => tabs['Course history'].rows.filter(r => r[0] === 'WIN2025');
+
+  reset(); web = publicWeb;
+  let st = state();
+  assert.deepStrictEqual([st.total, st.done, st.missing.length, st.missing[0]], [21, 0, 21, { quarter: 'AUT2019', label: 'Autumn 2019', prefixes: ['ANTH', 'ARCHY', 'BIO A'] }], 'nothing read yet, and no tab needed');
+  let r = update();
+  assert.deepStrictEqual([r.read.length, r.read[0], r.read[17], r.signIn, r.problems, r.more], [18, 'Autumn 2019', 'Spring 2025', ['Autumn 2025', 'Winter 2026', 'Spring 2026'], [], false], '18 public quarters read, 3 behind the sign-in');
+  assert.strictEqual(fetched.length, 18 * 4 + 3, 'four pages a public quarter, one for each other');
+  assert.strictEqual(locks.taken, 0, 'the lock is released');
+  assert.deepStrictEqual(tabs['Course history'].rows[0], ['Quarter', 'Course ID', 'Lecture sections', 'Enrolled', 'Limit'], 'headings');
+  assert.deepStrictEqual([wi25().length, wi25().reduce((n, x) => n + x[2], 0)], [25 + 12 + 15, 28 + 12 + 16], 'one row a course; every lecture section counted once');
+  // The sums, against the bookmarklet's own sections.
+  const sum = (n, k) => mark.parseSections(page(n), 'WIN2025').filter(x => /^[A-Z]$/.test(x.section)).reduce((t, x) => t + x[k], 0);
+  assert.deepStrictEqual([3, 4].map(i => wi25().reduce((t, x) => t + x[i], 0)), ['enrolled', 'limit'].map(k => ['WIN2025-anthro', 'WIN2025-archeo', 'WIN2025-bioanth'].reduce((t, n) => t + sum(n, k), 0)), 'students and limits');
+  assert(wi25().some(x => /^BIO A \d{3}$/.test(x[1])) && tabs['Course history'].rows.slice(1).every(x => x.length === 5 && /^(ANTH|ARCHY|BIO A) \d{3}$/.test(x[1])), 'course IDs as Ref_GenEd writes them, and five columns only');
+  assert.deepStrictEqual(tabs['History reads'].rows.filter(x => x[0] === 'WIN2025'), [['WIN2025', 'ANTH', '2026-12-23', 25], ['WIN2025', 'ARCHY', '2026-12-23', 12], ['WIN2025', 'BIO A', '2026-12-23', 15]], 'what was read, when, and how many courses');
+  assert(tabs['History reads'].formats.every(x => x[0] === 3 && x[1] === '@') && tabs['History reads'].formats.length > 0, 'the date read is kept as text');
+  assert.deepStrictEqual(tabs['History reads'].rows.slice(1).map(x => x[0]).filter((x, i, a) => a.indexOf(x) === i), qs(['2026-27'], '2025-07-02'), 'in order of time');
+  st = state();
+  assert.deepStrictEqual([st.done, st.missing.map(m => m.quarter)], [18, ['AUT2025', 'WIN2026', 'SPR2026']], 'three left');
+  fetched.length = 0;
+  r = update();
+  assert.deepStrictEqual([r.read, fetched.length], [[], 3], 'a quarter read once is not read again');
+
+  // The rules take the two tabs as they are.
+  const seqOf = () => plain(S('planRules_')().sequenceChecks([{ id: 'r1', label: 'AU', quarter: 'AU', y0: 2026, year: '2026', prefix: 'ANTH', number: '101', joint: '' }],
+    { prefixes: ['ANTH', 'ARCHY', 'BIO A'], planYears: [2026], planY0: 2026, genEdRows: [], history: { rows: tabs['Course history'].rows.slice(1), reads: tabs['History reads'].rows.slice(1) } }));
+  assert(seqOf().some(x => x.key === 'S4|2026-27|not checked'), 'S4 is not checked while three quarters are missing');
+
+  // From the bookmarklet: only a missing quarter, and only counts.
+  asUser('owner@uw.edu', 'owner@uw.edu');
+  const send = (quarter, names, more) => plain(S('saveBookmarkletHistory')(Object.assign({ quarter, sections: [].concat(...names.map(n => mark.parseSections(page(n), quarter))) }, more || {})));
+  r = send('AUT2025', ['WIN2025-anthro', 'WIN2025-archeo', 'WIN2025-bioanth']);
+  assert.deepStrictEqual([r.read, r.problems, r.state.done], [['ANTH', 'ARCHY', 'BIO A'], [], 19], 'Autumn 2025 saved');
+  assert.throws(() => send('AUT2025', ['WIN2025-anthro']), /not one the course history still needs/, 'a quarter already saved');
+  for (const bad of ['AUT2026', 'SUM2025', '', null, 'constructor']) assert.throws(() => send(bad, []), /not one the course history still needs/, 'not a wanted quarter: ' + bad);
+  assert.throws(() => S('saveBookmarkletHistory')(null), /not one the course history/, 'no payload');
+  for (const bad of ['x', new Array(5001).fill(null)]) assert.throws(() => S('saveBookmarkletHistory')({ quarter: 'WIN2026', sections: bad }), /no list of sections/, 'no list, or one too long');
+  r = send('WIN2026', ['WIN2025-anthro', 'WIN2025-archeo']);
+  assert.deepStrictEqual([r.read, r.problems, r.state.missing.map(m => [m.quarter, m.prefixes])], [['ANTH', 'ARCHY'], ['Winter 2026: no BIO A lecture sections were found, so it was not saved.'], [['WIN2026', ['BIO A']], ['SPR2026', ['ANTH', 'ARCHY', 'BIO A']]]],
+    'a department with no sections stays missing');
+  const one = x => Object.assign({ curric: 'BIO A', number: '201', section: 'A', enrolled: 5, limit: 9 }, x);
+  for (const bad of [{ enrolled: null }, { enrolled: '5' }, { limit: -1 }, { limit: 1.5 }, { enrolled: Infinity }]) {
+    r = plain(S('saveBookmarkletHistory')({ quarter: 'WIN2026', sections: [one(), one(bad)] }));
+    assert.deepStrictEqual([r.read, r.problems], [[], ['Winter 2026: some BIO A sections have no enrollment, so it was not saved.']], 'a bad count: ' + JSON.stringify(bad));
+  }
+  r = plain(S('saveBookmarkletHistory')({ quarter: 'WIN2026', sections: [one(), one({ section: 'B', enrolled: 7 }), one({ section: 'AA', enrolled: 99 }), one({ curric: 'ANTH' }), one({ number: '=1+1' }), one({ number: '180', enrolled: 0 }), null] }));
+  assert.deepStrictEqual([r.read, tabs['Course history'].rows.filter(x => x[0] === 'WIN2026' && /^BIO A/.test(x[1]))], [['BIO A'], [['WIN2026', 'BIO A 180', 1, 0, 9], ['WIN2026', 'BIO A 201', 2, 12, 18]]],
+    'lecture sections of the missing department only, added up; quiz sections left out');
+  assert(tabs['Course history'].rows.some(x => x[0] === 'WIN2026' && /^ANTH/.test(x[1])), 'the departments saved before stay');
+  send('SPR2026', ['WIN2025-anthro', 'WIN2025-archeo', 'WIN2025-bioanth']);
+  assert.deepStrictEqual(state().missing, [], 'nothing missing');
+  assert(!seqOf().some(x => /not checked/.test(x.key) && /^S[45]/.test(x.key)), 'and S4 and S5 are checked');
+  asUser('student@uw.edu', 'owner@uw.edu');
+
+  // Failures: a page that does not load, no departments, a time limit, a busy lock, a failed write, another tab's headings.
+  reset(); web = u => /AUT2019\/archeo/.test(u) ? [500, ''] : /WIN2020\/$/.test(u) ? [200, '<a href="anthro.html">Anthropology (ANTH)</a>'] : /SPR2020\/bioanth/.test(u) ? [200, signInPage] : publicWeb(u);
+  r = update();
+  assert.deepStrictEqual(r.problems, ['Autumn 2019 could not be read (the page answered with status 500)', 'Winter 2020: ARCHY is not on the Time Schedule\u2019s list of departments.', 'Winter 2020: BIO A is not on the Time Schedule\u2019s list of departments.'], 'each named');
+  assert.deepStrictEqual([r.read.length, r.signIn[0], state().missing.slice(0, 3).map(m => [m.quarter, m.prefixes.length])], [16, 'Spring 2020', [['AUT2019', 3], ['WIN2020', 2], ['SPR2020', 3]]], 'what loaded is saved; the rest stays missing');
+  reset(); web = publicWeb;
+  r = update(-1);
+  assert.deepStrictEqual([r.more, r.read, fetched.length], [true, [], 0], 'out of time');
+  reset(); locks.free = false;
+  r = update();
+  assert.deepStrictEqual([r.read, r.problems.length, /another change is being saved/.test(r.problems[0]), tabs['Course history']], [[], 18, true, undefined], 'a busy lock writes nothing');
+  reset(); tabs['History reads'] = tab([]); tabs['History reads'].failNext = true;
+  r = update();
+  assert.deepStrictEqual([r.problems, r.read.length, locks.taken], [['Autumn 2019 could not be read (write failed)'], 17, 0], 'a failed write of the reads');
+  assert.deepStrictEqual([state().missing[0].quarter, tabs['Course history'].rows.filter(x => x[0] === 'AUT2019').length > 0], ['AUT2019', true], 'its courses are there, and it still counts as missing');
+  const n0 = tabs['Course history'].rows.length;
+  r = update();
+  assert.deepStrictEqual([r.read, tabs['Course history'].rows.length], [['Autumn 2019'], n0], 'read again in place, with no row twice');
+  reset(); tabs['Course history'] = tab([['My own notes', '', '', '', '']]);
+  r = update();
+  assert(r.read.length === 0 && /does not have the headings Quarter, Course ID/.test(r.problems[0]) && tabs['Course history'].rows.length === 1, 'a tab with other headings is left alone');
+  // Rows left below a shorter list are cleared.
+  reset(); book.insertSheet('Course history'); S('writeHistoryTab_')(book, 'Course history', S('HISTORY_HEADINGS_'), [['WIN2025', 'ANTH 101', 1, 2, 3], ['AUT2024', 'ANTH 101', 1, 2, 3], ['SPR2024', 'ANTH 101', 1, 2, 3]]);
+  assert.deepStrictEqual(tabs['Course history'].rows.slice(1).map(x => x[0]), ['SPR2024', 'AUT2024', 'WIN2025'], 'in order of time');
+  S('writeHistoryTab_')(book, 'Course history', S('HISTORY_HEADINGS_'), [['WIN2025', 'ANTH 101', 1, 2, 3]]);
+  assert.deepStrictEqual([tabs['Course history'].getLastRow(), tabs['Course history'].rows[2]], [2, ['', '', '', '', '']], 'cleared');
+
+  // The monthly update reads them after the catalog; a sign-in quarter is no problem, a failed page is.
+  reset(); asUser('owner@uw.edu', 'owner@uw.edu');
+  const monthly = `(function(){ const was = updateReferenceTabs_; updateReferenceTabs_ = function() { return []; }; try { runFullUpdate(); return ''; } catch (e) { return e.message; } finally { updateReferenceTabs_ = was; } })()`;
+  assert.deepStrictEqual([vm.runInContext(monthly, ctx), state().done], ['', 18], 'the monthly update');
+  reset(); web = u => /SPR2025\/$/.test(u) ? [404, ''] : publicWeb(u);
+  assert.strictEqual(vm.runInContext(monthly, ctx), 'Monthly update incomplete: Spring 2025 could not be read (the page answered with status 404)', 'a failed page ends the run with an error');
+  reset(); web = publicWeb; tabs['History reads'] = tab([['My own notes', '', '', '']]);
+  assert(/^Monthly update incomplete: Course history: The History reads tab does not have the headings/.test(vm.runInContext(monthly, ctx)), 'so does a tab that is not ours');
+  asUser('student@uw.edu', 'owner@uw.edu');
+  console.log('Time Schedule history (History.gs): the bookmarklet\'s sections on 4 pages, finished quarters, public and sign-in quarters, the store, the rules, the bookmarklet\'s path, failures, the monthly update: all checks pass');
 }

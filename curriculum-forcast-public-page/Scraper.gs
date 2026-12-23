@@ -11,7 +11,14 @@
 function runFullUpdate(e) {
   requireDirectRun_(e, 'runFullUpdate');
   const problems = updateReferenceTabs_();
-  if (problems.length) throw new Error('Catalog update incomplete: ' + problems.join(' | '));
+  // Then any finished quarter whose Time Schedule pages are public and not yet read (History.gs). Quarters behind the UW
+  // sign-in are not a problem here: the Course history dialog reads those.
+  try {
+    updateHistory_(SpreadsheetApp.getActiveSpreadsheet(), historyToday_(), HISTORY_BUDGET_MS_).problems.forEach(function(p) { problems.push(p); });
+  } catch (err) {
+    problems.push('Course history: ' + ((err && err.message) || err));
+  }
+  if (problems.length) throw new Error('Monthly update incomplete: ' + problems.join(' | '));
 }
 
 /* Reads the catalog and option pages and rewrites Ref_GenEd and Ref_Options. Returns a list of problems ([] if none).

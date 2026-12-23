@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<style>
+  body { font: 14px/1.45 Arial, sans-serif; color: #222; margin: 0 4px; }
+  h2 { font-size: 16px; color: #4b2e83; margin: 18px 0 6px; }
+  p { margin: 4px 0 8px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 3px; border: 1px solid #4b2e83; background: #4b2e83; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #say { min-height: 42px; margin-top: 16px; padding: 8px 10px; background: #f5f2f9; border-left: 4px solid #4b2e83; }
+  #problems { color: #b71c1c; padding-left: 18px; }
+</style>
+</head>
+<body>
+<p>This saves each course's past offerings, back to eight academic years, in the Course history tab for the course planner. Only finished quarters are read, once each.</p>
+<p id="state">Checking which quarters are missing&hellip;</p>
+<h2>1. Older quarters</h2>
+<p>Their Time Schedule pages are public, so this script reads them itself. It can take a few minutes.</p>
+<button id="public" disabled>Read the public quarters</button>
+<h2>2. Recent quarters</h2>
+<p>These need your UW NetID. The button opens the Time Schedule in a new tab. Sign in if it asks, then click your <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" rel="noopener">Time Schedule Sections bookmark</a> there once. Keep both tabs open until this box says it is done.</p>
+<button id="signed" disabled>Open the Time Schedule</button>
+<div id="say" role="status"></div>
+<ul id="problems"></ul>
+<script>
+(function () {
+  'use strict';
+  var TS = 'https://www.washington.edu';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = null, busy = false;
+  // The bookmarklet's tab: the window opened, the quarters still to ask for, and the one asked for now.
+  // run counts the presses of the second button, so an answer for an earlier press starts nothing.
+  var win = null, queue = [], asked = null, saved = 0, run = 0;
+
+  function say(text) { $('say').textContent = text; }
+  function problems(list) { (list || []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $('problems').appendChild(li); }); }
+  function why(e) { return String((e && e.message) || e); }
+  function list(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
+  function quarters(n) { return n + (n === 1 ? ' quarter' : ' quarters'); }
+  // While the bookmarklet reads, the second button still works: it starts again if that tab was closed.
+  function buttons() {
+    var none = !state || !state.missing.length;
+    $('public').disabled = none || busy || !!asked;
+    $('signed').disabled = none || busy;
+  }
+  function show(s) {
+    state = s;
+    $('state').textContent = !s.total ? 'The Dashboard has no academic year, so there is nothing to read.'
+      : s.missing.length ? s.done + ' of ' + quarters(s.total) + ' are saved. Missing: ' + list(s.missing.map(function (m) { return m.label; })) + '.'
+      : 'All ' + quarters(s.total) + ' are saved. Nothing to do.';
+    buttons();
+  }
+  function setBusy(on) { busy = on; buttons(); }
+
+  function readPublic(before) {
+    google.script.run.withSuccessHandler(function (r) {
+      var n = before + r.read.length;
+      problems(r.problems);
+      show(r.state);
+      // Time ran out: go on, unless the last run read nothing.
+      if (r.more && r.read.length) { say('Read ' + quarters(n) + ' so far. Reading more\u2026'); readPublic(n); return; }
+      setBusy(false);
+      say('Read ' + quarters(n) + '.' + (r.signIn.length ? ' ' + list(r.signIn) + (r.signIn.length === 1 ? ' needs' : ' need') + ' your UW NetID: use the second button.' : ''));
+    }).withFailureHandler(function (e) { setBusy(false); say('The pages could not be read: ' + why(e)); }).readPublicHistory();
+  }
+  $('public').onclick = function () {
+    $('problems').textContent = '';
+    setBusy(true);
+    say('Reading the public Time Schedule pages\u2026');
+    readPublic(0);
+  };
+
+  $('signed').onclick = function () {
+    $('problems').textContent = '';
+    // The newest first: if older public quarters are still missing, one click on the bookmark supplies those too.
+    queue = state.missing.slice().reverse();
+    asked = null;
+    saved = 0;
+    run++;
+    buttons();
+    win = window.open(TS + '/students/timeschd/' + queue[0].quarter + '/', '_blank');
+    say(win ? 'Waiting for the bookmark. In the Time Schedule tab, sign in if it asks, then click Time Schedule Sections.' : 'The browser blocked the new tab. Allow pop-ups for this page and press the button again.');
+  };
+
+  function ask() {
+    asked = queue.shift() || null;
+    buttons();
+    if (!asked) {
+      say('Done: ' + quarters(saved) + ' saved from your Time Schedule tab. You can close that tab.');
+      win = null;
+      return;
+    }
+    say('Reading ' + asked.label + ' in your Time Schedule tab\u2026');
+    send();
+  }
+  function send() { win.postMessage({ type: 'ts-config', quarter: asked.quarter, curricula: asked.prefixes }, TS); }
+  function stop(text) { asked = null; queue = []; win = null; buttons(); say(text); }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.origin !== TS || !win || e.source !== win || !d || typeof d !== 'object') return;
+    // Ready: the bookmark was clicked. Clicked again (the tab was reloaded), it is asked for the same quarter again.
+    if (d.type === 'ts-ready') { if (!asked) { if (queue.length) ask(); } else if (asked.quarter) send(); return; }
+    if (d.type === 'ts-error' && asked) { stop('The bookmark could not read ' + asked.label + ': ' + String(d.error || 'unknown error') + '. Press the button to try again.'); return; }
+    if (d.type !== 'ts-sections' || !asked || d.quarter !== asked.quarter || !Array.isArray(d.sections)) return;
+    var now = asked, mine = run;
+    asked = { quarter: '', label: now.label };   // a second answer for this quarter is not saved twice
+    say('Saving ' + now.label + '\u2026');
+    google.script.run.withSuccessHandler(function (r) {
+      if (r.read.length) saved++;
+      problems(r.problems);
+      show(r.state);
+      if (mine === run) ask();
+    }).withFailureHandler(function (err) { if (mine === run) stop(now.label + ' could not be saved: ' + why(err) + ' Press the button to try again.'); })
+      // Only these five fields leave this page: no instructor name does.
+      .saveBookmarkletHistory({ quarter: now.quarter, sections: d.sections.map(function (s) {
+        return { curric: s.curric, number: s.number, section: s.section, enrolled: s.enrolled, limit: s.limit };
+      }) });
+  });
+
+  google.script.run.withSuccessHandler(show).withFailureHandler(function (e) { $('state').textContent = 'The course history could not be checked: ' + why(e); }).getHistoryState();
+})();
+</script>
+</body>
+</html>

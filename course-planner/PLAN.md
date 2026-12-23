@@ -166,7 +166,7 @@ Done when the tests pass, the live output matches at the switch-over, and the di
 
 ### Step 3: Course Facts Store
 
-The first pull request below is merged (PR #22, 13 December 2026). The second (Time Schedule history) and third (DawgPath co-enrollment) are not started; Ben chose on 13 December 2026 to build step 4 first.
+The first pull request below is merged (PR #22, 13 December 2026). Ben chose on 13 December 2026 to build step 4 before the other two. The second (Time Schedule history) was built on 23 December 2026 and is not live; it is described at the end of this step. The third (DawgPath co-enrollment) is not started.
 
 The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The recent Time Schedule quarters and DawgPath need a NetID session and refresh whenever Ben runs the bookmarklets, so the rules that use them are only as current as his last run; the planner shows the date of that run.
 
@@ -209,6 +209,20 @@ The Time Schedule department pages were fetched on the same day from Ben's compu
 4.  S4 and S5 count from the end of the plan year (Spring 2028 for the 2027-28 plan), so S5 warns that leaving a course out of the plan makes three years without it. A course last offered in Winter 2025 therefore gets S5 in December 2026, when its last offering was under two years ago. Keep counting from the end of the plan year, or count from today?
 
 Done when the tests pass, Ben's first history read matches the Time Schedule for one quarter, and no page-safe function returns the store.
+
+**The Time Schedule history, built on branch `course-history`** (23 December 2026, not live). `History.gs` has the readers and the store, and `HistoryDialog.html` is the dialog under **Admin Tools > Course history**. Its first button reads the public quarters. Its second opens a Time Schedule tab and asks the unchanged sections bookmarklet for each missing quarter in turn, so one click on the bookmark serves them all. The monthly update also reads any missing public quarter, after the catalog.
+
+Choices made while building, which Ben has not reviewed:
+
+-   **Which quarters.** Autumn seven years before the earliest Dashboard year, up to the last finished quarter. On 23 December 2026 that is Autumn 2019 to Spring 2026, 21 quarters. A quarter counts as finished on the first of the month after it ends, so its counts no longer change and it is read once.
+-   **What is saved.** One quarter at a time, courses first and the record of the read second. If the second write fails, the quarter still counts as missing and is read again with no row twice.
+-   **What is refused.** A prefix with no lecture sections, or with a section that shows no enrollment, is named as a problem and stays missing. The rules then say "not checked" in place of "not offered". A tab with other headings is left alone.
+-   **What leaves the dialog.** The bookmarklet sends instructor names to the dialog, as it does to the other two apps. The dialog passes on only the department, number, section, enrolled and limit.
+-   **Who may run it.** All four callable functions refuse calls from the web app.
+
+**Tests.** `tests/run.js` reads four real pages (Autumn 2019 ANTH; Winter 2025 ANTH, ARCHY and BIO A) with every name, title and note masked, and checks that the script and the bookmarklet find the same sections. It also covers the quarters, the store, the failures and the monthly update, and passes the two tabs to S4 and S5. Of 33 deliberate breaks, the tests caught 31; the other two removed checks that repeat another check. The dialog was run in a browser with the real bookmarklet, saved Winter 2025 pages and a stand-in for the server. It finished after the Time Schedule tab was closed, after it was reloaded partway, after two clicks on the bookmark and after a failed save.
+
+**Not seen yet.** Three things need the live spreadsheet: whether Google's servers get the public pages, whether a Sheets dialog may open the Time Schedule tab and hear from it, and how long the first read takes. The two checks under "Three pull requests" above also wait for the first read. The planner does not read the two tabs yet; S1, S4 and S5 get them in a later pull request.
 
 ### Step 4: Clickable Prototype
 
