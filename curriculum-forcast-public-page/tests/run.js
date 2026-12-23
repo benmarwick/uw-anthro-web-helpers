@@ -392,10 +392,10 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
-// getPlannerData, savePlannerFields, savePlannerMoves, savePlannerRow, dismissPlannerNote, bringBackPlannerNote,
+// getPlannerData, savePlannerFields, savePlannerMoves, savePlannerRow, savePlannerRows, dismissPlannerNote, bringBackPlannerNote,
 // markPlannerReady and endPlannerReady check access themselves (plannerAccess_): the planner block at the end tests them.
 // getPlannerGhosts reads, for every visitor as getPlannerData does, one older tab of the focus sheet, and only a few cells of each row.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'getPlannerGhosts', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow',
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'getPlannerGhosts', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow', 'savePlannerRows',
   'dismissPlannerNote', 'bringBackPlannerNote', 'markPlannerReady', 'endPlannerReady'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
@@ -3583,6 +3583,88 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   x = rs('owner@uw.edu', clr(6, 317, [MWd, null, null], { expect: ex(317, MWd, null, null, { quarter: 'SP' }) }));
   assert(x.ok && /is now a blank row\. It was not recorded on the Planner changes tab/.test(x.message), 'a removal the log missed is said: ' + x.message);
 
+  // savePlannerRows (step 7, Use all): several row changes to one tab in one call, under one lock, the tab opened and
+  // Ref_GenEd read once; each change made as savePlannerRow makes it; the first change not saved ends the call.
+  const rsm = (who, request) => { asUser(who, 'owner@uw.edu'); const y = S('savePlannerRows')(request); walk(y, 'rows reply'); return plain(y); };
+  const bare = c => { const o = Object.assign({}, c); delete o.sheet; delete o.tab; return o; };
+  const many = changes => ({ sheet: 'ARCHY', tab: '2027-28', changes: changes.map(bare) });
+  const keepManyApp = ctx.SpreadsheetApp, keepRefGet = rss.getSheetByName;
+  let opened = 0, refReads = 0;
+  ctx.SpreadsheetApp = Object.assign({}, keepManyApp, { openById: id => { opened++; return keepManyApp.openById(id); } });
+  rss.getSheetByName = n => { if (n === 'Ref_GenEd') refReads++; return keepRefGet(n); };
+  resetR();
+  const add205B = addq({ quarter: 'AU', number: '205', section: 'B', days: TTHd, start: 600, end: 680 });
+  const add205 = addq({ number: '205', section: '', days: NO, start: '', end: '' });
+  x = rsm('owner@uw.edu', many([addq(), add205B, add205]));
+  assert.deepStrictEqual(x, { answers: [
+    rreply(true, 'Added to the ARCHY planning sheet: SP ARCHY 317 A, in row 6 of the 2027-28 tab, with M/W, start TBD, end blank.', { row: 6, days: MWd, start: null, end: null }),
+    rreply(true, 'Added to the ARCHY planning sheet: AU ARCHY 205 B, in row 7 of the 2027-28 tab, with T/Th 10:00 AM to 11:20 AM.', { row: 7, days: TTHd, start: 600, end: 680 }),
+    rreply(true, 'Added to the ARCHY planning sheet: SP ARCHY 205, in row 8 of the 2027-28 tab, with no days or times.', { row: 8, days: NO, start: null, end: null })] }, 'three adds, in order');
+  assert.deepStrictEqual([lockCalls, opened, refReads, logged2().map(l => l[2] + ' ' + l[3])], [['try 10000', 'release'], 1, 1, ['6 SP ARCHY 317 A', '7 AU ARCHY 205 B', '8 SP ARCHY 205']],
+    'one lock, the tab opened once, Ref_GenEd read once, each row logged');
+  const rowsAfter3 = plain(am().rows);
+  // The same three, one call each, leave the tab as the one call did.
+  resetR();
+  [addq(), add205B, add205].forEach(c => rs('owner@uw.edu', c));
+  assert.deepStrictEqual(plain(am().rows), rowsAfter3, 'the same rows as three savePlannerRow calls');
+  // A change refused under the lock ends the call; the rows before it stay saved.
+  resetR();
+  x = rsm('owner@uw.edu', many([addq(), add205B, add205B, add205]));
+  assert.deepStrictEqual([x.answers.map(a => a.ok), x.answers[2].message, am().rows.length, lockCalls], [[true, true, false],
+    'The 2027-28 tab of the ARCHY planning sheet already has AU ARCHY 205 B, so the planner did not add it again. Nothing was saved. Reload the page to see it.', 7, ['try 10000', 'release']],
+    'a course the tab has: the call ends there; rows 6 and 7 stay');
+  // A change refused before the lock ends the call too; one first: no lock taken, nothing written.
+  resetR();
+  x = rsm('owner@uw.edu', many([addq(), addq({ number: '31' }), add205]));
+  assert.deepStrictEqual([x.answers.map(a => a.ok), /three-digit course number/.test(x.answers[1].message), am().rows.length], [[true, false], true, 6], 'a bad second change: the first stays');
+  resetR();
+  x = rsm('owner@uw.edu', many([addq({ number: '999' }), add205]));
+  assert.deepStrictEqual([x.answers.length, /not on the forecast\u2019s catalog list/.test(x.answers[0].message), am().writes.length, lockCalls], [1, true, 0, []], 'a bad first change: no lock, nothing written');
+  // Clears and restores: two rows removed in one call, then put back in one call.
+  resetR();
+  x = rsm('owner@uw.edu', many([clr(2, 205, [MWFd, 540, 590]), clr(3, 208, [TTHd, 630, 710])]));
+  assert.deepStrictEqual([x.answers.map(a => a.ok), x.answers.map(a => a.row.row), Object.keys(props)], [[true, true], [2, 3], [KEY(2), KEY(3, 'AU|ARCHY|208|A')]], 'two removals');
+  x = rsm('owner@uw.edu', many([rst(2, 205), rst(3, 208)]));
+  assert.deepStrictEqual([x.answers.map(a => a.ok), plain(am().rows.slice(1, 3)).map(r => r.slice(1)), props], [[true, true], plain(rrows().slice(1, 3)).map(r => r.slice(1)), {}], 'both put back as they were');
+  // A clear that finds another course ends the call with its own reply.
+  resetR();
+  x = rsm('owner@uw.edu', many([clr(2, 205, [MWFd, 540, 590]), clr(3, 209, [TTHd, 630, 710]), clr(4, 300, [NO, null, null], { expect: ex(300, NO, null, null, { quarter: 'WI' }) })]));
+  assert.deepStrictEqual([x.answers.map(a => a.ok), x.answers[1].conflict, x.answers[1].stale, am().rows[3][4]], [[true, false], true, true, '300'], 'a stale row: the call ends there');
+  // Refusals of the whole call, as the first and only answer: no lock, nothing written.
+  resetR();
+  const fortyOne = Array.from({ length: 41 }, () => addq());
+  [['owner@uw.edu', undefined, /^There was nothing to save\.$/, 'no request'],
+    ['owner@uw.edu', { sheet: 'ARCHY', tab: '2027-28' }, /^There was nothing to save\.$/, 'no changes'],
+    ['owner@uw.edu', many([]), /^There was nothing to save\.$/, 'an empty list'],
+    ['owner@uw.edu', many(fortyOne), /^One save can change at most 40 rows, so nothing was saved\.$/, '41 changes'],
+    ['student@uw.edu', many([addq()]), /view this plan but not change it\. To change ARCHY courses/, 'a viewer'],
+    ['ed.archy@uw.edu', Object.assign(many([addq()]), { sheet: 'ANTH' }), /To change ANTH courses/, 'an editor of another sheet'],
+    ['owner@uw.edu', Object.assign(many([addq()]), { tab: 'Settings' }), /tabs of the academic years/, 'another tab'],
+    ['owner@uw.edu', many([null]), /^The page asked for a change the planner cannot make/, 'a change that is not an object'],
+    ['owner@uw.edu', many([{ kind: 'move' }]), /^The page asked for a change the planner cannot make/, 'another kind']
+  ].forEach(([who, request, re, what]) => {
+    x = rsm(who, request);
+    assert(x.answers.length === 1 && x.answers[0].ok === false && !x.answers[0].busy && x.answers[0].row === null && re.test(x.answers[0].message), what + ': ' + JSON.stringify(x));
+  });
+  assert(!am().writes.length && !logRows.length && !lockCalls.length, 'the refusals wrote nothing and took no lock');
+  x = rsm('owner@uw.edu', many(fortyOne.slice(1)));
+  assert.deepStrictEqual([x.answers.length, x.answers[0].ok, x.answers[1].ok], [2, true, false], '40 changes are taken (the second 317 A is refused as a course the tab has)');
+  // A busy lock: one answer, nothing written.
+  resetR();
+  lockFree = false;
+  x = rsm('owner@uw.edu', many([addq(), add205B]));
+  assert.deepStrictEqual([x, am().writes.length], [{ answers: [rreply(false, 'Another change is being saved. Try again in a moment.', null, { busy: true })] }, 0], 'a busy lock');
+  lockFree = true;
+  // A failure while reading: the lock is released; the tab is opened again by the next call.
+  resetR();
+  opened = 0;
+  ctx.SpreadsheetApp = Object.assign({}, keepManyApp, { openById: () => { opened++; throw new Error('Exception: secret-detail ' + ids.ARCHY); } });
+  x = rsm('owner@uw.edu', many([addq(), add205B]));
+  assert(x.answers.length === 1 && !x.answers[0].ok && !JSON.stringify(x).includes('secret-detail') && opened === 1 && lockCalls.slice(-1)[0] === 'release', 'a failure while reading: ' + JSON.stringify(x));
+  ctx.SpreadsheetApp = keepManyApp;
+  rss.getSheetByName = keepRefGet;
+  assert.strictEqual(rsm('owner@uw.edu', Object.assign(many([addq(), add205B]), { tab: '2026-27' })).answers[0].message, 'The ARCHY planning sheet has no tab named 2026-27, so nothing was saved.', 'a tab that is missing');
+
   // Kept cells: those older than 90 days go, then the oldest, so at most 150 are kept; other properties stay.
   const pp = {}, day = 86400000, now0 = Date.UTC(2026, 11, 14);
   const fakeProps = { getProperties: () => Object.assign({}, pp), deleteProperty: k => { delete pp[k]; } };
@@ -4061,7 +4143,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
 
   ctx.SpreadsheetApp = savedApp;
   vm.runInContext('settingsCache_ = null', ctx);
-  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log; Instructor, Enrollment and Room Request: entry rules, plain text, formulas, read-back and undo), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells), dismissPlannerNote and bringBackPlannerNote (refusals, lock, rows, headings found by name, history, marks), markPlannerReady and endPlannerReady (blockers, refusals, lock, a copy of the rows, changes since and who made them, again, Not ready): all checks pass');
+  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply, savePlannerFields (access, checks, conflicts, lock, log; Instructor, Enrollment and Room Request: entry rules, plain text, formulas, read-back and undo), savePlannerMoves (' + moveRefusals.length + ' refusals, conflicts, Q, formulas, put back, partners), savePlannerRow (' + rowRefusals.length + ' refusals; remove, Put back, add, conflicts, types, undo, kept cells), savePlannerRows (several rows under one lock, the tab opened once, the first change not saved ends it, refusals of the whole call), dismissPlannerNote and bringBackPlannerNote (refusals, lock, rows, headings found by name, history, marks), markPlannerReady and endPlannerReady (blockers, refusals, lock, a copy of the rows, changes since and who made them, again, Not ready): all checks pass');
 }
 
 // ---------- Course planner, step 4: the grid (PlannerView.gs, PlannerPage.html) ----------
@@ -4234,7 +4316,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const auGhosts = plain(V.ghosts(plan, secs, older, 'AU'));
   assert.deepStrictEqual(gIds(auGhosts), ['7', '0', '6', '4'], 'Autumn: the sheet\'s rows whose course Autumn 2027 lacks, by number and section');
   assert.deepStrictEqual(auGhosts[1], { id: 'ghost|ARCHY|2025-26|0', quarter: 'AU', number: '317', fullName: 'ARCHY 317', section: 'A', name: 'ARCHY 317 A',
-    days: MW, start: 810, end: 920, timed: true, slot: 'M/W 1:30 PM to 3:20 PM', term: 'AU 2025', title: 'Archaeology of Food', inCatalog: true, elsewhere: [], order: 0 },
+    days: MW, start: 810, end: 920, timed: true, slot: 'M/W 1:30 PM to 3:20 PM', term: 'AU 2025', title: 'Archaeology of Food', inCatalog: true, elsewhere: [], moved: false, order: 0 },
     'a ghost: its old slot and term, and the catalog title');
   assert.deepStrictEqual([auGhosts[0].timed, auGhosts[0].slot, auGhosts[0].start, auGhosts[0].end, auGhosts[0].name], [false, '', 600, null, 'ARCHY 210'],
     'a start with no end is no time; no section, no letter');
@@ -4243,7 +4325,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     .map(x => [x.section, x.timed, x.slot]), [['D', false, ''], ['E', false, '']], 'times with no day, or an end before the start, are no time');
   assert.deepStrictEqual([auGhosts[3].title, auGhosts[3].inCatalog], ['', false], 'not in the catalog');
   const wiGhosts = plain(V.ghosts(plan, secs, older, 'WI')), spGhosts = plain(V.ghosts(plan, secs, older, 'SP'));
-  assert.deepStrictEqual([gIds(wiGhosts), wiGhosts[0].elsewhere, wiGhosts[0].term], [['3'], ['Autumn 2027'], 'WI 2026'], 'Winter: ARCHY 300, which 2027-28 has in Autumn');
+  assert.deepStrictEqual([gIds(wiGhosts), wiGhosts[0].elsewhere, wiGhosts[0].moved, wiGhosts[0].term], [['3'], ['Autumn 2027'], true, 'WI 2026'], 'Winter: ARCHY 300, which 2027-28 has in Autumn');
   assert.deepStrictEqual([gIds(spGhosts), spGhosts[0].timed, spGhosts[0].start, spGhosts[0].end, spGhosts[0].slot, spGhosts[0].term],
     [['5'], false, null, null, '', 'SP 2026'], 'Spring: a row with no time, its missing start and end read as none');
   assert.deepStrictEqual([V.ghosts(plan, secs, null, 'AU').length, V.ghosts(plan, secs, { tab: '2025-26', ghosts: [] }, 'AU').length,
@@ -4271,6 +4353,72 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(gIds(V.ghosts(plan, ghostless, older, 'AU')), ['1', '7', '0', '6', '4'], 'ARCHY 205 removed from Autumn: its row is a ghost again, first by number');
   assert.deepStrictEqual(gIds(V.ghosts(plan, secs.map(c => c.sheet === 'ARCHY' && c.tab === '2027-28' ? c : Object.assign({}, c, { fullName: 'ARCHY 317', quarter: 'AU' })), older, 'AU')),
     ['7', '0', '6', '4'], 'only the focus sheet\'s plan-year cards count');
+  // Use all (step 7; Ben, 21 December 2026): one group step that adds a card for each ghost in the catalog, except a
+  // course the plan year has in a quarter 2025-26 did not (Ben, 23 December 2026); each card at its old days and times when that placement is lit and moves no other
+  // card, else in the tray.
+  const uaRows = genEdRows.concat([320, 321, 340, 350, 352, 360, 362].map(n => ['ARCHY ' + n, '', '', '', 'Course ' + n]));
+  const uaPlan = Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { genEdRows: uaRows }) });
+  const anth350 = mk('ANTH', '2027-28', 'AU', 350, ['', 'x', '', ' x', ''], 780, 860, { joint: 'with ARCHY 350' });   // at the ghost's old time, in lower case
+  const anth352 = mk('ANTH', '2027-28', 'AU', 352, MW, 600, 680, { joint: 'with ARCHY 352' });     // at another time
+  const uaSecs = secs.concat([anth350, anth352, mk('ARCHY', '2027-28', 'WI', 360, MW, 600, 680)]);
+  const uaOld = { tab: '2025-26', ghosts: [
+    { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: MW, start: 810, end: 920 },   // 0: lit
+    { quarter: 'AU', prefix: 'ARCHY', number: '320', section: 'A', days: MWF, start: 540, end: 590 },  // 1: P1, 50 minutes at 9:00
+    { quarter: 'AU', prefix: 'ARCHY', number: '321', section: 'A', days: MW, start: 845, end: 955 },   // 2: off the half hour
+    { quarter: 'AU', prefix: 'ARCHY', number: '340', section: 'A', days: NONE },                       // 3: no time
+    { quarter: 'AU', prefix: 'ARCHY', number: '350', section: 'A', days: TTH, start: 780, end: 860 },  // 4: its partner, ANTH 350, already there
+    { quarter: 'AU', prefix: 'ARCHY', number: '360', section: 'A', days: MW, start: 600, end: 680 },   // 5: 2027-28 has it in Winter
+    { quarter: 'AU', prefix: 'ARCHY', number: '373', section: 'A', days: TTH, start: 780, end: 860 },  // 6: not in the catalog
+    { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'C', days: MW, start: 810, end: 920 },   // 7: a second section, lit
+    { quarter: 'AU', prefix: 'ARCHY', number: '205', section: 'A', days: MWF, start: 570, end: 620 },  // 8: Autumn 2027 has it
+    { quarter: 'AU', prefix: 'ARCHY', number: '352', section: 'A', days: TTH, start: 780, end: 860 },  // 9: would move ANTH 352, its partner
+    { quarter: 'AU', prefix: 'ARCHY', number: '362', section: 'A', days: NONE },                       // 10: Autumn and Winter
+    { quarter: 'WI', prefix: 'ARCHY', number: '362', section: 'A', days: NONE }] };
+  let uaN = 20;
+  const ua = V.useAll(uaPlan, uaSecs, uaOld, 'AU', () => ++uaN);
+  assert.deepStrictEqual(plain([ua.placed, ua.tray, ua.untimed, uaN]), [['ARCHY 317 A', 'ARCHY 317 B', 'ARCHY 350 A'], ['ARCHY 320 A', 'ARCHY 321 A', 'ARCHY 352 A'], ['ARCHY 340 A', 'ARCHY 362 A'], 28],
+    'Autumn: three at their old times, one beside its partner; P1, a start off the half hour and a partner that would move go to the tray; two with no time; 360 left out');
+  assert.deepStrictEqual(plain([ua.step.label, ua.step.steps.map(s => s.label)]), ['add the courses of 2025-26 to Autumn 2027 (Use all)',
+    ['add ARCHY 317 A to Autumn 2027', 'add ARCHY 317 B to Autumn 2027', 'add ARCHY 320 A to Autumn 2027', 'add ARCHY 321 A to Autumn 2027', 'add ARCHY 340 A to Autumn 2027', 'add ARCHY 350 A to Autumn 2027',
+      'add ARCHY 352 A to Autumn 2027', 'add ARCHY 362 A to Autumn 2027']],
+    'one group of add steps, in the list\'s order; the second 317 is B');
+  const uaCards = plain(ua.step.steps.map(s => s.added));
+  assert.deepStrictEqual(uaCards.map(c => [c.id, c.section, c.days, c.start, c.end, c.length, c.meetings]), [
+    ['new|ARCHY|2027-28|21', 'A', MW, 810, 920, 110, 2], ['new|ARCHY|2027-28|22', 'B', MW, 810, 920, 110, 2], ['new|ARCHY|2027-28|23', 'A', MWF, null, null, 50, 3],
+    ['new|ARCHY|2027-28|24', 'A', MW, null, null, 110, 2], ['new|ARCHY|2027-28|25', 'A', NONE, null, null, null, null], ['new|ARCHY|2027-28|26', 'A', TTH, 780, 860, 80, 2],
+    ['new|ARCHY|2027-28|27', 'A', TTH, null, null, 80, 2], ['new|ARCHY|2027-28|28', 'A', NONE, null, null, null, null]],
+    'placed at the old days and times; in the tray with the old days and length; no shape for no time');
+  assert.deepStrictEqual(uaCards.map(c => [c.instructor, c.title, c.from, c.tbd]).slice(0, 2), [['TBA', 'Archaeology of Food', 'AU 2025', [true, false]], ['TBA', 'Archaeology of Food', 'AU 2025', [true, false]]],
+    'as ghostCard makes them');
+  const uaAfter = V.applyStep(uaSecs, ua.step, 'after');
+  assert.deepStrictEqual([uaAfter.length - uaSecs.length, gIds(V.ghosts(uaPlan, uaAfter, uaOld, 'AU'))], [8, ['5', '6']], 'the cards are in; the ghosts left are 360 and 373');
+  assert.deepStrictEqual(plain(V.sortCards(uaPlan, uaAfter, 'AU').tray.filter(c => /^new/.test(c.id)).map(c => c.id.split('|')[3]).sort()), ['23', '24', '25', '27', '28'], 'five wait in the tray');
+  assert.deepStrictEqual([anth350, anth352].map(c => { const x = uaAfter.find(y => y.id === c.id); return [x.days, x.start, x.end]; }), [[['', 'x', '', ' x', ''], 780, 860], [MW, 600, 680]], 'the partners stay as they were');
+  // The order of presses does not matter: 2025-26 had ARCHY 362 in Autumn and Winter, so each press adds it.
+  assert.deepStrictEqual([V.useAll(uaPlan, uaSecs, uaOld, 'WI', () => 0).untimed, V.useAll(uaPlan, uaAfter, uaOld, 'WI', () => 0).untimed].map(plain), [['ARCHY 362 A'], ['ARCHY 362 A']],
+    'Winter adds ARCHY 362, alone or after Autumn\'s press');
+  // 2025-26 had ARCHY 362 in Autumn and Winter. In Winter only, 2027-28 still lacks Autumn's; in Spring too, it has moved.
+  const in362 = qs => uaSecs.concat(qs.map(q => mk('ARCHY', '2027-28', q, 362, MW, 600, 680)));
+  const of362 = (qs, q) => plain(V.ghosts(uaPlan, in362(qs), uaOld, q)).filter(x => x.number === '362').map(x => [x.elsewhere, x.moved]);
+  const uses362 = qs => plain(V.useAll(uaPlan, in362(qs), uaOld, 'AU', () => 0).untimed).includes('ARCHY 362 A');
+  assert.deepStrictEqual([of362(['WI'], 'AU'), uses362(['WI'])], [[[['Winter 2028'], false]], true], 'in one of its two old quarters: Use all adds the other');
+  assert.deepStrictEqual([of362(['SP'], 'AU'), uses362(['SP'])], [[[['Spring 2028'], true]], false], 'in a new quarter: left out');
+  assert.deepStrictEqual([of362(['WI', 'SP'], 'AU'), uses362(['WI', 'SP'])], [[[['Winter 2028', 'Spring 2028'], true]], false], 'in an old quarter and a new one: left out');
+  const uaH = V.record({ past: [], future: [] }, ua.step);
+  const uaUndo = V.undo(uaH, uaAfter);
+  assert.deepStrictEqual([plain(uaUndo.sections), uaUndo.step.label], [plain(uaSecs), 'add the courses of 2025-26 to Autumn 2027 (Use all)'], 'one Undo takes all eight back');
+  assert.deepStrictEqual(plain(V.redo(uaUndo.history, uaUndo.sections).sections), plain(uaAfter), 'one Redo puts them back where they were');
+  assert.deepStrictEqual(plain(V.stepParts(ua.step)), plain(ua.step.steps), 'a group\'s parts');
+  assert.deepStrictEqual(plain(V.stepParts(ua.step.steps[0])), [plain(ua.step.steps[0])], 'a plain step is its own part');
+  // A group is taken back in reverse: two removals come back in their places.
+  const ur1 = V.removeStep(secs, a2.id, 'remove'), ur2 = V.removeStep(secs.filter(c => c.id !== a2.id), a3.id, 'remove');
+  const both = V.groupStep([ur1, ur2], 'remove two');
+  const bothAfter = V.applyStep(secs, both, 'after');
+  assert.deepStrictEqual([bothAfter.length, plain(V.applyStep(bothAfter, both, 'before')).map(c => c.id)], [secs.length - 2, secs.map(c => c.id)], 'removed, and back in order');
+  assert.deepStrictEqual(plain(V.removedCards({ past: [both], future: [] }, bothAfter).map(c => c.id)), [a2.id, a3.id], 'removedCards reads a group\'s parts');
+  // Nothing to add: null.
+  assert.deepStrictEqual([V.useAll(uaPlan, uaSecs, { tab: '2025-26', ghosts: [uaOld.ghosts[5]] }, 'WI', () => 0), V.useAll(uaPlan, uaSecs, null, 'AU', () => 0),
+    V.useAll(uaPlan, uaSecs, { tab: '2025-26', ghosts: [uaOld.ghosts[5], uaOld.ghosts[6]] }, 'AU', () => 0)], [null, null, null], 'no rows, or only ghosts Use all leaves out: null');
 
   // Major options (Ben, 13 December 2026): roles on each card, the quarter's summary and C1 for the year.
   const optRows = [['ARCHY 300', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 482', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 482', 'IA', 'TRUE', 'FALSE', 'FALSE'],
@@ -4432,6 +4580,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       savePlannerMoves(request) { (this.moves = this.moves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
       // And a save of a whole row (removed, put back or added).
       savePlannerRow(request) { (this.rowSaves = this.rowSaves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
+      // And a save of several whole rows of one tab (Use all, and its Undo and Redo).
+      savePlannerRows(request) { (this.rowsSaves = this.rowsSaves || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
       // And a dismissal, or a note brought back (step 6, sixth part).
       dismissPlannerNote(request) { (this.noteReqs = this.noteReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
       bringBackPlannerNote(request) { (this.backReqs = this.backReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
@@ -6824,6 +6974,145 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([mv.row, mv.days, mv.start, mv.end, mv.expect], [60, MW, 810, 920, { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: MW, start: '', end: '' }],
       'then the move goes to the new row, with the old days and times');
   }
+  // Use all (step 7; Ben, 21 December 2026): one step, one save of the rows, Undo and Redo as one save each.
+  const useAllButton = g => g.el('ghostBox').children.find(c => c.tagName === 'button');
+  const okRow = (message, row) => dropNulls({ ok: true, conflict: false, sameCourse: true, stale: false, busy: false, message, row });
+  const addOk = (n, days, start, end) => okRow('Added.', { row: n, days, start, end });
+  const add317 = (section, days, start, end) => ({ kind: 'add', quarter: 'AU', number: '317', section, days, start, end });
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    assert.deepStrictEqual(g.el('ghostBox').children.slice(2, 4).map(c => c.textContent), ['Use all adds 3 of these, each at its old time where the planner can put it, else in the tray. It leaves out courses that 2027-28 has in a quarter 2025-26 did not. Undo takes back everything it adds.',
+      'Use all (3)'], 'Use all, after the list\'s heading, counts the three ARCHY 317 ghosts; ARCHY 373 is not in the catalog');
+    assert.strictEqual(useAllButton(g).getAttribute('aria-label'), 'Use all: add 3 courses from 2025-26 to Autumn 2027, each at its old time where the planner can put it, else in the tray', 'what it does, in its name');
+    g.boxes(a1.id)[0].click();
+    assert(g.cells().length > 0, 'a card is picked up');
+    useAllButton(g).click();
+    assert.strictEqual(g.el('note').textContent, 'Added 3 courses from 2025-26 to Autumn 2027: 2 in their 2025-26 days and times; 1 in the tray with no time, as in 2025-26 (ARCHY 317 C). Undo takes them all back.',
+      'the note says where each went');
+    assert.deepStrictEqual([g.doc.activeElement === g.el('undo'), g.el('undo').getAttribute('aria-label'), g.cells().length], [true, 'Undo: add the courses of 2025-26 to Autumn 2027 (Use all)', 0],
+      'the card picked up is put down, and none is picked up; the focus is on Undo, which names the step');
+    assert.deepStrictEqual([g.boxes('new|ARCHY|2027-28|1').length, g.boxes('new|ARCHY|2027-28|2').length, g.el('trayList').all().some(e => e.getAttribute('data-id') === 'new|ARCHY|2027-28|3')], [2, 2, true],
+      'ARCHY 317 A on M and W at 1:30 PM, ARCHY 317 B on M and W at 5:30 PM, ARCHY 317 C in the tray');
+    assert.deepStrictEqual([ghostHead(g)[0], ghostLines(g), useAllButton(g)], ['From 2025-26 (1)', [auLines[3]], undefined], 'only ARCHY 373 is left, and no Use all');
+    assert.deepStrictEqual([g.runner.rowSaves, g.runner.rowsSaves.map(s => s.request)], [undefined, [{ sheet: 'ARCHY', tab: '2027-28', changes: [add317('A', MW, 810, 920), add317('B', MW, 1050, 1170), add317('C', NONE, 'TBD', '')] }]],
+      'one save of the three rows, each with its days and times, TBD for a start not known');
+    assert.strictEqual(g.el('saveState').textContent, 'Saving to the planning sheet\u2026', 'saving');
+    g.runner.rowsSaves[0].ok({ answers: [addOk(60, MW, 810, 920), addOk(61, MW, 1050, 1170), addOk(62, NONE, null, null)] });
+    assert.deepStrictEqual([g.el('saveState').textContent, g.runner.rowsSaves.length, g.runner.rowSaves, g.runner.moves], ['Saved to the 2027-28 tab of the ARCHY planning sheet: 3 courses added (rows 60, 61, 62).', 1, undefined, undefined],
+      'saved: the rows, and nothing more to save');
+    // A save of ARCHY 317 A's TAs reaches the copy Undo keeps, so Redo brings the card back with it.
+    const tasField = () => g.el('panelBody').all().filter(e => e.tagName === 'input' && e.id === 'field-tas')[0];
+    g.boxes('new|ARCHY|2027-28|1')[0].click();
+    tasField().value = '3';
+    g.buttons('panelBody', /^Save to the planning sheet$/)[0].click();
+    assert.deepStrictEqual([g.runner.saves.length, g.runner.saves[0].row], [1, 60], 'the TAs saved to row 60');
+    g.runner.ok({ ok: true, conflict: false, message: 'Saved to the ARCHY planning sheet: ARCHY 317 A now has 3 TAs.', row: { tas: '3', sheetRow: [['# TAs', '3']] } });
+    g.key('Escape');
+    // Undo from Winter: the plan shows Autumn again, where the step was.
+    g.el('quarters').children[1].click();
+    g.el('undo').click();
+    assert(g.el('status').textContent.startsWith('Autumn 2027'), 'Undo shows Autumn 2027: ' + g.el('status').textContent);
+    assert.deepStrictEqual([g.el('note').textContent, g.boxes('new|ARCHY|2027-28|1').length, ghostLines(g), useAllButton(g).textContent],
+      ['Undid: add the courses of 2025-26 to Autumn 2027 (Use all).', 0, auLines, 'Use all (3)'], 'one Undo takes all three back; the ghosts return');
+    const was = w => ({ quarter: 'AU', prefix: 'ARCHY', number: '317', section: w[0], days: w[1], start: w[2], end: w[3] });
+    assert.deepStrictEqual(g.runner.rowsSaves[1].request, { sheet: 'ARCHY', tab: '2027-28', changes: [
+      { kind: 'clear', row: 60, expect: was(['A', MW, 810, 920]) }, { kind: 'clear', row: 61, expect: was(['B', MW, 1050, 1170]) }, { kind: 'clear', row: 62, expect: was(['C', NONE, '', '']) }] },
+      'one save clears the three rows');
+    g.runner.rowsSaves[1].ok({ answers: [60, 61, 62].map(n => okRow('Removed.', { row: n, days: NONE, start: null, end: null })) });
+    assert.strictEqual(g.el('saveState').textContent, 'Saved to the 2027-28 tab of the ARCHY planning sheet: 3 courses removed (rows 60, 61, 62).', 'cleared');
+    g.el('redo').click();
+    assert.strictEqual(g.doc.activeElement && g.doc.activeElement.getAttribute('data-id'), 'new|ARCHY|2027-28|1', 'after Redo the focus is on the first card');
+    assert.deepStrictEqual([g.boxes('new|ARCHY|2027-28|1').length, g.runner.rowsSaves[2].request.changes], [2, [60, 61, 62].map((n, i) => ({ kind: 'restore', row: n, expect: { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'ABC'[i] } }))],
+      'one Redo puts them back, in one save');
+    g.runner.rowsSaves[2].ok({ answers: [addOk(60, MW, 810, 920), addOk(61, MW, 1050, 1170), addOk(62, NONE, null, null)] });
+    assert.deepStrictEqual([g.el('saveState').textContent, g.runner.rowsSaves.length, g.runner.moves], ['Saved to the 2027-28 tab of the ARCHY planning sheet: 3 courses put back (rows 60, 61, 62).', 3, undefined], 'put back');
+    g.boxes('new|ARCHY|2027-28|1')[0].click();
+    assert.strictEqual(tasField().value, '3', 'Redo brings ARCHY 317 A back with its saved TAs');
+  }
+  // A refusal in the middle: the card refused leaves the plan and Undo; the rows before it stay; the rest go next.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    useAllButton(g).click();
+    const refused = 'The 2027-28 tab of the ARCHY planning sheet already has AU ARCHY 317 B, so the planner did not add it again. Nothing was saved. Reload the page to see it.';
+    g.runner.rowsSaves[0].ok({ answers: [addOk(60, MW, 810, 920), dropNulls({ ok: false, conflict: false, sameCourse: false, stale: false, busy: false, message: refused, row: null })] });
+    assert.deepStrictEqual([g.el('note').textContent, g.boxes('new|ARCHY|2027-28|2').length, g.el('saveState').textContent],
+      [refused + ' ARCHY 317 B is not in the plan. Undo and Redo no longer include its changes.', 0, 'Saving to the planning sheet\u2026'], 'ARCHY 317 B is out; the save line says the next save is on its way');
+    assert.deepStrictEqual(g.runner.rowSaves.map(s => s.request), [Object.assign({ sheet: 'ARCHY', tab: '2027-28' }, add317('C', NONE, 'TBD', ''))], 'ARCHY 317 C, the one left, goes alone');
+    g.runner.rowSaves[0].ok(addOk(61, NONE, null, null));
+    g.el('undo').click();
+    assert.deepStrictEqual([g.el('undo').disabled, g.runner.rowsSaves[1].request.changes.map(c => [c.kind, c.row, c.expect.section])], [true, [['clear', 60, 'A'], ['clear', 61, 'C']]],
+      'Undo takes back the two left, in one save');
+  }
+  // Undo before the answer: the rows are saved, then cleared in the next save. A tray card's reason is in the note.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner, uaPlan)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request, { ghosts: [uaOld.ghosts[0], uaOld.ghosts[1]] }));
+    useAllButton(g).click();
+    assert.strictEqual(g.el('note').textContent, 'Added 2 courses from 2025-26 to Autumn 2027: 1 in its 2025-26 days and times; 1 in the tray, since the planner could not put it at its old time (ARCHY 320 A). Undo takes them all back.',
+      'one placed, one in the tray (P1: 50 minutes at 9:00 AM)');
+    g.el('undo').click();
+    g.runner.rowsSaves[0].ok({ answers: [addOk(60, MW, 810, 920), addOk(61, MWF, null, null)] });
+    assert.deepStrictEqual([g.el('saveState').textContent, g.runner.rowsSaves[1].request.changes.map(c => [c.kind, c.row, c.expect.number])],
+      ['Saving to the planning sheet\u2026', [['clear', 60, '317'], ['clear', 61, '320']]], 'the answer is taken, and the two rows are cleared next');
+    g.runner.rowsSaves[1].ok({ answers: [60, 61].map(n => okRow('Removed.', { row: n, days: NONE, start: null, end: null })) });
+    assert.strictEqual(g.el('saveState').textContent, 'Saved to the 2027-28 tab of the ARCHY planning sheet: 2 courses removed (rows 60, 61).', 'cleared');
+  }
+  // A busy lock: tried again after 3 s; a failure, or no answer, stops the saving.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    useAllButton(g).click();
+    g.runner.rowsSaves[0].ok({ answers: [dropNulls({ ok: false, conflict: false, sameCourse: false, stale: false, busy: true, message: 'Another change is being saved. Try again in a moment.', row: null })] });
+    assert.deepStrictEqual([g.runner.rowsSaves.length, g.boxes('new|ARCHY|2027-28|1').length], [1, 2], 'busy: the cards stay, and nothing is sent yet');
+    g.flush();
+    assert.deepStrictEqual([g.runner.rowsSaves.length, g.runner.rowsSaves[1].request], [2, g.runner.rowsSaves[0].request], 'then the same save again');
+    g.runner.rowsSaves[1].fail(new Error('Authorization is required.'));
+    assert.strictEqual(g.el('note').textContent, 'The server refused or failed, so the planner cannot tell whether the change was saved: Authorization is required. Reload the page to see the planning sheet.', 'a failure');
+    for (const answer of [null, {}, { answers: [] }]) {
+      const h = runGrid(false, r => r.ok(replyFor(owner)));
+      h.runner.ghostReqs[0].ok(ghostAnswer(h.runner.ghostReqs[0].request));
+      useAllButton(h).click();
+      h.runner.rowsSaves[0].ok(answer);
+      assert.deepStrictEqual([h.el('note').textContent, h.el('saveState').textContent], ['No answer came back from the server, so the planner cannot tell whether the change was saved. Reload the page to see the planning sheet.',
+        'Changes are not being saved: reload the page.'], 'no answers: ' + JSON.stringify(answer));
+    }
+  }
+  // A viewer has no Use all; nor has Winter, whose ghost the plan year has in Autumn.
+  {
+    const g = runGrid(false, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    assert.deepStrictEqual([useAllButton(g), g.el('ghostBox').children.length], [undefined, 3], 'a viewer: heading, sentence and list only');
+    const h = runGrid(false, r => r.ok(replyFor(owner, uaPlan)));
+    h.runner.ghostReqs[0].ok(ghostAnswer(h.runner.ghostReqs[0].request, { ghosts: [{ quarter: 'WI', prefix: 'ARCHY', number: '205', section: 'B', days: MW, start: 600, end: 680 }] }));
+    h.el('quarters').children[1].click();
+    assert.deepStrictEqual([ghostHead(h)[0], useAllButton(h)], ['From 2025-26 (0)', undefined], 'Winter 2028 has ARCHY 205: no ghost, no Use all');
+  }
+  // The count and the press agree (Ben, 23 December 2026). 2027-28 has ARCHY 205 in Autumn and Winter. When 2025-26 had it
+  // only in Spring, it has moved, and Spring's Use all leaves it out; when 2025-26 had it in all three, Use all adds it.
+  [[['SP'], ['317']], [['AU', 'WI', 'SP'], ['205', '317']]].forEach(([had, want]) => {
+    const g = runGrid(false, r => r.ok(replyFor(owner, uaPlan)));
+    const row = (quarter, number) => ({ quarter, prefix: 'ARCHY', number, section: 'A', days: NONE });
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request, { ghosts: had.map(q => row(q, '205')).concat([row('SP', '317')]) }));
+    g.el('quarters').children[2].click();
+    assert.deepStrictEqual([ghostHead(g)[0], useAllButton(g).textContent], ['From 2025-26 (2)', 'Use all (' + want.length + ')'], 'ARCHY 205 in 2025-26 in ' + had.join(', ') + ': the count');
+    useAllButton(g).click();
+    const sent = want.length === 1 ? g.runner.rowSaves.map(s => s.request.number) : g.runner.rowsSaves[0].request.changes.map(c => c.number);
+    assert.deepStrictEqual(sent, want, 'and the rows the press adds');
+  });
+  // At most 40 rows a save: 41 courses go as 40, then one.
+  {
+    const many = Array.from({ length: 41 }, (x, i) => 600 + i);
+    const mPlan = Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { genEdRows: plan.settings.genEdRows.concat(many.map(n => ['ARCHY ' + n, '', '', '', 'Course ' + n])) }) });
+    const g = runGrid(false, r => r.ok(replyFor(owner, mPlan)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request, { ghosts: many.map(n => ({ quarter: 'AU', prefix: 'ARCHY', number: String(n), section: 'A', days: NONE })) }));
+    assert.strictEqual(useAllButton(g).textContent, 'Use all (41)', '41 ghosts');
+    useAllButton(g).click();
+    assert.deepStrictEqual([g.runner.rowsSaves.length, g.runner.rowsSaves[0].request.changes.length, g.runner.rowsSaves[0].request.changes[39].number], [1, 40, '639'], 'the first 40');
+    g.runner.rowsSaves[0].ok({ answers: many.slice(0, 40).map((n, i) => addOk(60 + i, NONE, null, null)) });
+    assert.deepStrictEqual(g.runner.rowSaves.map(s => [s.request.kind, s.request.number]), [['add', '640']], 'then the 41st, alone');
+  }
   // Beside a strip: the old slot stops where the strip starts, as the cards do.
   {
     const g = runGrid(false, r => r.ok(replyFor(owner, tPlan)));
@@ -6885,7 +7174,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(/\.ghost-layer \{[^}]*pointer-events: none;/.test(html) && /\.ghost-slot \{[^}]*border: 2px dashed var\(--dark\);/.test(html) && /\.ghost \{[^}]*border: 1px dashed var\(--muted\);/.test(html),
     'the layer takes no taps; the slot and the list item are dashed');
   assert(/<div id="newBox" hidden>[\s\S]*?<\/div>\s*<div id="ghostBox"><\/div>\s*<details id="noMeet">/.test(html), 'the list sits after New course, before No meeting time');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets in a strip at the right of each day, the hour-load meter (bars, details and table), ghost cards from two years back (the list, the old slot on point, Use this, Undo, a late answer), dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, by Tab and by a tap for viewers, option and catalog links, dragging and typed times, Remove, Put back, Back to the tray, # TAs and # Readers saved, Instructor, Enrollment and Room Request saved (suggestions, checks, merge after a conflict, rules run again), moves saved, rows removed, put back and added, viewer, 200-level outlines from the other sheets in a strip at the right of each day, the hour-load meter (bars, details and table), ghost cards from two years back (the list, the old slot on point, Use this, Undo, a late answer; Use all: one step, one save of the rows, Undo and Redo, a refusal, busy, 40 a save), dismissed notes, Ready to submit (the band, marks, changes since, again, Not ready): all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between

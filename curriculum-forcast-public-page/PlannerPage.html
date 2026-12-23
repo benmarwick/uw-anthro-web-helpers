@@ -644,6 +644,25 @@
         S.chosen = shape ? V.defaultPattern(shape, card) : null;
         render();
       }
+      // Use all (PLAN.md, step 7; Ben, 21 and 23 December 2026): one step that adds a card for each ghost of the quarter,
+      // except a course the plan year has in a quarter the older tab did not, each in its old days and times where the planner can put it, else in the
+      // tray (V.useAll). Nothing is picked up; the focus goes to Undo, which takes them all back.
+      function useAllGhosts() {
+        if (!editsFocus() || stopped() || !S.ghosts) return;
+        var t = currentTerm(), tab = S.ghosts.tab;
+        var r = V.useAll(S.plan, S.sections, S.ghosts, S.quarter, function() { return ++S.made; });
+        if (!r) return;
+        var n = r.placed.length + r.tray.length + r.untimed.length;
+        var parts = [];
+        if (r.placed.length) parts.push(r.placed.length + ' in ' + (r.placed.length === 1 ? 'its' : 'their') + ' ' + tab + ' days and times');
+        if (r.tray.length) parts.push(r.tray.length + ' in the tray, since the planner could not put ' + (r.tray.length === 1 ? 'it at its' : 'them at their') + ' old time (' + r.tray.join(', ') + ')');
+        if (r.untimed.length) parts.push(r.untimed.length + ' in the tray with no time, as in ' + tab + ' (' + r.untimed.join(', ') + ')');
+        S.held = null;
+        S.chosen = null;
+        apply(r.step, 'Added ' + n + (n === 1 ? ' course' : ' courses') + ' from ' + tab + ' to ' + t.label + ': ' + parts.join('; ') + '. Undo takes ' + (n === 1 ? 'it' : 'them all') + ' back.');
+        S.focusKey = 'undo';
+        render();
+      }
       // The ghost list (Ben, 20 December 2026) comes in a second call after the plan, so the plan's load does not wait for it.
       function loadGhosts() {
         if (!(window.google && google.script && google.script.run)) return;
@@ -679,6 +698,12 @@
           return;
         }
         box.appendChild(make('p', 'muted', S.plan.focus + ' courses of ' + tab + ' that ' + t.label + ' does not have. Pointing at one shows its old time on the grid.'));
+        var all = list.filter(function(g) { return g.inCatalog && !g.moved; }).length;
+        if (editsFocus() && all) {
+          box.appendChild(make('p', 'muted', 'Use all adds ' + all + ' of these, each at its old time where the planner can put it, else in the tray. It leaves out courses that ' + S.plan.year + ' has in a quarter ' + tab + ' did not. Undo takes back everything it adds.'));
+          var ab = box.appendChild(button('secondary', 'Use all (' + all + ')', useAllGhosts));
+          ab.setAttribute('aria-label', 'Use all: add ' + all + (all === 1 ? ' course' : ' courses') + ' from ' + tab + ' to ' + t.label + ', each at its old time where the planner can put it, else in the tray');
+        }
         var ul = box.appendChild(make('ul', 'plain'));
         list.forEach(function(g) {
           var li = ul.appendChild(make('li', 'ghost'));
@@ -904,9 +929,11 @@
           Object.assign(orig, now);
           orig.sheetRow = x.sheetRow || [];
           S.sections = S.sections.map(function(s) { return s.id === id ? Object.assign({}, s, now) : s; });
-          S.history.past.concat(S.history.future).forEach(function(s) {
-            if (s.added && s.added.id === id) Object.assign(s.added, now);
-            if (s.removed && s.removed.id === id) Object.assign(s.removed, now);
+          S.history.past.concat(S.history.future).forEach(function(g) {
+            V.stepParts(g).forEach(function(s) {
+              if (s.added && s.added.id === id) Object.assign(s.added, now);
+              if (s.removed && s.removed.id === id) Object.assign(s.removed, now);
+            });
           });
           S.version++;
         }
@@ -975,11 +1002,22 @@
           : S.saving === 'moves' ? 'Saving to the planning sheet\u2026'
           : n ? n + (n === 1 ? ' course is' : ' courses are') + ' waiting to be saved\u2026' : S.saveText);
       }
-      // One save changes at most 40 rows, as the server allows; any others go in the next.
+      // One save changes at most 40 rows, as the server allows; any others go in the next. Whole rows go first: the
+      // first, with the ones after it on the same tab of the same sheet, up to 40, in one save (Use all, and its Undo
+      // and Redo; Ben, 21 December 2026).
       function syncMoves() {
         if (!S.plan) return;
-        var row = S.saving || S.stale ? null : rowChanges()[0];
-        if (row) { sendRow(row); return; }
+        var rows = S.saving || S.stale ? [] : rowChanges();
+        if (rows.length) {
+          var at = rowPlace(rows[0]), batch = [rows[0]];
+          for (var i = 1; i < rows.length && batch.length < 40; i++) {
+            var w = rowPlace(rows[i]);
+            if (w.sheet !== at.sheet || w.tab !== at.tab) break;
+            batch.push(rows[i]);
+          }
+          if (batch.length === 1) sendRow(batch[0]); else sendRows(batch, at);
+          return;
+        }
         var list = S.saving || S.stale ? [] : unsaved().slice(0, 40);
         if (!list.length) { drawSaveState(); return; }
         var ids = list.map(function(c) { return c.id; });
@@ -1000,8 +1038,10 @@
               expect: { quarter: o.quarter, prefix: o.prefix, number: o.number, section: o.section, days: xDays(o.days), start: timeOut(o.start), end: timeOut(o.end) } };
           }) });
       }
-      // One whole row: the server adds it, clears it or writes it back (savePlannerRow).
-      function sendRow(ch) {
+      // The sheet and tab of a whole-row change: the card's for a course added in the planner, else its row's.
+      function rowPlace(ch) { var w = ch.kind === 'add' ? find(ch.id) : S.originals[ch.id]; return { sheet: w.sheet, tab: w.tab }; }
+      // A whole-row change as the server takes it (savePlannerRow), and the card as it was sent.
+      function rowRequest(ch) {
         var c = find(ch.id), o = S.originals[ch.id], tbd = (c && c.tbd) || [];
         var who = { quarter: (o || c).quarter, prefix: (o || c).prefix, number: (o || c).number, section: (o || c).section };
         var request = ch.kind === 'add'
@@ -1009,17 +1049,69 @@
           : ch.kind === 'clear'
             ? { kind: 'clear', sheet: o.sheet, tab: o.tab, row: o.row, expect: Object.assign(who, { days: xDays(o.days), start: timeOut(o.start), end: timeOut(o.end) }) }
             : { kind: 'restore', sheet: o.sheet, tab: o.tab, row: o.row, expect: who };
+        return { request: request, sent: c };
+      }
+      function rowFailed(err) {
+        S.saving = null;
+        goStale('The server refused or failed, so the planner cannot tell whether the change was saved: ' + ((err && err.message) || err) + ' Reload the page to see the planning sheet.');
+        render();
+        drawSaveState();
+      }
+      // One whole row: the server adds it, clears it or writes it back (savePlannerRow).
+      function sendRow(ch) {
+        var x = rowRequest(ch);
         S.saving = 'moves';
         drawSaveState();
         google.script.run
-          .withSuccessHandler(function(r) { rowSaved(ch, c, r); })
-          .withFailureHandler(function(err) {
-            S.saving = null;
-            goStale('The server refused or failed, so the planner cannot tell whether the change was saved: ' + ((err && err.message) || err) + ' Reload the page to see the planning sheet.');
-            render();
-            drawSaveState();
-          })
-          .savePlannerRow(request);
+          .withSuccessHandler(function(r) { rowSaved(ch, x.sent, r); })
+          .withFailureHandler(rowFailed)
+          .savePlannerRow(x.request);
+      }
+      // Several whole rows of one tab in one save (savePlannerRows), which opens the tab once. One savePlannerRow call
+      // took about 6 s on the live sheets (21 December 2026).
+      function sendRows(list, at) {
+        var xs = list.map(rowRequest);
+        S.saving = 'moves';
+        drawSaveState();
+        google.script.run
+          .withSuccessHandler(function(r) { rowsSaved(list, xs, at, r); })
+          .withFailureHandler(rowFailed)
+          .savePlannerRows({ sheet: at.sheet, tab: at.tab, changes: xs.map(function(x) {
+            var q = Object.assign({}, x.request);
+            delete q.sheet;
+            delete q.tab;
+            return q;
+          }) });
+      }
+      // The server's answers to one save of several rows of tab at, in order: one for each change it made, up to and
+      // including the first it did not. The changes after that one are still to save, and syncMoves sends them next. No
+      // answer, or a busy lock, is taken as for one row. A card may have left the plan since (Undo), so at is the one sent.
+      function rowsSaved(list, xs, at, r) {
+        var answers = r && Array.isArray(r.answers) ? r.answers : [];
+        if (!answers.length || answers[0].busy) { rowSaved(list[0], xs[0].sent, answers[0] || null); return; }
+        S.saving = null;
+        S.busyTries = 0;
+        var ok = [], words = {};
+        answers.slice(0, list.length).forEach(function(a, i) {
+          if (!a) return;
+          rowAnswer(list[i], xs[i].sent, a);
+          if (!a.ok) return;
+          ok.push(list[i].id);
+          (words[list[i].kind] = words[list[i].kind] || []).push(a.row ? a.row.row : '?');
+        });
+        if (ok.length) {
+          var verbs = { add: 'added', clear: 'removed', restore: 'put back' };
+          var said = ['add', 'clear', 'restore'].filter(function(k) { return words[k]; }).map(function(k) {
+            var rows = words[k];
+            return rows.length + (rows.length === 1 ? ' course ' : ' courses ') + verbs[k] + ' (' + (rows.length === 1 ? 'row ' : 'rows ') + rows.join(', ') + ')';
+          });
+          var text = ok.length === 1 ? answers[0].message : 'Saved to the ' + at.tab + ' tab of the ' + at.sheet + ' planning sheet: ' + said.join('; ') + '.';
+          // A refusal after saved rows says so in the note; the save line keeps what was saved.
+          S.saveText = text + readySaid(ok);
+        }
+        savedByMe(ok);
+        render();
+        syncMoves();
       }
       // The server's answer about a whole row. After a refusal the plan goes back to what the sheet has: a row it could
       // not clear brings its card back, and a course it could not add or put back leaves the plan. Undo and Redo then
@@ -1040,14 +1132,22 @@
           return;
         }
         S.busyTries = 0;
+        if (rowAnswer(ch, sent, r)) {
+          savedByMe([ch.id]);
+          S.saveText = r.message + readySaid([ch.id]);
+        }
+        render();
+        syncMoves();
+      }
+      // One answer about a whole row, taken into the plan; true when the row was saved. A refusal says why in the note.
+      function rowAnswer(ch, sent, r) {
         var id = ch.id, o = S.originals[id], c = find(id), x = r.row;
         var slot = function(y) { return { days: (y.days || []).slice(), start: y.start == null ? null : y.start, end: y.end == null ? null : y.end }; };
         if (r.ok) {
           if (ch.kind === 'add') S.originals[id] = Object.assign({}, sent, slot(x), { row: x.row, present: true });
           else if (ch.kind === 'clear') S.originals[id] = Object.assign({}, o, { present: false });
           else S.originals[id] = Object.assign({}, o, slot(x), { row: x.row, present: true });
-          savedByMe([id]);
-          S.saveText = r.message + readySaid([id]);
+          return true;
         } else {
           var gone = {};
           gone[id] = true;
@@ -1067,20 +1167,28 @@
           if (r.stale) goStale(r.message);
           S.saveText = '';
           S.note = said;
+          return false;
         }
-        render();
-        syncMoves();
       }
       // Undo and Redo forget the steps that moved these cards, since the cards no longer are where those steps put them;
-      // with whole, also the steps that added, removed or put back these cards.
+      // with whole, also the steps that added, removed or put back these cards. A group (Use all) loses only those of its
+      // parts, and goes when it has none left.
       function forget(ids, whole) {
         var touches = function(s) {
           if (s.added || s.removed) return !!whole && !!ids[(s.added || s.removed).id];
           return (s.changes || []).some(function(ch) { return ids[ch.id] && 'days' in ch.after; });
         };
-        var was = S.history.past.length + S.history.future.length;
-        S.history = { past: S.history.past.filter(function(s) { return !touches(s); }), future: S.history.future.filter(function(s) { return !touches(s); }) };
-        return was !== S.history.past.length + S.history.future.length;
+        var count = function(list) { return list.reduce(function(n, s) { return n + V.stepParts(s).length; }, 0); };
+        var keep = function(list) {
+          return list.map(function(s) {
+            if (!s.steps) return touches(s) ? null : s;
+            var rest = s.steps.filter(function(x) { return !touches(x); });
+            return rest.length === s.steps.length ? s : rest.length ? V.groupStep(rest, s.label) : null;
+          }).filter(function(s) { return s; });
+        };
+        var was = count(S.history.past) + count(S.history.future);
+        S.history = { past: keep(S.history.past), future: keep(S.history.future) };
+        return was !== count(S.history.past) + count(S.history.future);
       }
       // The server's answer. Each row it read comes back as the sheet has it, and S.originals takes it. After a refusal,
       // the cards go back to what the sheet has; a busy lock is tried again, three times at most.
@@ -1138,7 +1246,8 @@
         S.version++;
         S.held = null;
         S.chosen = null;
-        var first = r.step.added || r.step.removed || find(r.step.changes[0].id);
+        var s0 = V.stepParts(r.step)[0];
+        var first = s0.added || s0.removed || find(s0.changes[0].id);
         if (first && first.sheet === S.plan.focus && first.tab === S.plan.year && ['AU', 'WI', 'SP'].indexOf(first.quarter) !== -1) S.quarter = first.quarter;
         S.focusKey = first && find(first.id) ? first.id : 'undo';
         S.note = (which === 'undo' ? 'Undid: ' : 'Redid: ') + r.step.label + '.';

@@ -409,6 +409,13 @@ function planView_(E) {
   /* A step that adds a card (a new course, or a removed card put back). */
   function addStep(card, label) { return { label: label, added: copy(card) }; }
 
+  /* A step made of several steps (Use all's adds), which Undo and Redo take as one: applied in order, taken back in
+     reverse. Its parts are plain steps. */
+  function groupStep(steps, label) { return { label: label, steps: steps.slice() }; }
+
+  /* A step's plain steps: a group's parts, or the step alone. */
+  function stepParts(step) { return step.steps ? step.steps : [step]; }
+
   /* A step that removes a card from the plan (Ben, 13 December 2026: removing must be obvious). Undo puts it back in
      the same place in the list. Its partners stay; L1 then says what they name is not planned. */
   function removeStep(sections, id, label) {
@@ -430,16 +437,22 @@ function planView_(E) {
      the order first removed. */
   function removedCards(history, sections) {
     const here = byId(sections), last = {}, order = [];
-    history.past.forEach(function(s) {
-      if (!s.removed) return;
-      if (!(s.removed.id in last)) order.push(s.removed.id);
-      last[s.removed.id] = s.removed;
+    history.past.forEach(function(g) {
+      stepParts(g).forEach(function(s) {
+        if (!s.removed) return;
+        if (!(s.removed.id in last)) order.push(s.removed.id);
+        last[s.removed.id] = s.removed;
+      });
     });
     return order.filter(function(id) { return !here[id]; }).map(function(id) { return copy(last[id]); });
   }
 
   /* The sections with a step applied (side 'after') or taken back ('before'). */
   function applyStep(sections, step, side) {
+    if (step.steps) {
+      const parts = side === 'after' ? step.steps : step.steps.slice().reverse();
+      return parts.reduce(function(now, s) { return applyStep(now, s, side); }, sections);
+    }
     if (step.added) {
       return side === 'after' ? sections.concat([copy(step.added)]) : sections.filter(function(c) { return c.id !== step.added.id; });
     }
@@ -1019,7 +1032,8 @@ function planView_(E) {
    * do not have in q now (sections, so a course added in the planner takes its ghost away and Undo brings it back). Rows
    * of another prefix are left out. Each ghost: { id, quarter, number, fullName, section, name, days, start, end, timed,
    * slot (its old days and times, or ''), term ('AU 2025'), title and inCatalog (Ref_GenEd), elsewhere (the labels of the
-   * plan year's other quarters that have the course) }, in course number and section order.
+   * plan year's other quarters that have the course), moved (one of those is a quarter the older tab did not have the
+   * course in; Use all leaves it out) }, in course number and section order.
    */
   function ghosts(plan, sections, older, q) {
     const rows = (older && older.ghosts) || [];
@@ -1032,6 +1046,9 @@ function planView_(E) {
       const k = E.courseKey(c.fullName);
       (has[k] = has[k] || {})[c.quarter] = true;
     });
+    const keyOf = function(g) { return E.courseKey(String(g.prefix == null ? '' : g.prefix).replace(/\s+/g, ' ').trim() + ' ' + g.number); };
+    const had = {};
+    rows.forEach(function(g) { const k = keyOf(g); (had[k] = had[k] || {})[g.quarter] = true; });
     const titles = {};
     ((plan.settings && plan.settings.genEdRows) || []).forEach(function(r) {
       const k = E.courseKey(String(r[0] == null ? '' : r[0]).replace(/\s+/g, ' ').trim());
@@ -1039,7 +1056,7 @@ function planView_(E) {
     });
     const out = [];
     rows.forEach(function(g, i) {
-      const key = E.courseKey(String(g.prefix == null ? '' : g.prefix).replace(/\s+/g, ' ').trim() + ' ' + g.number);
+      const key = keyOf(g);
       if (g.quarter !== q || key.split(' ')[0] !== want || (has[key] && has[key][q])) return;
       // google.script.run drops fields whose value is null, such as a start with no time.
       const start = typeof g.start === 'number' ? g.start : null, end = typeof g.end === 'number' ? g.end : null;
@@ -1047,12 +1064,14 @@ function planView_(E) {
       const timed = E.meetingDays(days).length > 0 && start !== null && end !== null && end > start;
       const section = String(g.section == null ? '' : g.section);
       const fullName = plan.focus + ' ' + g.number;
+      const others = terms(plan).filter(function(t) { return has[key] && has[key][t.quarter]; });
       out.push({
         id: 'ghost|' + plan.focus + '|' + older.tab + '|' + i, quarter: q, number: g.number, fullName: fullName, section: section,
         name: fullName + (section ? ' ' + section : ''), days: days, start: start, end: end, timed: timed,
         slot: timed ? slotLabel(days, start, end) : '', term: tabTerm(older.tab, q),
         title: titles[key] || '', inCatalog: key in titles,
-        elsewhere: terms(plan).filter(function(t) { return has[key] && has[key][t.quarter]; }).map(function(t) { return t.label; }),
+        elsewhere: others.map(function(t) { return t.label; }),
+        moved: others.some(function(t) { return !had[key][t.quarter]; }),
         order: i
       });
     });
@@ -1075,18 +1094,66 @@ function planView_(E) {
     return card;
   }
 
+  /**
+   * Use all (PLAN.md, step 7; Ben, 21 and 23 December 2026): a card for each ghost of quarter q that Use this can add
+   * (its course is on Ref_GenEd), in the list's order, except a course the plan year has in a quarter the older tab did
+   * not have it in (moved). So the quarters can be pressed in any order with the same result. Each card is
+   * made by ghostCard against the sections and the cards made before it, so two sections of one course get A and B. A
+   * card goes to its ghost's old days and times when E.placements lights that placement for it (no P1, P2 or Q-mark
+   * block) and the placement changes no other card: a partner that would move with it must already be at that time.
+   * Otherwise it waits in the tray: with its ghost's days and length when the old time is not lit or would move a
+   * partner (a start off the half hour or before 8:00 AM is never offered), or with no shape when the ghost had no
+   * time. next() gives each card's id number. Returns null when no ghost qualifies, else { step (a group
+   * of add steps), placed, tray, untimed (the cards' names) }.
+   */
+  function useAll(plan, sections, older, q, next) {
+    const list = ghosts(plan, sections, older, q);
+    const take = list.filter(function(g) { return g.inCatalog && !g.moved; });
+    if (!take.length) return null;
+    const term = terms(plan).filter(function(t) { return t.quarter === q; })[0];
+    // Only whether a placement is lit matters here; markers (O1, O2, O4, O5, L2) never dim one.
+    const settings = Object.assign({}, plan.settings || {}, { markers: false });
+    const steps = [], placed = [], tray = [], untimed = [];
+    const cellsOf = function(d) { return [0, 1, 2, 3, 4].map(function(i) { return String(d && d[i] != null ? d[i] : '').trim().toUpperCase(); }).join(); };
+    let now = sections.slice();
+    take.forEach(function(g) {
+      const card = ghostCard(plan, now, g, next());
+      const nm = card.fullName + (card.section ? ' ' + card.section : '');
+      if (!g.timed) untimed.push(nm);
+      else {
+        const want = E.meetingDays(g.days).join();
+        const p = E.placements(card, now, settings).filter(function(x) {
+          return x.lit && x.start === g.start && x.end === g.end && E.meetingDays(x.days).join() === want;
+        })[0];
+        // The placement's other moves are the partners that move with the card; each must stay as it is.
+        const at = p && p.moves.length > 1 ? byId(now) : {};
+        const still = function(m) { const c = at[m.id]; return !!c && cellsOf(c.days) === cellsOf(m.days) && c.start === m.start && c.end === m.end; };
+        const own = p && p.moves[0].id === card.id && p.moves.slice(1).every(still) ? p.moves[0] : null;
+        if (own) {
+          card.days = own.days.slice();
+          card.start = own.start;
+          card.end = own.end;
+          placed.push(nm);
+        } else tray.push(nm);
+      }
+      steps.push(addStep(card, 'add ' + nm + ' to ' + term.label));
+      now = now.concat([card]);
+    });
+    return { step: groupStep(steps, 'add the courses of ' + older.tab + ' to ' + term.label + ' (Use all)'), placed: placed, tray: tray, untimed: untimed };
+  }
+
   return {
     SHAPES: SHAPES, DAY_NAMES: DAY_NAMES,
     timeLabel: timeLabel, terms: terms, level: level, isPlaced: isPlaced, trayReason: trayReason, sortCards: sortCards, outlines: outlines,
     METER_LANE: METER_LANE, STRIP_LANE: STRIP_LANE, strips: strips, range: range, boxes: boxes, defaultPattern: defaultPattern, tapPattern: tapPattern, cells: cells, patterns: patterns,
     moveTo: moveTo, markerText: markerText, slotLabel: slotLabel, readTime: readTime, typedPlace: typedPlace, dropAt: dropAt,
-    moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
+    moveStep: moveStep, shapeStep: shapeStep, addStep: addStep, groupStep: groupStep, stepParts: stepParts, removeStep: removeStep, trayStep: trayStep, removedCards: removedCards,
     applyStep: applyStep, record: record, undo: undo, redo: redo,
     offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
     cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, keyName: keyName, details: details,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
-    ghosts: ghosts, ghostCard: ghostCard
+    ghosts: ghosts, ghostCard: ghostCard, useAll: useAll
   };
 }
