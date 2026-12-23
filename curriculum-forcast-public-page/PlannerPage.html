@@ -136,6 +136,9 @@
     .ghost .line { display: block; line-height: 1.3; }
     .ghost .course { font-weight: 700; }
     .ghost button { margin-top: 4px; }
+    #ghostBox > .secondary { margin: 0 0 8px; }
+    .ghost-years { display: flex; gap: 8px; margin: 0 0 8px; }
+    .ghost-years .choice { flex: none; width: calc(50% - 4px); margin: 0; text-align: center; }
     .ghost-layer { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 4; pointer-events: none; }
     .ghost-slot { position: absolute; border: 2px dashed var(--dark); border-radius: 4px; background: rgba(245, 242, 249, .6); }
     .ghost-slot .ghost-name { display: inline-block; margin: 2px; padding: 0 4px; background: #fff; color: var(--dark); font-size: 14px; font-weight: 700; }
@@ -281,8 +284,10 @@
         // (getPlannerData); the rows as they were then (V.readySnapshot), and the courses this person saved since, so the
         // list takes in changes made in the page; which Ready button is waiting for the server; whether the list is open.
         ready: { mark: null, changed: [] }, loaded: {}, mine: {}, readyBusy: null, readyOpen: true,
-        // The ghost list's rows (getPlannerGhosts): null until the second call answers, then { tab, ghosts, note }.
-        ghosts: null };
+        // The ghost list's rows (getPlannerGhosts): null until a call answers, then { tab, ghosts, note }. ghostBack is how
+        // many years back the list looks (2, or 1 for last year); ghostSets keeps each year's answer, and ghostAsked marks
+        // a call on its way.
+        ghosts: null, ghostBack: 2, ghostSets: {}, ghostAsked: {} };
       // Fixes for each must-fix result, kept until the sections change (version counts the changes): picking up a card,
       // putting it down or changing quarter does not work them out again.
       var fixCache = { version: -1, map: {} };
@@ -664,31 +669,73 @@
         render();
       }
       // The ghost list (Ben, 20 December 2026) comes in a second call after the plan, so the plan's load does not wait for it.
-      function loadGhosts() {
+      // Last year's rows are read when they are first asked for (chooseGhosts).
+      function loadGhosts(back) {
         if (!(window.google && google.script && google.script.run)) return;
-        var plan = S.plan;
+        var plan = S.plan, request = { prefix: plan.focus, year: plan.year };
+        if (back === 1) request.back = 1;
+        S.ghostAsked[back] = true;
         google.script.run
-          .withSuccessHandler(function(d) { showGhosts(plan, d); })
-          .withFailureHandler(function() { showGhosts(plan, null); })
-          .getPlannerGhosts({ prefix: plan.focus, year: plan.year });
+          .withSuccessHandler(function(d) { showGhosts(plan, back, d); })
+          .withFailureHandler(function() { showGhosts(plan, back, null); })
+          .getPlannerGhosts(request);
       }
-      function showGhosts(plan, d) {
+      function ghostsBack(back) { return back === 1 ? 'the year before' : 'two years back'; }
+      function showGhosts(plan, back, d) {
         if (S.plan !== plan) return;
-        if (d && d.focus === plan.focus && d.year === plan.year) S.ghosts = { tab: d.tab || '', ghosts: (d.ghosts || []).slice(), note: d.note || '' };
-        else S.ghosts = { tab: '', ghosts: [], note: 'The plan from two years back could not be read, so there are no ghost cards.' };
+        S.ghostAsked[back] = false;
+        if (d && d.focus === plan.focus && d.year === plan.year) S.ghostSets[back] = { tab: d.tab || '', ghosts: (d.ghosts || []).slice(), note: d.note || '' };
+        else S.ghostSets[back] = { tab: '', ghosts: [], note: 'The plan from ' + ghostsBack(back) + ' could not be read, so there are no ghost cards.' };
+        if (back !== S.ghostBack) return;
+        S.ghosts = S.ghostSets[back];
         drawGhosts();
       }
+      // The Last year switch (PLAN.md, step 7): the list shows the tab from two years back or from the year before. A year
+      // is read once; one that gave only a note is read again when its button is pressed.
+      function chooseGhosts(back) {
+        var had = S.ghostSets[back];
+        S.ghostBack = back;
+        if (had && had.note) had = S.ghostSets[back] = null;
+        S.ghosts = had || null;
+        if (!had && !S.ghostAsked[back]) loadGhosts(back);
+        drawGhosts();
+      }
+      // The switch: one button for each year, by its tab's name. The box is drawn again on every change, so the focus is
+      // put back on the button that had it.
+      function drawGhostYears(box, focused) {
+        var y0 = Number(S.plan.year.slice(0, 4));
+        var row = box.appendChild(make('div', 'ghost-years'));
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', 'Year the list shows');
+        [2, 1].forEach(function(back) {
+          var b = row.appendChild(button('choice', ghostTab(y0 - back), function() { chooseGhosts(back); }));
+          b.setAttribute('aria-pressed', back === S.ghostBack ? 'true' : 'false');
+          b.setAttribute('data-ghost-back', String(back));
+          if (focused === String(back)) b.focus({ preventScroll: true });
+        });
+      }
+      function ghostTab(y) { return y + '-' + String(y + 1).slice(-2); }
       // The list for the shown quarter: each ghost's course, title, old days and times, and Use this for an editor of the
       // sheet. Only this box and the ghost layer are drawn, so a reply that comes while a card is picked up or dragged
       // changes nothing else on the page.
       function drawGhosts() {
-        var box = byId('ghostBox');
+        var box = byId('ghostBox'), on = document.activeElement;
+        var focused = on && on.getAttribute ? on.getAttribute('data-ghost-back') : null;
         box.textContent = '';
         hideGhostSlot();
-        if (!S.plan || !S.ghosts) return;
+        // Nothing is drawn until the first answer; a year read again after a note is null, not undefined.
+        if (!S.plan || S.ghostSets[2] === undefined) return;
+        if (!S.ghosts) {
+          var wait = ghostTab(Number(S.plan.year.slice(0, 4)) - S.ghostBack);
+          box.appendChild(make('h3', null, 'From ' + wait));
+          drawGhostYears(box, focused);
+          box.appendChild(make('p', 'muted', 'Reading the ' + wait + ' plan\u2026'));
+          return;
+        }
         var t = currentTerm(), tab = S.ghosts.tab;
         var list = V.ghosts(S.plan, S.sections, S.ghosts, S.quarter);
-        box.appendChild(make('h3', null, tab ? 'From ' + tab + ' (' + list.length + ')' : 'From two years back'));
+        box.appendChild(make('h3', null, tab ? 'From ' + tab + ' (' + list.length + ')' : 'From ' + ghostsBack(S.ghostBack)));
+        drawGhostYears(box, focused);
         if (S.ghosts.note) { box.appendChild(make('p', 'muted', S.ghosts.note)); return; }
         if (!list.length) {
           // With no plan-year cards, every row of the quarter is a ghost: that count says whether the old tab had any.
@@ -2321,13 +2368,17 @@
         // google.script.run drops fields whose value is null, such as a mark that is not there.
         var ready = d.ready || {};
         S.ready = { mark: ready.mark || null, changed: (ready.changed || []).slice(), broken: !!ready.broken, error: ready.error || '' };
+        S.ghosts = null;
+        S.ghostBack = 2;
+        S.ghostSets = {};
+        S.ghostAsked = {};
         S.sections = p.sections.slice();
         p.sections.forEach(function(c) { S.originals[c.id] = c; });
         readyBase();
         var notes = (p.notes || []).join(' ');
         S.note = notes;
         render();
-        if (p.year) loadGhosts();
+        if (p.year) loadGhosts(2);
       }
       if (!E || !V) {
         stopSpinner();

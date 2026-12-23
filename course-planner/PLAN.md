@@ -1088,6 +1088,20 @@ Not seen before the push: the page in a browser, and `savePlannerRows` on the li
 -   **Timing.** The executions log gives 12.426 s for the five adds and 9.559 s for the five clears. The page showed "Saved" after 13.1 s and 10.2 s. By the Planner changes times, each add after the first took about 2 s. At that rate ANTH's 22 Autumn rows would take about 46 s, and 40 rows about 82 s. Both are well inside the 6-minute limit. Another person's save is tried for at least 49 s (above), so it could be refused during a 40-row save, and ANTH's Autumn press comes close to that. These figures are estimates from one save of five rows.
 -   **Not seen.** The focus on Undo after a press, since the tab was in the background; a press with a real pointer; Redo; a refusal partway; and a press on ANTH's or BIO A's page.
 
+**The Last year switch, built on branch `planner-ghosts-last-year` (23 December 2026).** This is the third ghost pull request.
+
+-   **The switch.** Two buttons sit under the ghost list's heading, named by their tabs: "2025-26" and "2026-27" on a 2027-28 page. The shown year's button is marked as pressed. The page starts two years back each time it loads. The choice stays through a change of quarter. Everyone who sees the list has the switch, viewers included.
+-   **What changes.** The list, the old slots, Use this and Use all work from the chosen tab, with its own times and terms. Use all then leaves out a course only when 2027-28 has it in a quarter 2026-27 did not. A card picked up before a press stays picked up.
+-   **The reader.** `getPlannerGhosts` takes `back: 1` for the year before; any other value reads two years back. The plan already on the page has the 2026-27 rows, but a 2026-27 page has no 2025-26 rows. The plan also reads a time typed as text as no time. One reader for both years avoids both.
+-   **When it reads.** Last year's tab is read when its button is first pressed, and the list says "Reading the 2026-27 plan…" meanwhile. The page keeps each year's answer until it is reloaded, so going back and forth reads nothing more. After a failure or a note such as a missing tab, pressing the button reads again. An answer for the year no longer shown is kept and not drawn.
+-   **The focus** stays on the pressed button when the list is drawn again.
+
+A course added from 2026-27 is planned two years running. Data Check then lists it under "Also planned the academic year before or after" (S3), and the sheet highlights it in purple. The planner itself does not show S3 yet.
+
+Tests in `tests/run.js` cover the server's `back`, its failure sentence, and the page: the switch, one call for last year, the wait, the answer, the focus, a held card, a change of quarter, going back and forth, Use this, Use all and its Undo's name. Other cases: a late answer, two failures read again, a viewer, and a new plan while last year is being read. Of 21 deliberate breaks, 20 made a test fail. The one left resets a value the page replaces before it is used. The breaks also found a fault, now fixed: reading 2025-26 again after a failure emptied the whole box.
+
+A look in a browser, with the tests' made-up plan and a stand-in for the server, found the switch working by mouse and by keyboard. The two buttons keep their size and place when pressed. Not seen: the switch on the live sheets, and how long last year's tab takes to read there.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.

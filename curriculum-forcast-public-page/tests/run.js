@@ -2593,6 +2593,13 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(plain(ghostsFor('student@uw.edu', { prefix: { toString: null }, year: 7 })).focus, 'ARCHY', 'a request field that is not text counts as not given');
   gh = plain(ghostsFor('student@uw.edu', { prefix: 'ARCHY', year: '2026-27' }));
   assert.deepStrictEqual([gh.tab, gh.ghosts, gh.note], ['2024-25', [], 'The ARCHY planning sheet has no 2024-25 tab, so there are no ghost cards.'], 'another Dashboard year: its own tab two years back');
+  // back: 1 (the Last year switch) reads the year before; anything else reads two years back.
+  files[ids.ARCHY]['2024-25'] = [oldHeads, old25[5]];
+  asked.length = 0;
+  gh = plain(ghostsFor('student@uw.edu', { prefix: 'ARCHY', year: '2026-27', back: 1 }));
+  assert.deepStrictEqual([gh.year, gh.tab, gh.ghosts, gh.note, asked], ['2026-27', '2025-26', want25, '', ['2025-26']], 'back: 1: the year before, and only that tab');
+  assert.deepStrictEqual([2, '1', true, 3, null].map(back => plain(ghostsFor('student@uw.edu', { prefix: 'ARCHY', year: '2026-27', back })).tab), Array(5).fill('2024-25'), 'any other back: two years');
+  delete files[ids.ARCHY]['2024-25'];
   gh = plain(ghostsFor('ed.archy@uw.edu', { prefix: 'ANTH' }));
   assert.deepStrictEqual([gh.focus, gh.tab, gh.ghosts, gh.note], ['ANTH', '2025-26', [], 'The ANTH planning sheet has no 2025-26 tab, so there are no ghost cards.'], 'a sheet with no such tab');
   files[ids['BIO A']]['2025-26'] = [oldHeads.map(h => h === 'Mon' ? 'Monday?' : h), o({ B: 'AU', D: 'BIO A', E: 201, M: 'X' })];
@@ -2610,6 +2617,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   logged.length = 0;
   gh = plain(ghostsFor('student@uw.edu', { prefix: 'ARCHY' }));
   assert.deepStrictEqual([gh.ghosts, gh.note], [[], 'The plan from two years back could not be read, so there are no ghost cards. The script owner can see why in the script\u2019s executions log.'], 'a failure');
+  assert.strictEqual(plain(ghostsFor('student@uw.edu', { prefix: 'ARCHY', back: 1 })).note, 'The plan from the year before could not be read, so there are no ghost cards. The script owner can see why in the script\u2019s executions log.', 'a failure for the year before');
   assert(!JSON.stringify(gh).includes('secret-detail') && logged.some(m => /ghost cards were not read.*secret-detail/.test(m)), 'the reason goes only to the log');
   ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ss, openById: id => ({ getSheetByName: n => files[id][n] ? tabOf(files[id][n]) : null }) };
   delete files[ids.ARCHY]['2025-26'];
@@ -6862,7 +6870,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const ghostItems = g => g.el('ghostBox').all().filter(e => e.className === 'ghost');
   const ghostLines = g => ghostItems(g).map(li => li.children.map(c => c.textContent));
   const ghostSlots = g => g.el('grid').all().filter(e => e.className === 'ghost-slot');
-  const ghostHead = g => g.el('ghostBox').children.map(c => c.textContent).slice(0, 2);
+  const ghostKids = g => g.el('ghostBox').children.filter(c => c.className !== 'ghost-years');   // all but the Last year switch
+  const ghostHead = g => ghostKids(g).map(c => c.textContent).slice(0, 2);
   const auLines = [
     ['ARCHY 317 A', 'Archaeology of Food', 'M/W 1:30 PM to 3:20 PM in AU 2025', 'Use this'],
     ['ARCHY 317 B', 'Archaeology of Food', 'M/W 5:30 PM to 7:30 PM in AU 2025', 'Use this'],
@@ -6982,7 +6991,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   {
     const g = runGrid(false, r => r.ok(replyFor(owner)));
     g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
-    assert.deepStrictEqual(g.el('ghostBox').children.slice(2, 4).map(c => c.textContent), ['Use all adds 3 of these, each at its old time where the planner can put it, else in the tray. It leaves out courses that 2027-28 has in a quarter 2025-26 did not. Undo takes back everything it adds.',
+    assert.deepStrictEqual(ghostKids(g).slice(2, 4).map(c => c.textContent), ['Use all adds 3 of these, each at its old time where the planner can put it, else in the tray. It leaves out courses that 2027-28 has in a quarter 2025-26 did not. Undo takes back everything it adds.',
       'Use all (3)'], 'Use all, after the list\'s heading, counts the three ARCHY 317 ghosts; ARCHY 373 is not in the catalog');
     assert.strictEqual(useAllButton(g).getAttribute('aria-label'), 'Use all: add 3 courses from 2025-26 to Autumn 2027, each at its old time where the planner can put it, else in the tray', 'what it does, in its name');
     g.boxes(a1.id)[0].click();
@@ -7083,7 +7092,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   {
     const g = runGrid(false, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
     g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
-    assert.deepStrictEqual([useAllButton(g), g.el('ghostBox').children.length], [undefined, 3], 'a viewer: heading, sentence and list only');
+    assert.deepStrictEqual([useAllButton(g), ghostKids(g).length], [undefined, 3], 'a viewer: heading, sentence and list only');
     const h = runGrid(false, r => r.ok(replyFor(owner, uaPlan)));
     h.runner.ghostReqs[0].ok(ghostAnswer(h.runner.ghostReqs[0].request, { ghosts: [{ quarter: 'WI', prefix: 'ARCHY', number: '205', section: 'B', days: MW, start: 600, end: 680 }] }));
     h.el('quarters').children[1].click();
@@ -7154,19 +7163,124 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual(ghostHead(all), ['From 2025-26 (0)', 'Every ARCHY course 2025-26 had in this quarter is in Autumn 2027.'], 'only ARCHY 205, which Autumn 2027 has');
     const g = runGrid(false, r => r.ok(replyFor(owner)));
     g.runner.ghostReqs[0].fail(new Error('Exception: secret-detail'));
-    assert.deepStrictEqual(g.el('ghostBox').children.map(c => c.textContent), ['From two years back', 'The plan from two years back could not be read, so there are no ghost cards.'], 'a failure');
+    assert.deepStrictEqual(ghostKids(g).map(c => c.textContent), ['From two years back', 'The plan from two years back could not be read, so there are no ghost cards.'], 'a failure');
     assert(!g.el('ghostBox').textContent.includes('secret-detail') && g.el('status').textContent.startsWith('Autumn 2027'), 'the reason is not shown, and the planner works on');
     const h = runGrid(false, r => r.ok(replyFor(owner)));
     h.runner.ghostReqs[0].ok({ year: '2027-28', focus: 'ARCHY', tab: '2025-26', ghosts: [], note: 'The ARCHY planning sheet has no 2025-26 tab, so there are no ghost cards.', ms: 3 });
-    assert.deepStrictEqual(h.el('ghostBox').children.map(c => c.textContent), ['From 2025-26 (0)', 'The ARCHY planning sheet has no 2025-26 tab, so there are no ghost cards.'], 'the server\'s note');
+    assert.deepStrictEqual(ghostKids(h).map(c => c.textContent), ['From 2025-26 (0)', 'The ARCHY planning sheet has no 2025-26 tab, so there are no ghost cards.'], 'the server\'s note');
     const k = runGrid(false, r => r.ok(replyFor(owner)));
     k.runner.ghostReqs[0].ok(ghostAnswer({ prefix: 'ARCHY', year: '2026-27' }));
-    assert.deepStrictEqual(k.el('ghostBox').children.map(c => c.textContent)[1], 'The plan from two years back could not be read, so there are no ghost cards.', 'an answer for another year is not shown');
+    assert.deepStrictEqual(ghostKids(k).map(c => c.textContent)[1], 'The plan from two years back could not be read, so there are no ghost cards.', 'an answer for another year is not shown');
     const m = runGrid(false, r => r.ok(replyFor(owner)));
     m.runner.ghostReqs[0].ok(ghostAnswer({ prefix: 'ANTH', year: '2027-28' }));
-    assert.deepStrictEqual(m.el('ghostBox').children.map(c => c.textContent)[1], 'The plan from two years back could not be read, so there are no ghost cards.', 'nor one for another sheet');
+    assert.deepStrictEqual(ghostKids(m).map(c => c.textContent)[1], 'The plan from two years back could not be read, so there are no ghost cards.', 'nor one for another sheet');
     const noYear = runGrid(false, r => r.ok(replyFor(owner, Object.assign({}, plan, { year: '' }))));
     assert.strictEqual(noYear.runner.ghostReqs, undefined, 'no plan year: no ghost call');
+  }
+  // The Last year switch (step 7): 2025-26 or 2026-27, last year read when first asked for, each year's answer kept.
+  const yearButtons = g => (g.el('ghostBox').children.find(c => c.className === 'ghost-years') || { children: [] }).children;
+  const pressed = g => yearButtons(g).map(b => b.textContent + ' ' + b.getAttribute('aria-pressed'));
+  const lastRows = [{ quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'A', days: TTH, start: 600, end: 680 }, { quarter: 'AU', prefix: 'ARCHY', number: '317', section: 'B', days: NONE }];
+  const lastAnswer = (req, more) => ghostAnswer(req, Object.assign({ tab: '2026-27', ghosts: lastRows }, more || {}));
+  const lastLines = [['ARCHY 317 A', 'Archaeology of Food', 'T/Th 10:00 AM to 11:20 AM in AU 2026', 'Use this'], ['ARCHY 317 B', 'Archaeology of Food', 'No time in 2026-27', 'Use this']];
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    const row = g.el('ghostBox').children[1];
+    assert.deepStrictEqual([row.className, row.getAttribute('role'), row.getAttribute('aria-label'), pressed(g)], ['ghost-years', 'group', 'Year the list shows', ['2025-26 true', '2026-27 false']],
+      'the switch, under the heading, starts two years back' + tag);
+    yearButtons(g)[0].click();
+    assert.strictEqual(g.runner.ghostReqs.length, 1, 'the shown year\'s button reads nothing' + tag);
+    // Last year, with a card picked up: only the list changes, and the focus stays on the button.
+    g.boxes(a1.id)[0].click();
+    const cellsBefore = g.cells(), noteBefore = g.el('note').textContent;
+    g.fire(ghostItems(g)[0], 'mouseenter');
+    yearButtons(g)[1].focus();
+    yearButtons(g)[1].click();
+    assert.deepStrictEqual(g.runner.ghostReqs.map(x => x.request), [{ prefix: 'ARCHY', year: '2027-28' }, { prefix: 'ARCHY', year: '2027-28', back: 1 }], 'one call for the year before' + tag);
+    assert.deepStrictEqual([ghostKids(g).map(c => c.textContent), pressed(g), ghostSlots(g).length], [['From 2026-27', 'Reading the 2026-27 plan\u2026'], ['2025-26 false', '2026-27 true'], 0], 'while it is read' + tag);
+    assert.strictEqual(g.doc.activeElement, yearButtons(g)[1], 'the focus is on the same button' + tag);
+    g.runner.ghostReqs[1].ok(lastAnswer(g.runner.ghostReqs[1].request));
+    assert.deepStrictEqual([ghostHead(g), ghostLines(g), pressed(g)], [['From 2026-27 (2)', 'ARCHY courses of 2026-27 that Autumn 2027 does not have. Pointing at one shows its old time on the grid.'], lastLines, ['2025-26 false', '2026-27 true']],
+      'last year\'s ghosts, with their own times and terms' + tag);
+    assert.strictEqual(g.doc.activeElement, yearButtons(g)[1], 'and still after the answer' + tag);
+    assert(cellsBefore.length > 0 && g.cells().length === cellsBefore.length && g.cells().every((c, i) => c === cellsBefore[i]) && g.el('note').textContent === noteBefore, 'the card stays picked up' + tag);
+    // The year stays through a change of quarter, and going back and forth reads nothing more.
+    g.key('Escape');
+    g.el('quarters').children[1].click();
+    assert.deepStrictEqual(ghostHead(g), ['From 2026-27 (0)', '2026-27 has no ARCHY courses in this quarter.'], 'Winter, still last year' + tag);
+    g.el('quarters').children[0].click();
+    yearButtons(g)[0].click();
+    assert.deepStrictEqual([ghostLines(g), pressed(g)], [auLines, ['2025-26 true', '2026-27 false']], 'back to 2025-26' + tag);
+    yearButtons(g)[1].click();
+    assert.deepStrictEqual([ghostLines(g), g.runner.ghostReqs.length], [lastLines, 2], 'last year again, from the kept answer' + tag);
+    // Use all and its Undo take last year's rows.
+    assert.strictEqual(useAllButton(g).textContent, 'Use all (2)', 'Use all counts last year\'s' + tag);
+    useAllButton(g).click();
+    assert.deepStrictEqual(g.runner.rowsSaves[0].request.changes.map(c => [c.number, c.days, c.start, c.end]), [['317', TTH, 600, 680], ['317', NONE, 'TBD', '']], 'and adds them at last year\'s times' + tag);
+    assert.strictEqual(g.el('undo').getAttribute('aria-label'), 'Undo: add the courses of 2026-27 to Autumn 2027 (Use all)', 'Undo names the year' + tag);
+  }
+  // Two years back, read again after a failure: the switch and the focus stay while it is read.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].fail(new Error('Exception: secret-detail'));
+    yearButtons(g)[0].focus();
+    yearButtons(g)[0].click();
+    assert.deepStrictEqual([ghostKids(g).map(c => c.textContent), pressed(g), g.doc.activeElement === yearButtons(g)[0], g.runner.ghostReqs.map(x => x.request.back)],
+      [['From 2025-26', 'Reading the 2025-26 plan\u2026'], ['2025-26 true', '2026-27 false'], true, [undefined, undefined]], 'read again');
+    g.runner.ghostReqs[1].ok(ghostAnswer(g.runner.ghostReqs[1].request));
+    assert.deepStrictEqual(ghostLines(g), auLines, 'and drawn');
+  }
+  // A new plan while last year is being read: the old answer is dropped, and last year can be asked for again.
+  {
+    let showPlan = null;
+    const g = runGrid(false, r => { showPlan = r.ok; r.ok(replyFor(owner)); });
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    yearButtons(g)[1].click();
+    showPlan(replyFor(owner));
+    g.runner.ghostReqs[1].ok(lastAnswer(g.runner.ghostReqs[1].request));
+    g.runner.ghostReqs[2].ok(ghostAnswer(g.runner.ghostReqs[2].request));
+    yearButtons(g)[1].click();
+    assert.deepStrictEqual([g.runner.ghostReqs.length, g.runner.ghostReqs[3].request.back], [4, 1], 'the new plan reads last year itself');
+  }
+  // Use this on last year's list: last year's days and length.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    yearButtons(g)[1].click();
+    g.runner.ghostReqs[1].ok(lastAnswer(g.runner.ghostReqs[1].request));
+    ghostItems(g)[0].children.find(c => c.tagName === 'button').click();
+    assert.deepStrictEqual([g.el('note').textContent, g.runner.rowSaves[0].request.days], ['Added ARCHY 317 A to Autumn 2027, with the days and length it had in AU 2026 (T/Th 10:00 AM to 11:20 AM).', TTH], 'Use this, from last year');
+  }
+  // An answer for the year no longer shown is kept, not drawn; while a year is being read, it is not asked for twice.
+  {
+    const g = runGrid(false, r => r.ok(replyFor(owner)));
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    yearButtons(g)[1].click();
+    yearButtons(g)[0].click();
+    yearButtons(g)[1].click();
+    yearButtons(g)[0].click();
+    assert.strictEqual(g.runner.ghostReqs.length, 2, 'asked once');
+    g.runner.ghostReqs[1].ok(lastAnswer(g.runner.ghostReqs[1].request));
+    assert.deepStrictEqual([ghostLines(g), pressed(g)[0]], [auLines, '2025-26 true'], 'a late answer leaves 2025-26 shown');
+    yearButtons(g)[1].click();
+    assert.deepStrictEqual([ghostLines(g), g.runner.ghostReqs.length], [lastLines, 2], 'and is there when asked for');
+  }
+  // A failure names the year before, and its button reads again; a viewer has the switch; a new plan starts two years back.
+  {
+    let showPlan = null;
+    const g = runGrid(false, r => { showPlan = r.ok; r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })); });
+    g.runner.ghostReqs[0].ok(ghostAnswer(g.runner.ghostReqs[0].request));
+    yearButtons(g)[1].click();
+    g.runner.ghostReqs[1].fail(new Error('Exception: secret-detail'));
+    assert.deepStrictEqual([ghostKids(g).map(c => c.textContent), pressed(g)], [['From the year before', 'The plan from the year before could not be read, so there are no ghost cards.'], ['2025-26 false', '2026-27 true']], 'a failure');
+    yearButtons(g)[1].click();
+    assert.deepStrictEqual([g.runner.ghostReqs.length, ghostKids(g)[1].textContent], [3, 'Reading the 2026-27 plan\u2026'], 'pressed again: read again');
+    g.runner.ghostReqs[2].ok(lastAnswer(g.runner.ghostReqs[2].request));
+    assert.deepStrictEqual(ghostLines(g), lastLines.map(l => l.slice(0, 3)), 'a viewer: last year\'s list, no Use this');
+    showPlan(replyFor(owner));
+    assert.deepStrictEqual([g.el('ghostBox').children, g.runner.ghostReqs[3].request], [[], { prefix: 'ARCHY', year: '2027-28' }], 'a new plan: nothing until its own answer, two years back');
   }
   // The style rules the test page cannot draw: the slot in front of the cards and slots, taking no taps.
   const zOf = re => Number((html.match(re) || [])[1]);
