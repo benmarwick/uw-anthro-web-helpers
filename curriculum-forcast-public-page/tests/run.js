@@ -4532,7 +4532,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // Card details: where the planner and the sheet have the card, its options, and the sheet row.
   const optA3 = optSecs.find(c => c.id === a3.id);
   assert.deepStrictEqual(plain(V.details(optPlan, optA3, optA3)), { name: 'ARCHY 300 A', title: 'Course 300', now: 'M/W 10:00 AM to 11:20 AM', sheet: '',
-    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, history: null });
+    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, catalog: [], history: null });
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { start: 630, end: 710 }), optA3)).sheet, 'M/W 10:00 AM to 11:20 AM', 'moved in the planner: what the sheet still has');
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { days: NONE, start: null, end: null }), optA3)).now, 'no days or times yet', 'sent to the tray');
   const newDetails = plain(V.details(optPlan, c317, null));
@@ -4912,6 +4912,47 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     }
   }
   console.log('S1, S4 and S5 in the planner: history sent, quarter and year lists, dismissals, the page: all checks pass');
+
+  // Gen Ed and prerequisites both ways in the card details (step 8, second part), on the 310 catalog rows.
+  {
+    const cat = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog-2026-12-13.json'), 'utf8'));
+    const toward = (k, text) => S('rules_')().countsToward(k, text);
+    assert.deepStrictEqual([toward('ANTH 203', 'either LING 200, ANTH/LING 203, or LING 400'), toward('LING 203', 'ANTH/LING 203'), toward('BIOA 201', 'either BIO A 201 or BIOL 180'), toward('ARCHY 205', 'ARCHY 205 or permission of instructor'), toward('ANTH 204', 'ANTH 203')],
+      ['named', 'named', 'named', 'named', ''], 'named, also as one choice or beside another way in');
+    assert.deepStrictEqual([toward('ANTH 215', 'either one 200-level ANTH course or LING 203'), toward('ARCHY 205', 'any 200 level ARCHY course'), toward('ANTH 101', 'either a 100- 200-level ANTH course'), toward('ANTH 215', 'either a 100- 200-level ANTH course'), toward('ANTH 301', 'one 200-level ANTH course'), toward('ARCHY 205', 'one 200-level ANTH course'), toward('ANTH 215', 'ANTH 215, or one 200-level ANTH course'), toward('ANTH 215', 'permission of instructor'), toward('BIOA 201', 'one 200-level BIO A course')],
+      ['level', 'level', 'level', 'level', '', '', 'named', '', 'level'], 'by level');
+    const card = (prefix, number, quarter, more) => Object.assign({ prefix, number, quarter, tab: '2027-28', joint: '' }, more || {});
+    const cp = (rows, year) => ({ year: year || '2027-28', settings: { prefixes: ['ANTH', 'ARCHY', 'BIO A'], genEdRows: rows || cat } });
+    const lines = (prefix, number, sections, rows) => plain(V.catalogLines(cp(rows), sections || [], card(prefix, number)));
+    const planned = [card('BIO A', '388', 'SP'), card('BIO A', '388', 'AU'), card('BIO A', '388', 'AU'), card('BIO A', '382', 'WI', { tab: '2026-27' }), card('BIO A', '3xx', 'AU'), card('ANTH', '499', 'WI', { joint: 'BIO A 348' }), card('ANTH', '361', 'SP')];
+    assert.deepStrictEqual(lines('BIO A', '201', planned), ['Gen Ed: NSc.', 'Prerequisite: none in the catalog.',
+      'Counts toward the prerequisite of BIO A 348 (WI) and BIO A 388 (AU, SP) in the 2027-28 plan. Not in the plan: ANTH 458, BIO A 355, BIO A 382, BIO A 387, BIO A 459, BIO A 465, BIO A 470, BIO A 473, BIO A 476, BIO A 477, BIO A 482, BIO A 488 and BIO A 559.'],
+      'planned in this year only, joint courses too, each quarter once');
+    assert.deepStrictEqual(lines('ANTH', '215', planned), ['Gen Ed: SSc, DIV.', 'Prerequisite: none in the catalog.', 'Counts toward the prerequisite of ANTH 303, ANTH 422 and BIO A 420, none of them in the 2027-28 plan.',
+      'Any 200-level ANTH course counts toward the prerequisite of ANTH 361 (SP) in the 2027-28 plan, and of 13 courses not in it.'], 'by name and by level');
+    assert.deepStrictEqual(lines('BIO A', '388'), ['Gen Ed: NSc.', 'Prerequisite: either BIO A 201 or BIOL 180.', 'Counts toward the prerequisite of BIO A 389 and BIO A 491, none of them in the 2027-28 plan.'], 'its own prerequisite, as the catalog words it');
+    assert.deepStrictEqual([lines('ANTH', '101')[2], lines('ANTH', '215')[3], lines('ARCHY', '495')[2]], ['Any 100-level ANTH course counts toward the prerequisite of 1 course, which is not in the 2027-28 plan.', 'Any 200-level ANTH course counts toward the prerequisite of 14 courses, none of them in the 2027-28 plan.',
+      'Counts toward the prerequisite of BIO A 423, which is not in the 2027-28 plan.'], 'none planned');
+    assert.deepStrictEqual(lines('ANTH', '551'), ['Gen Ed: none.', 'Prerequisite: permission of instructor.'], 'no Gen Ed, and nothing needs it');
+    const few = [['ANTH 201', 'SSc', '', '', ''], ['ANTH 301', '', '', 'Prerequisite: one 200-level ANTH course. Offered: A.', ''], ['ANTH 301', '', '', 'Prerequisite: ANTH 201.', ''], ['ANTH 302', '', '', 'Prerequisite: one 200-level ANTH course.', ''], ['ANTH 202', '', '', 'Prerequisite: ANTH 202.', '']];
+    assert.deepStrictEqual([lines('ANTH', '201', [card('ANTH', '301', 'AU')], few), lines('ANTH', '201', [card('ANTH', '301', 'AU'), card('ANTH', '302', 'WI')], few)[2], lines('ANTH', '202', [], few)],
+      [['Gen Ed: SSc.', 'Prerequisite: none in the catalog.', 'Any 200-level ANTH course counts toward the prerequisite of ANTH 301 (AU) in the 2027-28 plan, and of 1 course not in it.'], 'Any 200-level ANTH course counts toward the prerequisite of ANTH 301 (AU) and ANTH 302 (WI) in the 2027-28 plan.',
+        ['Gen Ed: none.', 'Prerequisite: ANTH 202.', 'Any 200-level ANTH course counts toward the prerequisite of 2 courses, none of them in the 2027-28 plan.']], 'a course listed twice counts once, and never toward itself');
+    assert.deepStrictEqual([lines('BIO A', '999'), lines('ANTH', '3xx'), lines('ANTH', '101', [], [])], [[], [], []], 'not in the catalog: nothing');
+    // The page: after the options, as plain text, with the page's own cards (a removed one no longer counts).
+    const pp = Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { genEdRows: [['ARCHY 300', 'SSc', '', 'Prerequisite: ARCHY 205.', ''], ['ARCHY 482', '', '', 'Prerequisite: ARCHY 300.', '']] }) });
+    for (const strip of [false, true]) {
+      const g = runGrid(strip, r => r.ok(replyFor(owner, pp)));
+      const show = () => { g.fire(g.boxes(a3.id)[0], 'mouseenter'); g.flush(); return g.el('tip'); };
+      assert.deepStrictEqual(show().children.slice(1, 5).map(k => k.textContent), ['Major options: Reqd in ASCI, Aprvd in IA.', 'Gen Ed: SSc.', 'Prerequisite: ARCHY 205.', 'Counts toward the prerequisite of ARCHY 482 (AU) in the 2027-28 plan.'], 'their place in the box');
+      assert(!g.el('tip').children.slice(2, 5).some(k => k.all().some(e => e.tagName === 'a')), 'no links');
+      g.key('Escape');
+      g.boxes(a4.id)[0].click();
+      g.el('panelBody').all().concat(g.el('panelHead').all()).filter(e => e.tagName === 'button' && /^Remove/.test(e.textContent))[0].click();
+      assert.strictEqual(show().children[4].textContent, 'Counts toward the prerequisite of ARCHY 482, which is not in the 2027-28 plan.', 'after ARCHY 482 is removed');
+    }
+    console.log('Gen Ed and prerequisites in the card details: by name, by level, planned and not, the page: all checks pass');
+  }
 
   // The enrollment history in the card details (step 8, first part). The counts are made up.
   {
