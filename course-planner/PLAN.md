@@ -1208,7 +1208,23 @@ Choices made while building, which Ben has not reviewed:
 -   **Timing.** Four server calls took 6.3 to 9.5 s, of which 1.3 to 2.5 s went to the reference tabs. The calls after the push of S1, S4 and S5 took 6.4 to 7.6 s and 1.2 to 1.9 s. The history sent is now 34 KB of about 316 KB. The first ANTH page took 26 s to appear and the second 9 s; the reason was not looked into.
 -   **Not seen.** The box as a picture on the live page, since a screen capture closes it; and the box opened with a real pointer or key.
 
-Still to come in this step: prerequisites in both directions, Gen Ed, and the change-tracker notes.
+**Gen Ed and prerequisites, built on branch `planner-card-prerequisites`** (24 December 2026, not live). The details of a card, and of an outline, now have up to four more lines between the options and the enrollment history. `catalogLines` (`PlannerView.gs`) takes them from the `Ref_GenEd` rows the page already has, so the server sends nothing new.
+
+-   **Gen Ed**: the course's areas, or "none".
+-   **Prerequisite**: the catalog's own words, or "none in the catalog".
+-   **Counts toward the prerequisite of**: each catalog course that names this one. Those planned this year on any of the three sheets come first, with their quarters; the rest follow as "Not in the plan".
+-   **Any 200-level ANTH course counts toward…**: the planned courses whose prerequisite is a level, such as "one 200-level ANTH course", and how many others there are.
+
+Choices made while building, which Ben has not reviewed:
+
+-   **"Counts toward" covers choices.** BIO A 201 counts toward a course that needs "either BIO A 201 or BIOL 180". S1 skips such parts, because it raises notes; these lines only show a link. S1 is unchanged.
+-   **Course names here are plain text.** As links, each would be one more stop for the Tab key on every card. The heading still links to the catalog.
+-   **A course not in the catalog**, or with no three-digit number, has none of these lines.
+-   **The box is taller.** The new lines take about 180 px for BIO A 201, which the most courses name. The tallest box seen live before was 707 px. In a window too short for it, the box scrolls.
+
+**Tests.** `tests/run.js` runs the lines on the 310 catalog rows of 13 December 2026, and on the page. Each of 24 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and the real catalog. Not seen yet: the live project.
+
+Still to come in this step: the change-tracker notes.
 
 ### Steps 5 to 10
 

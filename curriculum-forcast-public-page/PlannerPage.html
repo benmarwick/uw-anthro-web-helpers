@@ -445,7 +445,7 @@
         var c = find(id);
         if (!c || S.held) return;
         keepTip();
-        var d = V.details(S.plan, c, S.originals[id] || null);
+        var d = V.details(S.plan, c, S.originals[id] || null, S.sections);
         var box = byId('tip'), links = [];
         box.textContent = '';
         // The heading is the link to the course's catalog entry (Ben chose); it comes first, so Tab reaches it first.
@@ -453,6 +453,8 @@
         if (head.tagName && head.tagName.toLowerCase() === 'a') links.push(head);
         if (d.sheet) box.appendChild(make('p', null, 'The planning sheet still has ' + d.sheet + '.'));
         box.appendChild(optionsLine(d.options, links));
+        // Course names here are plain text: as links, each would be one more stop for Tab on its way past the card.
+        d.catalog.forEach(function(line) { box.appendChild(make('p', null, line)); });
         if (d.history) historyPart(box, d.history);
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
         if (d.rows.length) {

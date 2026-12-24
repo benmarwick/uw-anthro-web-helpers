@@ -897,12 +897,12 @@ function planView_(E) {
   /**
    * What the details box shows for card c: { name, title, now (where the planner has it), sheet (where the planning
    * sheet has it, when the planner has moved it; else ''), options (cardOptions), source, rows (the sheet row's filled
-   * cells, [[heading, text]]), history (courseHistory) }. original:
+   * cells, [[heading, text]]), catalog (catalogLines), history (courseHistory) }. sections: the page's cards. original:
    * the row as the planning sheet has it (the page's S.originals: present false once the planner has cleared it), or
    * null for a card added in the planner whose row is not written yet. The row number is the original's, since Put back
    * can write a row elsewhere and a new card has none.
    */
-  function details(plan, c, original) {
+  function details(plan, c, original, sections) {
     const where = function(x) {
       if (isPlaced(x)) return slotLabel(x.days, x.start, x.end);
       const why = trayReason(x).replace(/\.$/, '');
@@ -917,8 +917,45 @@ function planView_(E) {
       source: onSheet ? 'Row ' + original.row + ' of the ' + original.tab + ' tab, ' + original.sheet + ' planning sheet'
         : original ? 'Removed from the planning sheet; the planner is writing its row again' : 'Added in the planner; not on the planning sheet',
       rows: ((onSheet && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
+      catalog: catalogLines(plan, sections || plan.sections || [], c),
       history: courseHistory(plan, c)
     };
+  }
+
+  /**
+   * What the UW catalog (Ref_GenEd) says about card c's course, as lines of text: its Gen Ed areas, its prerequisite as
+   * the catalog words it, and the catalog courses it counts toward (countsToward in Rules.gs). Those planned in the plan
+   * year on any sheet come first, with their quarters. [] when the course is not in the catalog.
+   */
+  function catalogLines(plan, sections, c) {
+    const key = E.courseKey(c.prefix + ' ' + String(c.number == null ? '' : c.number).trim());
+    const rows = ((plan.settings && plan.settings.genEdRows) || []).filter(function(r) { return r[0]; });
+    const row = rows.filter(function(r) { return E.courseKey(r[0]) === key; })[0];
+    if (!row || !/ \d{3}$/.test(key)) return [];
+    const lines = ['Gen Ed: ' + (String(row[1] == null ? '' : row[1]).trim() || 'none') + '.', 'Prerequisite: ' + (E.prerequisiteText(row[3]) || 'none in the catalog') + '.'];
+    const when = {};
+    sections.forEach(function(s) {
+      if (s.tab !== plan.year) return;
+      [E.courseKey(s.prefix + ' ' + s.number)].concat(Object.keys(E.jointCourseKeys(s.joint))).forEach(function(k) { (when[k] = when[k] || {})[s.quarter] = true; });
+    });
+    const groups = { named: { planned: [], other: [] }, level: { planned: [], other: [] } }, seen = {};
+    rows.forEach(function(r) {
+      const k = E.courseKey(r[0]), how = k === key || seen[k] ? '' : E.countsToward(key, E.prerequisiteText(r[3]));
+      seen[k] = true;
+      if (!how) return;
+      const name = String(r[0]).replace(/\s+/g, ' ').trim(), qs = ['AU', 'WI', 'SP'].filter(function(q) { return when[k] && when[k][q]; });
+      if (qs.length) groups[how].planned.push(name + ' (' + qs.join(', ') + ')'); else groups[how].other.push(name);
+    });
+    const inPlan = 'in the ' + plan.year + ' plan', named = groups.named, level = groups.level;
+    const absent = function(n) { return n === 1 ? ', which is not ' + inPlan : ', none of them ' + inPlan; };
+    if (named.planned.length) {
+      lines.push('Counts toward the prerequisite of ' + listText(named.planned) + ' ' + inPlan + '.' + (named.other.length ? ' Not in the plan: ' + listText(named.other) + '.' : ''));
+    } else if (named.other.length) lines.push('Counts toward the prerequisite of ' + listText(named.other) + absent(named.other.length) + '.');
+    // A level phrase covers many courses, so those not in the plan are only counted.
+    const any = 'Any ' + key.split(' ')[1].charAt(0) + '00-level ' + c.prefix + ' course counts toward the prerequisite of ', others = count(level.other.length, level.other.length === 1 ? 'course' : 'courses');
+    if (level.planned.length) lines.push(any + listText(level.planned) + ' ' + inPlan + (level.other.length ? ', and of ' + others + ' not in it' : '') + '.');
+    else if (level.other.length) lines.push(any + others + absent(level.other.length) + '.');
+    return lines;
   }
 
   /**
@@ -1230,7 +1267,7 @@ function planView_(E) {
     offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
-    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details, courseHistory: courseHistory,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details, catalogLines: catalogLines, courseHistory: courseHistory,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
     ghosts: ghosts, ghostCard: ghostCard, useAll: useAll
   };

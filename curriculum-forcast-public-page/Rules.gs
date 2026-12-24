@@ -747,6 +747,32 @@ function planRules_() {
     return m ? m[1].replace(/\.$/, '') : '';
   }
 
+  /* The courses a prerequisite's text names, [{ at, key }]: "ANTH/LING 203" is ANTH 203 and LING 203. */
+  function namedCourses(text) {
+    const re = /([A-Z][A-Z&]*(?: [A-Z]{1,2})?(?:\/[A-Z][A-Z&]*(?: [A-Z]{1,2})?)*)\s+(\d{3})\b/g, found = [];
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const number = m[2], at = m.index;
+      m[1].split('/').forEach(function(p) { found.push({ at: at, key: p.replace(/\s+/g, '').toUpperCase() + ' ' + number }); });
+    }
+    return found;
+  }
+
+  /**
+   * How a course (key, "BIOA 201") counts toward a prerequisite's text: 'named' when the text names it, alone or as one
+   * choice; 'level' when only a level phrase covers it ("one 200-level ANTH course", "a 100- 200-level ANTH course");
+   * else ''. Unlike prerequisiteParts, no part is left out, since this shows a link and flags nothing.
+   */
+  function countsToward(key, text) {
+    if (namedCourses(text).some(function(f) { return f.key === key; })) return 'named';
+    const re = /(?:([1-5])00-?\s+)?([1-5])00[- ]level\s+([A-Z][A-Z&]*(?: [A-Z]{1,2})?)\s+course\b/g, k = key.split(' ');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[3].replace(/\s+/g, '') === k[0] && (m[1] === k[1].charAt(0) || m[2] === k[1].charAt(0))) return 'level';
+    }
+    return '';
+  }
+
   /**
    * The parts of a catalog prerequisite that S1 checks, each a list of alternatives (course keys, "BIOA 201"): "LING 200;
    * either LING 201 or ANTH 203" has two parts. As Time Schedule Viz reads them: parts are split at ";" and "and"; a
@@ -765,12 +791,7 @@ function planRules_() {
         return all.replace(/./g, ' ');
       });
       if (/permission|level|standing|equivalent|placement|score|major|consent|minimum|grade|concurrent|instructor|course(?!s?\s+[A-Z])/i.test(part)) return null;
-      const re = /([A-Z][A-Z&]*(?: [A-Z]{1,2})?(?:\/[A-Z][A-Z&]*(?: [A-Z]{1,2})?)*)\s+(\d{3})\b/g;
-      let m;
-      while ((m = re.exec(part)) !== null) {
-        const number = m[2], at = m.index;
-        m[1].split('/').forEach(function(p) { found.push({ at: at, key: p.replace(/\s+/g, '').toUpperCase() + ' ' + number }); });
-      }
+      namedCourses(part).forEach(function(f) { found.push(f); });
       const keys = found.sort(function(a, b) { return a.at - b.at; }).map(function(f) { return f.key; });
       if (!keys.length || keys.some(function(k) { return !ours.hasOwnProperty(k.split(' ')[0]); })) return null;
       return keys.filter(function(k, i) { return keys.indexOf(k) === i; });
@@ -1341,7 +1362,7 @@ function planRules_() {
   return {
     noteOf: noteOf, dismissalOf: dismissalOf, noteCourseName: noteCourseName, departmentNotes: DEPARTMENT_NOTES.slice(), yearNotes: YEAR_NOTES.slice(),
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
-    sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
+    sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText, countsToward: countsToward,
     // Copies, so a caller cannot change the remembered results.
     optionIndex: optionIndex, instructorNames: function(cell) { return instructorNames(cell).slice(); },
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution, hourLoad: hourLoad, termHourLoad: termHourLoad,
