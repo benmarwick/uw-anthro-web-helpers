@@ -1185,7 +1185,7 @@ A look in a browser, with the tests' made-up plan and a stand-in for the server,
 
 The design brief lists what the details should show: enrollment history, when the course was last offered and its usual cycle, prerequisites in both directions, Gen Ed and major options, and change-tracker notes. The options have been there since step 4.
 
-**Enrollment history, built on branch `planner-card-details`** (24 December 2026, not live). The details of a card, and of another sheet's outline, now show the course's past enrollment between the options and the sheet row. `courseHistory` (`PlannerView.gs`) works it out from the Course history tab, which the page already received for S1, S4 and S5.
+**Enrollment history, built on branch `planner-card-details`** (24 December 2026, PR #88). The details of a card, and of another sheet's outline, now show the course's past enrollment between the options and the sheet row. `courseHistory` (`PlannerView.gs`) works it out from the Course history tab, which the page already received for S1, S4 and S5.
 
 -   **The chart** has a column for each Autumn, Winter and Spring quarter from the first read to the last. A line marks the seat limit, a gap is a quarter without the course, and hatching is a quarter not read. Resting the pointer on a quarter names its numbers.
 -   **The words** give the last quarter offered with its students and limit, the highest enrollment, and how often the course ran in each quarter: "Offered in 5 of 7 academic years: AU 4 times and WI once."
@@ -1198,7 +1198,15 @@ Choices made while building, which Ben has not reviewed:
 -   **What the page gets.** Sections, students and limits are now sent for each course and quarter. S1, S4 and S5 still read only whether there were students.
 -   **A course with no students in any quarter read** has one sentence and no chart. A number such as 3XX has nothing.
 
-**Tests.** `tests/run.js` covers the words, the order of the quarters, gaps in the reads, the scale and the chart. Each of 34 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and history. Not seen yet: the page on the live project with the real history.
+**Tests.** `tests/run.js` covers the words, the order of the quarters, gaps in the reads, the scale and the chart. Each of 34 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and history.
+
+**Results of the push of the enrollment history, 23 December 2026 (Pacific time).** `main` at 5e29790 (PR #88) was pushed to the live project at 21:48 PST. Before the push the live project matched 8eb2673, and after it 5e29790: 20 script and page files, none different. The push also put the Open DawgPath button of PR #87 in the Course history box; it was not pressed. Claude opened the three pages in background tabs of Ben's Chrome, and a script opened the details of every card and outline in each quarter. Nothing was changed or saved.
+
+-   **The numbers.** 126 boxes opened: 42 on ARCHY's page, 39 on ANTH's and 45 on BIO A's. Of these, 120 show a history, for 87 courses. Their words, columns and bar heights all match a new export of the Course history tab, worked out again without the planner's code. In 108 there is a chart, and in 12 the sentence for a course with no students since Autumn 2019.
+-   **No history.** Six boxes show none, as intended: ARCHY 2xx, ARCHY 569/5xx and four BIO A rows with no course number.
+-   **Size.** No box was wider than its frame. The tallest was 707 px, in a window 893 px high.
+-   **Timing.** Four server calls took 6.3 to 9.5 s, of which 1.3 to 2.5 s went to the reference tabs. The calls after the push of S1, S4 and S5 took 6.4 to 7.6 s and 1.2 to 1.9 s. The history sent is now 34 KB of about 316 KB. The first ANTH page took 26 s to appear and the second 9 s; the reason was not looked into.
+-   **Not seen.** The box as a picture on the live page, since a screen capture closes it; and the box opened with a real pointer or key.
 
 Still to come in this step: prerequisites in both directions, Gen Ed, and the change-tracker notes.
 
