@@ -10,6 +10,9 @@
    student instructors can be excluded. It answers only an Apps Script
    page (https://*-script.googleusercontent.com). Without an opener tab, the same data downloads as CSV.
 
+   On a DawgPath page (https://dawgpath.uw.edu) that the curriculum forecast's Course history box opened, it
+   instead sends that box, for each course asked for, the courses its students took in the same quarter.
+
    What the pages look like (checked on the Autumn 2026 ANTH, ARCHY and BIO A pages, 17 Nov 2026):
    each section row sits in an unclosed <pre> block, so the page is read as text with every tag
    removed; a row reads "[Restr] [IS >]SLN SECT CRED|TYPE  meeting  bldg room  Last,First  [Status] enrl/lim
@@ -154,17 +157,73 @@
     return out;
   }
 
+  /* One DawgPath course page (/api/v1/courses/details/, read 24 Dec 2026): the share of the course's students in the
+     past two years who took each other course in the same quarter, from 1%, as Time Schedule Viz reads it.
+     DawgPath gives null, or an empty list, when it lists none. */
+  function takenTogether(details) {
+    if (!details || typeof details !== 'object' || details.concurrent_courses === undefined) throw new Error('a DawgPath course page is not in the form expected');
+    var all = details.concurrent_courses || {}, out = {};
+    Object.keys(all).forEach(function (id) {
+      var p = all[id] && all[id].percent;
+      if (typeof p !== 'number' || !isFinite(p)) throw new Error('a DawgPath course page is not in the form expected');
+      if (p >= 0.01) out[id] = Math.round(p * 1000) / 1000;
+    });
+    return out;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { parseIndex: parseIndex, parseSections: parseSections, parseCecLine: parseCecLine,
+    module.exports = { takenTogether: takenTogether, parseIndex: parseIndex, parseSections: parseSections, parseCecLine: parseCecLine,
                        appointmentsFromCec: appointmentsFromCec, appointmentFromRank: appointmentFromRank, sameInstructor: sameInstructor };
   }
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   /* ---------------- In the browser ---------------- */
 
+  if (location.hostname === 'dawgpath.uw.edu') { dawgPath(); return; }
+
   if (location.hostname !== 'www.washington.edu' || location.pathname.indexOf('/students/timeschd/') !== 0) {
     alert('Run this bookmarklet on a UW Time Schedule page.');
     return;
+  }
+
+  /* A DawgPath tab: answers the page that opened it. { type: 'dp-config', courses: ['ANTH 101'] } gets { type: 'dp-courses',
+     courses: { 'ANTH 101': { 'ANTH 215': 0.05 } } }, with null for a course DawgPath has no page for. If any other page
+     fails, it sends only { type: 'dp-error' }. */
+  function dawgPath() {
+    var app = window.opener, reading = false;
+    if (!app) { status('In the forecast spreadsheet, choose Admin Tools > Course history and press Open DawgPath. Then click this bookmark in the tab that opens.'); return; }
+    if (!window.uwDawgPathBridge) {
+      window.uwDawgPathBridge = true;
+      window.addEventListener('message', async function (e) {
+        if (!APP_ORIGIN_RE.test(e.origin) || e.source !== app || !e.data || e.data.type !== 'dp-config' || reading) return;
+        var ids = (Array.isArray(e.data.courses) ? e.data.courses : []).filter(function (c) { return /^[A-Z&][A-Z& ]{0,7} \d{3}$/.test(c); }).slice(0, 1000);
+        if (!ids.length) return;
+        reading = true;
+        var courses = {}, next = 0, done = 0, failed = false;
+        var worker = async function () {
+          while (next < ids.length && !failed) {
+            var id = ids[next++];
+            try {
+              var res = await fetch('/api/v1/courses/details/' + encodeURIComponent(id), { credentials: 'include' });
+              if (!res.ok && res.status !== 404) throw new Error('DawgPath answered with status ' + res.status);
+              courses[id] = res.status === 404 ? null : takenTogether(await res.json());
+            } catch (err) { failed = true; throw new Error(id + ': ' + (err && err.message || err)); }
+            status('Read ' + (++done) + ' of ' + ids.length + ' DawgPath course pages. Keep this tab open.');
+          }
+        };
+        try {
+          await Promise.all([worker(), worker(), worker()]);
+          app.postMessage({ type: 'dp-courses', courses: courses }, e.origin);
+          status('Sent ' + ids.length + ' courses to the forecast spreadsheet. You can close this tab.');
+        } catch (err) {
+          app.postMessage({ type: 'dp-error', error: String(err && err.message || err) }, e.origin);
+          status('Something went wrong: ' + (err && err.message || err));
+        }
+        reading = false;
+      });
+      status('Waiting for the Course history box\u2026');
+    }
+    app.postMessage({ type: 'dp-ready', version: 1 }, '*');
   }
 
   async function getText(url) {

@@ -389,7 +389,7 @@ asUser('', 'owner@uw.edu', ['123']); assert(allowed({ triggerUid: '123' }), 'the
 asUser('student@uw.edu', 'owner@uw.edu', ['123']); assert(!allowed({ triggerUid: '999' }), 'a made-up trigger ID');
 asUser('student@uw.edu', 'owner@uw.edu');
 for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'addReadersColumnFromMenu', 'addReadersColumnToTemplateFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger',
-  'openHistoryDialog', 'getHistoryState', 'readPublicHistory', 'saveBookmarkletHistory']) {
+  'openHistoryDialog', 'getHistoryState', 'readPublicHistory', 'saveBookmarkletHistory', 'getCoEnrollmentState', 'saveCoEnrollment']) {
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
@@ -7640,6 +7640,43 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.strictEqual(vm.runInContext(monthly, ctx), 'Monthly update incomplete: Spring 2025 could not be read (the page answered with status 404)', 'a failed page ends the run with an error');
   reset(); web = publicWeb; tabs['History reads'] = tab([['My own notes', '', '', '']]);
   assert(/^Monthly update incomplete: Course history: The History reads tab does not have the headings/.test(vm.runInContext(monthly, ctx)), 'so does a tab that is not ours');
+
+  // Courses taken together (CoEnrollment.gs; PLAN.md, step 3, third pull request). The shares are made up: DawgPath's
+  // data are for UW NetID holders only.
+  const course = (list, more) => Object.assign({ course_id: 'ANTH 101', concurrent_courses: list }, more || {});
+  assert.deepStrictEqual(mark.takenTogether(course({ 'ANTH 215': { percent: 0.123456, title: 'T' }, 'BIOL 180': { percent: 0.01 }, 'ANTH 305': { percent: 0.0099 } })), { 'ANTH 215': 0.123, 'BIOL 180': 0.01 }, 'from 1%, three decimals');
+  assert.deepStrictEqual([mark.takenTogether(course(null)), mark.takenTogether(course({}))], [{}, {}], 'null and an empty list alike');
+  for (const bad of [null, {}, course({ 'ANTH 215': {} }), course({ 'ANTH 215': null }), course({ 'ANTH 215': { percent: '0.1' } })]) assert.throws(() => mark.takenTogether(bad), /not in the form expected/, 'another form: ' + JSON.stringify(bad));
+
+  reset();
+  tabs.Ref_GenEd = tab([['Course ID', 'GenEd', 'W', 'Description', 'Title'], ['ANTH 101', '', '', '', ''], ['ANTH 215', '', '', '', ''], ['BIO A 201', '', '', '', ''], ['ANTH 101', '', '', '', ''], ['ARCHY 205', '', '', '', ''], ['BIOL 180', '', '', '', ''], ['ANTH', '', '', '', '']]);
+  tabs.Ref_GenEd.getLastColumn = () => 5;
+  { const range = tabs.Ref_GenEd.getRange; tabs.Ref_GenEd.getRange = function(...a) { const g = range.apply(this, a); g.getDisplayValues = g.getValues; return g; }; }
+  const coState = () => plain(S('getCoEnrollmentState')()), save = courses => plain(S('saveCoEnrollment')({ courses }));
+  const asked = ['ANTH 101', 'ANTH 215', 'BIO A 201', 'ARCHY 205'], co = () => tabs['Co-enrollment'] && tabs['Co-enrollment'].rows;
+  assert.deepStrictEqual(coState(), { courses: asked, readOn: '' }, 'our catalog courses, once each; not read yet');
+  const full = { 'ANTH 101': { 'BIO A 201': 0.2, 'ANTH 215': 0.05, 'BIOL 180': 0.3, 'ANTH 101': 1, 'ANTH 2XX': 0.4 }, 'ANTH 215': { 'BIOL 180': 0.3 }, 'BIO A 201': {}, 'ARCHY 205': null };
+  // Refused, and nothing written.
+  for (const bad of [null, {}, { courses: null }, { courses: 'x' }]) assert.throws(() => S('saveCoEnrollment')(bad), /no list of courses/, 'no list: ' + JSON.stringify(bad));
+  for (const id of asked) { const part = Object.assign({}, full); delete part[id]; assert.throws(() => save(part), new RegExp('nothing for ' + id), 'an answer without ' + id); }
+  assert.throws(() => save(Object.assign({}, full, { 'ANTH 215': 'x' })), /nothing for ANTH 215/, 'not a list of pairs');
+  for (const share of ['0.2', 0, -0.1, 1.01, NaN, null]) assert.throws(() => save(Object.assign({}, full, { 'ANTH 215': { 'ANTH 101': share } })), /ANTH 215 with ANTH 101 is not between 0 and 1/, 'a bad share: ' + share);
+  assert.throws(() => save({ 'ANTH 101': {}, 'ANTH 215': {}, 'BIO A 201': null, 'ARCHY 205': null }), /no courses taken together/, 'no pair at all');
+  locks.free = false; assert.throws(() => save(full), /Another change is being saved/, 'a busy lock'); locks.free = true;
+  assert.strictEqual(co(), undefined, 'none of these wrote anything');
+  // Saved: a row for each pair of ours, and one for each course without any.
+  r = save(full);
+  assert.deepStrictEqual([r, locks.taken], [{ listed: 1, state: { courses: asked, readOn: '2026-12-23' } }, 0], 'the reply; the lock is released');
+  assert.deepStrictEqual(plain(co()), [['Course ID', 'Taken with', 'Share', 'Read on'], ['ANTH 101', 'ANTH 215', 0.05, '2026-12-23'], ['ANTH 101', 'BIO A 201', 0.2, '2026-12-23'], ['ANTH 215', 'none listed', '', '2026-12-23'], ['BIO A 201', 'none listed', '', '2026-12-23'], ['ARCHY 205', 'not in DawgPath', '', '2026-12-23']],
+    'other departments, the course itself and a number that is not three digits are left out');
+  assert.deepStrictEqual(tabs['Co-enrollment'].formats, [[4, '@']], 'the date read is kept as text');
+  // A new read replaces the one before; a failed one leaves it.
+  save({ 'ANTH 101': { 'ANTH 215': 0.07 }, 'ANTH 215': {}, 'BIO A 201': {}, 'ARCHY 205': null });
+  assert.deepStrictEqual([tabs['Co-enrollment'].getLastRow(), co()[1][2], co()[5]], [5, 0.07, ['', '', '', '']], 'replaced, and the row left below cleared');
+  tabs['Co-enrollment'].failNext = true; assert.throws(() => save(full), /write failed/); assert.deepStrictEqual([co()[1][2], locks.taken], [0.07, 0], 'a failed write');
+  tabs['Co-enrollment'] = tab([['My own notes', '', '', '']]);
+  assert.throws(() => save(full), /Co-enrollment tab does not have the headings/); assert.strictEqual(co().length, 1, 'a tab with other headings is left alone');
+  console.log('Courses taken together (CoEnrollment.gs): the bookmarklet\'s reader, what is asked for, refused and saved: all checks pass');
   asUser('student@uw.edu', 'owner@uw.edu');
   console.log('Time Schedule history (History.gs): the bookmarklet\'s sections on 4 pages, finished quarters, public and sign-in quarters, the store, the rules, the bookmarklet\'s path, failures, the monthly update: all checks pass');
 }
