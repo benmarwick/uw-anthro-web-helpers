@@ -1,7 +1,7 @@
 /**
  * Courses taken together (course-planner/PLAN.md, step 3, third pull request): for each of our catalog courses, the share
  * of its students who took another of our courses in the same quarter, from DawgPath, in the Co-enrollment tab of the
- * forecast spreadsheet. The planner's student-clash shading will read it.
+ * forecast spreadsheet. Nothing reads the tab: the planner's student-clash shading was dropped (PLAN.md, step 7).
  *
  * DawgPath needs a UW NetID, so the Course history dialog asks the Time Schedule Sections bookmarklet
  * (bookmarklet-time-schedule-sections.js), which runs in the person's own signed-in DawgPath tab. DawgPath counts the past

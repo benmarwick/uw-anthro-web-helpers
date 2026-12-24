@@ -210,15 +210,16 @@ function planRefRows_(ss, name) {
 
 /*
  * The Time Schedule history the sequence rules read (offerings in Rules.gs), from the tabs History.gs keeps: { rows:
- * [[Quarter, Course ID, '', 1]] for each course with students in a quarter, reads: [[Quarter, Prefix]] }. The page needs
- * only which courses were offered when, so no section count, enrollment or limit is sent. With no tabs, or tabs with
- * other headings, both are empty and the rules say what was not checked; the reason goes to the executions log.
+ * [[Quarter, Course ID, Lecture sections, Enrolled, Limit]] for each course with students in a quarter, reads: [[Quarter,
+ * Prefix]] }. The rules need only which courses had students; the card details show the counts (courseHistory in
+ * PlannerView.gs). With no tabs, or tabs with other headings, both are empty and the rules say what was not checked; the
+ * reason goes to the executions log.
  */
 function planHistory_(ss) {
   try {
     return {
       rows: historyTabRows_(ss, HISTORY_TAB_, HISTORY_HEADINGS_).filter(function(r) { return Number(r[3]) > 0; })
-        .map(function(r) { return [String(r[0]), String(r[1]), '', 1]; }),
+        .map(function(r) { return [String(r[0]), String(r[1]), Number(r[2]) || 0, Number(r[3]), Number(r[4]) || 0]; }),
       reads: historyTabRows_(ss, HISTORY_READS_TAB_, HISTORY_READS_HEADINGS_).map(function(r) { return [String(r[0]), String(r[1])]; })
     };
   } catch (e) {

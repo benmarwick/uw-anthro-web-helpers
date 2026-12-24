@@ -280,11 +280,11 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 
 If the box still names public quarters as missing after the first button, click it again: on the first live run, 3 of 18 quarters needed a second try.
 
-The planner uses this history for its notes on prerequisites, overdue rotations and courses not offered for three years. While a quarter is missing, it says which of these it could not check.
+The planner uses this history for its notes on prerequisites, overdue rotations and courses not offered for three years. While a quarter is missing, it says which of these it could not check. The details of a card also show the course's past enrollment from it.
 
 Each quarter is read once. To read one again, delete its rows from the **History reads** tab. Do not change the headings of either tab: the script refuses a tab whose headings differ.
 
-**Courses taken together, once a quarter.** The same box has a third button, **Open DawgPath**. Sign in if UW asks, and click the same Time Schedule Sections bookmark in the new tab once. After about a minute the box says it is done. The **Co-enrollment** tab then has the share of each course's students, over the past two years, who took another of our courses in the same quarter. Each read replaces the one before. "None listed" means DawgPath names no other course of ours; it can still be that a few students took both. DawgPath data are for UW NetID holders only, so do not share this tab outside UW. The planner does not use the tab yet.
+**Courses taken together, once a quarter.** The same box has a third button, **Open DawgPath**. Sign in if UW asks, and click the same Time Schedule Sections bookmark in the new tab once. After about a minute the box says it is done. The **Co-enrollment** tab then has the share of each course's students, over the past two years, who took another of our courses in the same quarter. Each read replaces the one before. "None listed" means DawgPath names no other course of ours; it can still be that a few students took both. DawgPath data are for UW NetID holders only, so do not share this tab outside UW. The planner does not use the tab, so this step is optional.
 
 ## How the Checks Work
 
