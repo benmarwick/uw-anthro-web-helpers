@@ -277,6 +277,8 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 1.  Click **Read the public quarters** the first time, for the older quarters.
 2.  Click **Open the Time Schedule** for the recent ones, sign in if UW asks, and click the [Time Schedule Sections bookmark](../readme.md#time-schedule-sections-bookmarklet) in the new tab once. Keep both tabs open until the box says it is done.
 
+If the box still names public quarters as missing after the first button, click it again: on the first live run, 3 of 18 quarters needed a second try.
+
 Each quarter is read once. To read one again, delete its rows from the **History reads** tab. Do not change the headings of either tab: the script refuses a tab whose headings differ.
 
 ## How the Checks Work
@@ -352,6 +354,7 @@ Highlights: red for a course number with no title, times with no days, days with
 | A course is missing from the conflict report | Its times are stored as text, or its day cells contain something other than `X`. **Run Data Check** lists both. |
 | A cell will not accept what I type | An entry rule refuses it. Hover over the column heading, or select the cell, to see what it accepts; for a time not known yet, leave it blank. |
 | **Admin Tools** or **Forecast setup** menu missing | Reload and wait a few seconds. If it is still missing, check that only one script file defines `onOpen`. |
+| **Course history** says PERMISSION_DENIED | Google refused the box's call, probably because the browser is signed in to more than one Google account. Open the spreadsheet in an incognito window, signed in with only your UW account. This worked on 24 December 2026. |
 | Blank web page | Try an incognito window. We suspect being signed in to several Google accounts at once, but have not confirmed it. |
 | The website shows an old version | The link points at an old deployment. Copy the address from **Deploy \> Manage deployments**. |
 
