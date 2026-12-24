@@ -279,6 +279,8 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 
 If the box still names public quarters as missing after the first button, click it again: on the first live run, 3 of 18 quarters needed a second try.
 
+The planner uses this history for its notes on prerequisites, overdue rotations and courses not offered for three years. While a quarter is missing, it says which of these it could not check.
+
 Each quarter is read once. To read one again, delete its rows from the **History reads** tab. Do not change the headings of either tab: the script refuses a tab whose headings differ.
 
 ## How the Checks Work

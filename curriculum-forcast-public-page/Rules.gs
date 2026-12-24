@@ -1260,6 +1260,10 @@ function planRules_() {
      its key, which has its quarter or plan year, and has no fingerprint: it stays dismissed until its plan year ends. */
   const DEPARTMENT_NOTES = ['P3', 'C1', 'C2'];
 
+  /* The notes that stay dismissed until their plan year ends: those, and S4 and S5, which are about a catalog course that
+     is not in the plan, so there is no section to compare. The editors of that course's sheet dismiss S4 and S5. */
+  const YEAR_NOTES = DEPARTMENT_NOTES.concat(['S4', 'S5']);
+
   /* A section as a dismissal names it: quarter, year, prefix, number and section ("AU 2027 ARCHY 450 A"), which last
      when rows are sorted, added or removed. The planner, the Conflict Report and Data Check write some of these
      differently (a number 450 or "450", a quarter "au"), so each is written one way here. */
@@ -1276,28 +1280,31 @@ function planRules_() {
    *     department note, its key;
    *   fingerprint: for each course, what the rule reads of it (Ben, 17 December 2026: days, times and rooms for every
    *     note, and seats for O3; also, as the rule reads them, whether each room is only requested for O4 and the
-   *     linked-course cell for L1); '' for a department note;
-   *   sheets: the planning sheets of its courses (a section's sheet; '' where the caller's sections have none);
+   *     linked-course cell for L1); for S1, which reads no day, time or room, the prerequisites not offered; '' for a
+   *     note that lasts the year (YEAR_NOTES), which is named by its key;
+   *   sheets: the planning sheets of its courses (a section's sheet; '' where the caller's sections have none); for S4 and
+   *     S5, the course's prefix, which is its sheet's label;
    *   department: whether only the script's owner may dismiss it;
    *   why: '' when it can be dismissed, else a sentence saying why not.
    */
   function noteOf(r, byId) {
-    const department = DEPARTMENT_NOTES.indexOf(r.rule) !== -1;
+    const department = DEPARTMENT_NOTES.indexOf(r.rule) !== -1, allYear = YEAR_NOTES.indexOf(r.rule) !== -1;
     const courses = (r.sections || []).map(function(id) { return byId[id]; });
     const threeDigits = function(c) { return !!c && /^\d{3}$/.test(String(c.number == null ? '' : c.number).trim().replace(/\.0$/, '')); };
     const why = r.level !== 'think' ? 'Only a think-about-it note can be dismissed.'
       : /\|(not checked|no core)$/.test(r.key) ? 'A note that says something was not checked cannot be dismissed.'
-      : !department && (!courses.length || !courses.every(threeDigits)) ? 'This note names a course without a three-digit number, so it cannot be dismissed.'
+      : !allYear && (!courses.length || !courses.every(threeDigits)) ? 'This note names a course without a three-digit number, so it cannot be dismissed.'
       : '';
     const sheets = [];
     courses.forEach(function(c) { if (c && c.sheet && sheets.indexOf(c.sheet) === -1) sheets.push(c.sheet); });
     sheets.sort();
-    if (department) return { name: r.key, fingerprint: '', sheets: sheets, department: true, why: why };
+    if (allYear && !department) sheets.push(String(r.subject || '').replace(/ \d{3}$/, ''));
+    if (allYear) return { name: r.key, fingerprint: '', sheets: sheets, department: department, why: why };
     const named = courses.filter(Boolean).map(function(c) { return { c: c, name: noteCourseName(c) }; })
       .sort(function(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
     const clean = function(x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().toUpperCase(); };
     const minutes = function(m) { return typeof m === 'number' && isFinite(m) ? String(m) : ''; };
-    const fingerprint = named.map(function(x) {
+    const fingerprint = r.rule === 'S1' ? named.map(function(x) { return x.name; }).join(' ; ') + ' | ' + clean(r.value) : named.map(function(x) {
       const c = x.c, days = [];
       for (let i = 0; i < 5; i++) days.push(clean(c.days && c.days[i]));
       const parts = [x.name, days.join(','), minutes(c.start), minutes(c.end), (c.rooms || []).map(clean).sort().join('+')];
@@ -1332,7 +1339,7 @@ function planRules_() {
   }
 
   return {
-    noteOf: noteOf, dismissalOf: dismissalOf, noteCourseName: noteCourseName, departmentNotes: DEPARTMENT_NOTES.slice(),
+    noteOf: noteOf, dismissalOf: dismissalOf, noteCourseName: noteCourseName, departmentNotes: DEPARTMENT_NOTES.slice(), yearNotes: YEAR_NOTES.slice(),
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
     sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
     // Copies, so a caller cannot change the remembered results.
