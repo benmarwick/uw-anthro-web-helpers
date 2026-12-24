@@ -13,7 +13,7 @@
 </style>
 </head>
 <body>
-<p>This saves each course's past offerings, back to eight academic years, in the Course history tab for the course planner. Only finished quarters are read, once each.</p>
+<p>This saves each course's past offerings, back to eight academic years, in the Course history tab for the course planner. Only finished quarters are read, once each. The last button saves which courses students take together.</p>
 <p id="state">Checking which quarters are missing&hellip;</p>
 <h2>1. Older quarters</h2>
 <p>Their Time Schedule pages are public, so this script reads them itself. It can take a few minutes.</p>
@@ -21,17 +21,23 @@
 <h2>2. Recent quarters</h2>
 <p>These need your UW NetID. The button opens the Time Schedule in a new tab. Sign in if it asks, then click your <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" rel="noopener">Time Schedule Sections bookmark</a> there once. Keep both tabs open until this box says it is done.</p>
 <button id="signed" disabled>Open the Time Schedule</button>
+<h2>3. Courses taken together</h2>
+<p>DawgPath lists the courses students took in the same quarter, over the past two years. The button opens it in a new tab. Sign in if it asks, then click the same Time Schedule Sections bookmark there once. It takes about a minute.</p>
+<p id="co">Checking&hellip;</p>
+<button id="dawg" disabled>Open DawgPath</button>
 <div id="say" role="status"></div>
 <ul id="problems"></ul>
 <script>
 (function () {
   'use strict';
-  var TS = 'https://www.washington.edu';
+  var TS = 'https://www.washington.edu', DP = 'https://dawgpath.uw.edu';
   var $ = function (id) { return document.getElementById(id); };
   var state = null, busy = false;
   // The bookmarklet's tab: the window opened, the quarters still to ask for, and the one asked for now.
   // run counts the presses of the second button, so an answer for an earlier press starts nothing.
   var win = null, queue = [], asked = null, saved = 0, run = 0;
+  // DawgPath: the courses to ask for, the window opened, and whether its answer is awaited.
+  var courses = [], dpWin = null, dpAsked = false;
 
   function say(text) { $('say').textContent = text; }
   function problems(list) { (list || []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $('problems').appendChild(li); }); }
@@ -42,11 +48,12 @@
   }
   function list(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
   function quarters(n) { return n + (n === 1 ? ' quarter' : ' quarters'); }
-  // While the bookmarklet reads, the second button still works: it starts again if that tab was closed.
+  // While the bookmarklet reads, the button that opened its tab still works: it starts again if that tab was closed.
   function buttons() {
     var none = !state || !state.missing.length;
-    $('public').disabled = none || busy || !!asked;
-    $('signed').disabled = none || busy;
+    $('public').disabled = none || busy || !!asked || dpAsked;
+    $('signed').disabled = none || busy || dpAsked;
+    $('dawg').disabled = !courses.length || busy || !!asked;
   }
   function show(s) {
     state = s;
@@ -123,6 +130,44 @@
       }) });
   });
 
+  function showCo(s) {
+    courses = s.courses;
+    $('co').textContent = !courses.length ? 'The Ref_GenEd tab has no courses to ask for.' : s.readOn ? 'Last read on ' + s.readOn + '. DawgPath updates each quarter.' : 'Not read yet.';
+    buttons();
+  }
+  $('dawg').onclick = function () {
+    $('problems').textContent = '';
+    dpAsked = false;
+    dpWin = window.open(DP + '/', '_blank');
+    buttons();
+    say(dpWin ? 'Waiting for the bookmark. In the DawgPath tab, sign in if it asks, then click Time Schedule Sections.' : 'The browser blocked the new tab. Allow pop-ups for this page and press the button again.');
+  };
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.origin !== DP || !dpWin || e.source !== dpWin || !d || typeof d !== 'object') return;
+    // Ready: the bookmark was clicked. Clicked again (the tab was reloaded), it is asked again.
+    if (d.type === 'dp-ready' && !busy && !asked) {
+      dpAsked = true;
+      buttons();
+      say('Reading ' + courses.length + ' courses in your DawgPath tab\u2026');
+      dpWin.postMessage({ type: 'dp-config', courses: courses }, DP);
+      return;
+    }
+    if (!dpAsked || (d.type !== 'dp-error' && d.type !== 'dp-courses')) return;
+    dpAsked = false;
+    dpWin = null;
+    if (d.type === 'dp-error') { buttons(); say('The bookmark could not read DawgPath (' + String(d.error || 'unknown error') + '). Nothing was saved. Press the button to try again.'); return; }
+    setBusy(true);
+    say('Saving\u2026');
+    google.script.run.withSuccessHandler(function (r) {
+      showCo(r.state);
+      setBusy(false);
+      say('Done: ' + r.state.courses.length + ' courses saved. DawgPath lists courses taken together for ' + r.listed + ' of them. You can close the DawgPath tab.');
+    }).withFailureHandler(function (err) { setBusy(false); say('The courses taken together could not be saved: ' + why(err) + ' Press the button to try again.'); })
+      .saveCoEnrollment({ courses: d.courses });
+  });
+
+  google.script.run.withSuccessHandler(showCo).withFailureHandler(function (e) { $('co').textContent = 'This could not be checked: ' + why(e); }).getCoEnrollmentState();
   google.script.run.withSuccessHandler(show).withFailureHandler(function (e) { $('state').textContent = 'The course history could not be checked: ' + why(e); }).getHistoryState();
 })();
 </script>

@@ -21,7 +21,7 @@ const HISTORY_BUDGET_MS_ = 210000;
 /* Admin Tools > Course history. */
 function openHistoryDialog() {
   requireDirectRun_();
-  SpreadsheetApp.getUi().showModelessDialog(HtmlService.createHtmlOutputFromFile('HistoryDialog').setWidth(560).setHeight(540), 'Course history from the Time Schedule');
+  SpreadsheetApp.getUi().showModelessDialog(HtmlService.createHtmlOutputFromFile('HistoryDialog').setWidth(560).setHeight(660), 'Course history from the Time Schedule');
 }
 
 /* What the dialog shows: { total, done, missing: [{ quarter, label, prefixes }] }, oldest quarter first. */

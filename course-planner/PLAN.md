@@ -166,7 +166,7 @@ Done when the tests pass, the live output matches at the switch-over, and the di
 
 ### Step 3: Course Facts Store
 
-The first pull request below is merged (PR #22, 13 December 2026). Ben chose on 13 December 2026 to build step 4 before the other two. The second (Time Schedule history) was built on 23 December 2026 (PR #83) and is live since 24 December 2026; it is described at the end of this step. The third (DawgPath co-enrollment) is not started.
+The first pull request below is merged (PR #22, 13 December 2026). Ben chose on 13 December 2026 to build step 4 before the other two. The second (Time Schedule history) was built on 23 December 2026 (PR #83) and is live since 24 December 2026; it is described at the end of this step. The third (DawgPath co-enrollment) was built on 24 December 2026 and is not live; it is described there too.
 
 The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The recent Time Schedule quarters and DawgPath need a NetID session and refresh whenever Ben runs the bookmarklets, so the rules that use them are only as current as his last run; the planner shows the date of that run.
 
@@ -252,6 +252,25 @@ Choices made while building, which Ben has not reviewed:
 -   **A second check.** All 106 notes were compared with the Course history tab and new exports of the 2026-27 and 2027-28 tabs, without the rule engine. Every course is absent from the 2027-28 tabs, and every S4 note names the right years. No course in the S5 lists was offered after 2024-25.
 -   **Timing.** Reading the reference tabs took 0.8 and 1.1 s in two calls before the push, and 1.2, 1.6 and 1.9 s in three after it. Whole calls took 5.3 and 7.6 s before, and 6.4 to 7.6 s after.
 -   **Not seen.** An S1 note, since the plan has none; a dismissal of S1, S4 or S5 on the live sheets; and the lists opened with a real pointer.
+
+**DawgPath co-enrollment, built on branch `dawgpath-import`** (24 December 2026, not live). The Course history box has a third button, **Open DawgPath**. It opens a DawgPath tab, where one click on the Time Schedule Sections bookmark reads every catalog course of our prefixes. `CoEnrollment.gs` saves the answer in the **Co-enrollment** tab: Course ID, Taken with, Share, Read on. The planner does not read the tab yet.
+
+**What DawgPath has.** Claude read all 310 course pages in Ben's signed-in browser on 24 December 2026, in 43 s.
+
+-   **The measure.** DawgPath's page says "Students who took [the course] in the past 2 years also took the following courses at the same time." The share is of the first course's students, so a pair has two different shares.
+-   **How much there is.** DawgPath has no page for 72 of the 310 courses, and lists no other course for 192. It lists at least one for 46. Among our own courses that makes 25 pairs, in which 39 courses appear.
+-   **What is missing.** The smallest share seen was about 2%, so DawgPath seems to leave out smaller ones. How it chooses was not found. A pair that is not listed may still have students in common.
+-   **What this means for step 7.** With 25 pairs, the shading could say something for 39 of the 310 courses, and only where both courses of a pair are planned for the same quarter. Some pairs are a course and its laboratory. How many of the 25 pairs the present rules already catch was not checked.
+
+Choices made while building, which Ben has not reviewed:
+
+-   **One bookmark.** The Time Schedule Sections bookmark also works on DawgPath, so there is no new bookmark to install. The bookmark loads its script from `main`, so its new part is available as soon as the pull request is merged.
+-   **Only our courses.** Pairs with other departments' courses are left out, since the planner cannot show or move those courses.
+-   **All or nothing.** If a page fails, for a reason other than DawgPath not having the course, nothing is saved. Each read replaces the last, because DawgPath's two years move on.
+-   **Every course has a row**, "none listed" or "not in DawgPath" where there is no pair, so the planner can tell those from a course that was never asked for.
+-   **No real shares in the repository.** The repository is public and DawgPath is for UW NetID holders, so the tests use made-up shares.
+
+**Tests.** `tests/run.js` covers the reader, what is asked for, what is refused and what is saved. Each of 28 deliberate breaks made a test fail. The box was run in a browser with the real bookmarklet and stand-ins for DawgPath and the server. It finished after a second click, after a reload partway and after the tab was closed. A failed page and a failed save each said so and could be tried again. The Time Schedule button still worked. Not seen yet: the bookmark and the box together on the live project.
 
 ### Step 4: Clickable Prototype
 
