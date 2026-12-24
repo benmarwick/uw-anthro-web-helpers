@@ -2492,8 +2492,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const hist = { 'Course history': [['Quarter', 'Course ID', 'Lecture sections', 'Enrolled', 'Limit'], ['WIN2025', 'ARCHY 205', 2, 71, 80], ['WIN2025', 'ARCHY 208', 1, 0, 30]],
       'History reads': [['Quarter', 'Prefix', 'Read on', 'Courses'], ['WIN2025', 'ARCHY', '2026-12-24', 2]] };
     const hss = { getSheetByName: n => hist[n] ? tabOf(hist[n]) : null };
-    assert.deepStrictEqual(plain(S('planHistory_')(hss)), { rows: [['WIN2025', 'ARCHY 205', '', 1]], reads: [['WIN2025', 'ARCHY']] },
-      'the page gets which courses had students, and no count, enrollment, limit or date');
+    assert.deepStrictEqual(plain(S('planHistory_')(hss)), { rows: [['WIN2025', 'ARCHY 205', 2, 71, 80]], reads: [['WIN2025', 'ARCHY']] },
+      'the page gets the counts of the courses that had students, and no date');
     hist['Course history'][0] = ['My notes', '', '', '', ''];
     logged.length = 0;
     assert.deepStrictEqual([plain(S('planHistory_')(hss)), logged.some(m => /does not have the headings/.test(m))], [{ rows: [], reads: [] }, true], 'a tab with other headings: nothing, and the log says why');
@@ -4911,7 +4911,49 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       assert.deepStrictEqual([bb.children.length, bb.all().filter(e => e.tagName === 'details').length, /none\./.test(bb.textContent)], [4, 0, false], 'not checked, and no "none"' + tag);
     }
   }
-  console.log('S1, S4 and S5 in the planner: history sent without counts, quarter and year lists, dismissals, the page: all checks pass');
+  console.log('S1, S4 and S5 in the planner: history sent, quarter and year lists, dismissals, the page: all checks pass');
+
+  // The enrollment history in the card details (step 8, first part). The counts are made up.
+  {
+    const three = y => ['AUT' + y, 'WIN' + (y + 1), 'SPR' + (y + 1)];
+    const reads = (...qs) => [].concat(...qs).map(q => [q, 'ARCHY']);
+    const of = (history, card) => plain(V.courseHistory({ settings: { history } }, Object.assign({ prefix: 'ARCHY', number: '300', fullName: 'ARCHY 300' }, card || {})));
+    const rows = [['WIN2025', 'ARCHY 300', 2, 71, 80], ['AUT2022', 'ARCHY 300', 1, 90, 60], ['AUT2023', 'ARCHY 300', 1, 1, 0], ['WIN2024', 'ARCHY 301', 1, 500, 500], ['WIN2024', 'ANTH 300', 1, 500, 500], ['SPR2023', 'ARCHY 300', 1, 0, 40]];
+    let h = of({ rows, reads: reads(three(2024), three(2022), three(2023)).concat([['AUT2010', 'ANTH'], ['junk', 'ARCHY']]) });
+    assert.deepStrictEqual([h.head, h.max, h.lines], ['Students in ARCHY 300, AU 2022 to SP 2025', 90,
+      ['Last offered in WI 2025: 71 students (limit 80) in 2 lecture sections. Highest: 90 in AU 2022.', 'Offered in 3 of 3 academic years: AU twice and WI once.']], 'in words');
+    assert.deepStrictEqual(h.points.map(p => p.text), ['AU 2022: 90 students (limit 60)', 'WI 2023: not offered', 'SP 2023: not offered', 'AU 2023: 1 student', 'WI 2024: not offered', 'SP 2024: not offered', 'AU 2024: not offered',
+      'WI 2025: 71 students (limit 80) in 2 lecture sections', 'SP 2025: not offered'], 'every quarter in order; other courses and a section with no students left out');
+    assert.deepStrictEqual(of({ rows: [['AUT2022', 'ARCHY 300', 1, 20, 80]], reads: reads('AUT2022') }).max, 80, 'the scale reaches the limit');
+    // A quarter in between that was not read is unread, even with a row; a year counts when it is all read or the course ran in it.
+    h = of({ rows: rows.concat([['WIN2024', 'ARCHY 300', 1, 99, 99]]), reads: reads(three(2022), 'AUT2023', 'SPR2024', 'AUT2024') });
+    assert.deepStrictEqual([h.points.map(p => p.state), h.lines], [['offered', 'none', 'none', 'offered', 'unread', 'none', 'none'], ['Last offered in AU 2023: 1 student. Highest: 90 in AU 2022.', 'Offered in 2 of 2 academic years: AU twice.', '1 quarter has not been read from the Time Schedule.']], 'a gap in the reads, and an unfinished year');
+    h = of({ rows: [['AUT2020', 'ARCHY 300', 1, 9, 9], ['AUT2022', 'ARCHY 300', 1, 9, 9], ['WIN2023', 'ARCHY 300', 1, 9, 9], ['AUT2023', 'ARCHY 300', 1, 9, 9]], reads: reads(three(2020), three(2021), three(2022), 'AUT2023') });
+    assert.deepStrictEqual(h.lines, ['Last offered in AU 2023: 9 students (limit 9).', 'Offered in 3 of 4 academic years: AU 3 times and WI once.'], 'no Highest when the last is as high');
+    // Never offered: words only. Nothing read for the prefix, or no three-digit number: nothing.
+    assert.deepStrictEqual(of({ rows: [], reads: reads(three(2022)) }), { head: 'Students in ARCHY 300, AU 2022 to SP 2023', points: [], lines: ['Not offered from AU 2022 to SP 2023.'], max: 0 }, 'never');
+    assert.deepStrictEqual(of({ rows: [], reads: reads('AUT2022', 'AUT2023') }).lines, ['Not offered from AU 2022 to AU 2023.', '2 quarters have not been read from the Time Schedule.'], 'never, with a gap');
+    assert.deepStrictEqual([of({ rows, reads: [['AUT2022', 'ANTH']] }), of({ rows: [], reads: [] }), of(undefined), of({ rows, reads: reads(three(2022)) }, { number: '3xx' }), of({ rows, reads: reads(three(2022)) }, { number: '469/569' })], [null, null, null, null, null], 'no history to show');
+    assert.strictEqual(of({ rows: [['AUT2022', 'BIO A 201', 1, 9, 9]], reads: [['AUT2022', 'BIO A']] }, { prefix: 'BIO A', number: '201', fullName: 'BIO A 201' }).max, 9, 'a prefix with a space');
+
+    // The page: after the options and before the sheet row; also for an outline of another sheet.
+    const history = { rows: [['AUT2022', 'ARCHY 300', 1, 30, 40], ['WIN2023', 'ARCHY 300', 1, 10, 0]], reads: reads('AUT2022', 'WIN2023', 'SPR2023', 'WIN2024') };
+    const hp = Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { history }) });
+    for (const strip of [false, true]) {
+      const g = runGrid(strip, r => r.ok(replyFor(owner, hp)));
+      const show = id => { g.fire(g.boxes(id)[0], 'mouseenter'); g.flush(); return g.el('tip'); };
+      const kids = show(a3.id).children;
+      assert.deepStrictEqual(kids.slice(2, 6).map(k => k.className || k.textContent), ['Students in ARCHY 300, AU 2022 to WI 2024:', 'hist', 'hist-ends', 'Last offered in WI 2023: 10 students. Highest: 30 in AU 2022. Offered in 1 of 1 academic year: AU once and WI once. 1 quarter has not been read from the Time Schedule.'], 'its place in the box');
+      assert(/^Row /.test(kids[6].textContent), 'then the sheet row');
+      assert.deepStrictEqual(kids[3].children.map(q => [q.className, q.title, q.children.map(b => [b.className, b.style.height || b.style.bottom])]), [
+        ['hist-q autumn', 'AU 2022: 30 students (limit 40)', [['hist-bar', '75%'], ['hist-limit', 'calc(100% - 2px)']]], ['hist-q', 'WI 2023: 10 students', [['hist-bar', '25%']]],
+        ['hist-q', 'SP 2023: not offered', []], ['hist-q autumn unread', 'AU 2023: not read', []], ['hist-q', 'WI 2024: not offered', []]], 'a column for each quarter, and a line at a limit');
+      assert.deepStrictEqual([kids[3].getAttribute('aria-hidden'), kids[4].getAttribute('aria-hidden'), kids[4].children.map(e => e.textContent)], ['true', 'true', ['AU 2022', 'columns: students; lines: seat limit', 'WI 2024']], 'a screen reader gets the words');
+      const other = show(a4.id).children;
+      assert.deepStrictEqual([other[2].textContent, other.some(k => k.className === 'hist')], ['Not offered from AU 2022 to WI 2024. 1 quarter has not been read from the Time Schedule.', false], 'a course never offered has no chart');
+    }
+    console.log('Enrollment history in the card details: the words, the quarters, gaps, the chart: all checks pass');
+  }
 
   // Trial feedback (Ben, 13 December 2026): option tags and the options block, card details on hover or keyboard
   // focus, and Remove, Put back and Back to the tray.

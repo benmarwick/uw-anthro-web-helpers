@@ -60,7 +60,9 @@ From user reviews of other scheduling tools: slowness, interfaces that need trai
 
 ### Student-Clash Shading
 
-An optional layer shades each hour by how many students would likely face a clash if the held card were placed there. A clash is counted from DawgPath co-enrollment: the students who took both courses in the same quarter, as Time Schedule Viz shows with DawgPath connected. DawgPath needs a NetID session, so a bookmarklet passes the data in (step 3). It is in the first version.
+An optional layer shades each hour by how many students would likely face a clash if the held card were placed there. A clash is counted from DawgPath co-enrollment: the students who took both courses in the same quarter, as Time Schedule Viz shows with DawgPath connected. DawgPath needs a NetID session, so a bookmarklet passes the data in (step 3).
+
+**Dropped on 24 December 2026.** DawgPath lists only 25 pairs of our own courses (step 3, "What DawgPath has"), so the layer would be blank for most cards. Ben agreed to leave it out of the plan. The markers for the overlap rules (O1, O2, O4, O5 and L2) stay.
 
 ### Later
 
@@ -85,7 +87,7 @@ The review's two feature tables promised five things that no build step covered.
 |----|----|
 | Joint and withered partners move together | Step 4 in the browser, step 6 in the sheets; see "Other sub-disciplines" above for a partner on another sheet |
 | Everything in the planning sheet is editable in the planner: instructor, seats, TAs, readers, room request, and adding or removing a section | Step 6 |
-| An hour-load meter: each hour's share of the weekly class hours (rule P3) on the edge of the grid | Step 7, beside student-clash shading |
+| An hour-load meter: each hour's share of the weekly class hours (rule P3) on the edge of the grid | Step 7 |
 | Forgiving typed times: "10:30", "10.30" and "1030" alike | Step 6, with typed times |
 | An AI summary of the year's changes for the chair or the Time Schedule Office | After the first version ("Later") |
 
@@ -907,7 +909,7 @@ Proposed on 19 December 2026, after step 6, and Ben answered its three questions
     -   **Last year.** A switch shows the 2026-27 plan instead, which the planner already reads.
 
     This may take two pull requests: the ghosts with Use this, then Use all.
-4.  **Student-clash shading.** The brief counts likely clashes from DawgPath co-enrollment, the students who took both courses in one quarter. That data comes from step 3's third pull request (DawgPath, read through a bookmarklet). Neither that nor step 3's second pull request has been started. The research review describes the shading as coming "from the department's own overlap rules" instead. Those rules already show as markers on each lit slot (O1, O2, O4, O5 and L2).
+4.  **Student-clash shading.** The brief counts likely clashes from DawgPath co-enrollment, the students who took both courses in one quarter. That data comes from step 3's third pull request (DawgPath, read through a bookmarklet). Neither that nor step 3's second pull request has been started. The research review describes the shading as coming "from the department's own overlap rules" instead. Those rules already show as markers on each lit slot (O1, O2, O4, O5 and L2). **Dropped on 24 December 2026** (Design Brief, "Student-Clash Shading").
 
 Ben's answers of 19 December 2026:
 
@@ -1179,12 +1181,33 @@ A look in a browser, with the tests' made-up plan and a stand-in for the server,
 -   **Timing.** Last year's list took 3.95 s on ARCHY's page, 4.31 s on ANTH's and 4.04 s on BIO A's. Going back and forth on ARCHY's page then took about 0.01 s. No item was wider than the list's box.
 -   **Not seen.** Use this and Use all from last year's list on the live sheets, a real pointer or keyboard on the switch there, and a failed read.
 
+### Step 8: Card Details
+
+The design brief lists what the details should show: enrollment history, when the course was last offered and its usual cycle, prerequisites in both directions, Gen Ed and major options, and change-tracker notes. The options have been there since step 4.
+
+**Enrollment history, built on branch `planner-card-details`** (24 December 2026, not live). The details of a card, and of another sheet's outline, now show the course's past enrollment between the options and the sheet row. `courseHistory` (`PlannerView.gs`) works it out from the Course history tab, which the page already received for S1, S4 and S5.
+
+-   **The chart** has a column for each Autumn, Winter and Spring quarter from the first read to the last. A line marks the seat limit, a gap is a quarter without the course, and hatching is a quarter not read. Resting the pointer on a quarter names its numbers.
+-   **The words** give the last quarter offered with its students and limit, the highest enrollment, and how often the course ran in each quarter: "Offered in 5 of 7 academic years: AU 4 times and WI once."
+
+Choices made while building, which Ben has not reviewed:
+
+-   **The whole course.** The counts add up every lecture section of that course number, since the store keeps no sections. A joint or withered partner has its own number and is not added.
+-   **Finished quarters only.** The history ends at the last quarter read (Spring 2026 now), so the box does not mention that a course is planned for 2026-27.
+-   **The usual cycle is given as counts.** S4 has its own test for a regular cycle; the box states only what happened.
+-   **What the page gets.** Sections, students and limits are now sent for each course and quarter. S1, S4 and S5 still read only whether there were students.
+-   **A course with no students in any quarter read** has one sentence and no chart. A number such as 3XX has nothing.
+
+**Tests.** `tests/run.js` covers the words, the order of the quarters, gaps in the reads, the scale and the chart. Each of 34 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and history. Not seen yet: the page on the live project with the real history.
+
+Still to come in this step: prerequisites in both directions, Gen Ed, and the change-tracker notes.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.
 6.  Editing (drag, tap-tap, "Move to", forgiving typed times), every planning-sheet field (instructor, seats, TAs, readers, room request; adding and removing a section), partners moving together, undo, autosave to the sheet, dismissals and "Ready to submit". Section ids are row positions until now; dismissals need ids that survive added and moved rows.
-7.  Ghost cards, the other sub-disciplines' 200-level outlines, the hour-load meter and student-clash shading.
-8.  Card details: the enrollment sparkline, once step 3's history store exists, and the notes on each planning sheet's "course change tracker" tab. Details on hover, with the sheet row and the options, came in step 4 ("Fourth part").
+7.  Ghost cards, the other sub-disciplines' 200-level outlines, and the hour-load meter. Student-clash shading was dropped on 24 December 2026.
+8.  Card details: the enrollment sparkline, once step 3's history store exists, and the notes on each planning sheet's "course change tracker" tab. Details on hover, with the sheet row and the options, came in step 4 ("Fourth part"). The enrollment history is built (step 8, below).
 9.  AI explanations and typed requests, after the AI service is chosen.
 10. Retire the column E highlights and Data Check once the planner covers what they check.
 

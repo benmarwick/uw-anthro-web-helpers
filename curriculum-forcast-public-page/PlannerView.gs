@@ -897,7 +897,7 @@ function planView_(E) {
   /**
    * What the details box shows for card c: { name, title, now (where the planner has it), sheet (where the planning
    * sheet has it, when the planner has moved it; else ''), options (cardOptions), source, rows (the sheet row's filled
-   * cells, [[heading, text]]), history (enrollment history: null until step 3's history store exists) }. original:
+   * cells, [[heading, text]]), history (courseHistory) }. original:
    * the row as the planning sheet has it (the page's S.originals: present false once the planner has cleared it), or
    * null for a card added in the planner whose row is not written yet. The row number is the original's, since Put back
    * can write a row elsewhere and a new card has none.
@@ -917,7 +917,63 @@ function planView_(E) {
       source: onSheet ? 'Row ' + original.row + ' of the ' + original.tab + ' tab, ' + original.sheet + ' planning sheet'
         : original ? 'Removed from the planning sheet; the planner is writing its row again' : 'Added in the planner; not on the planning sheet',
       rows: ((onSheet && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
-      history: null
+      history: courseHistory(plan, c)
+    };
+  }
+
+  /**
+   * The enrollment history of card c's course, every lecture section together, from the Time Schedule history
+   * (planHistory_ in PlanModel.gs), or null when its number is not three digits or no quarter was read for its prefix:
+   * { head, points, max, lines }. points: each Autumn, Winter and Spring quarter from the first read to the last,
+   * { term, state: 'offered', 'none' or 'unread', enrolled, limit, text }; max: the highest count or limit, for the
+   * chart's scale; both are empty (0) when the course had no students. lines: the same in words. Offered means that its
+   * lecture sections had students, as in offerings (Rules.gs).
+   */
+  function courseHistory(plan, c) {
+    const number = String(c.number == null ? '' : c.number).trim();
+    const h = (plan && plan.settings && plan.settings.history) || {};
+    if (!/^\d{3}$/.test(number)) return null;
+    const key = E.courseKey(c.prefix + ' ' + number), prefix = key.split(' ')[0];
+    // A quarter as a number, three to an academic year: Autumn 2025, Winter 2026 and Spring 2026 follow each other.
+    const at = function(q) {
+      const m = String(q).match(/^(AUT|WIN|SPR)(\d{4})$/);
+      return m ? (Number(m[2]) - (m[1] === 'AUT' ? 0 : 1)) * 3 + { AUT: 0, WIN: 1, SPR: 2 }[m[1]] : null;
+    };
+    const names = ['AU', 'WI', 'SP'];
+    const term = function(n) { return names[n % 3] + ' ' + (Math.floor(n / 3) + (n % 3 ? 1 : 0)); };
+    const read = {}, had = {};
+    (h.reads || []).forEach(function(r) { const n = at(r[0]); if (n !== null && String(r[1]).replace(/\s+/g, '').toUpperCase() === prefix) read[n] = true; });
+    (h.rows || []).forEach(function(r) { const n = at(r[0]); if (n !== null && Number(r[3]) > 0 && E.courseKey(r[1]) === key) had[n] = r; });
+    const when = Object.keys(read).map(Number);
+    if (!when.length) return null;
+    const first = Math.min.apply(null, when), last = Math.max.apply(null, when);
+    const students = function(p) {
+      return count(p.enrolled, p.enrolled === 1 ? 'student' : 'students') + (p.limit ? ' (limit ' + p.limit + ')' : '') + (p.sections > 1 ? ' in ' + p.sections + ' lecture sections' : '');
+    };
+    const points = [];
+    for (let n = first; n <= last; n++) {
+      const r = read[n] && had[n];
+      const p = { n: n, term: term(n), state: r ? 'offered' : read[n] ? 'none' : 'unread', sections: r ? Number(r[2]) : 0, enrolled: r ? Number(r[3]) : 0, limit: r ? Number(r[4]) || 0 : 0 };
+      p.text = p.term + ': ' + (r ? students(p) : read[n] ? 'not offered' : 'not read');
+      points.push(p);
+    }
+    const on = points.filter(function(p) { return p.state === 'offered'; }), unread = points.filter(function(p) { return p.state === 'unread'; }).length;
+    const span = term(first) + ' to ' + term(last), lines = [];
+    if (!on.length) lines.push('Not offered from ' + span + '.');
+    else {
+      const recent = on[on.length - 1], most = on.reduce(function(a, b) { return b.enrolled >= a.enrolled ? b : a; });
+      lines.push('Last offered in ' + recent.term + ': ' + students(recent) + '.' + (most !== recent ? ' Highest: ' + most.enrolled + ' in ' + most.term + '.' : ''));
+      // A year counts when the course ran in it or all three of its quarters were read.
+      const years = {};
+      points.forEach(function(p) { const y = years[Math.floor(p.n / 3)] = years[Math.floor(p.n / 3)] || { read: 0, on: false }; if (p.state !== 'unread') y.read++; if (p.state === 'offered') y.on = true; });
+      const all = Object.keys(years).map(function(y) { return years[y]; }).filter(function(y) { return y.on || y.read === 3; });
+      const by = names.map(function(q, i) { return [on.filter(function(p) { return p.n % 3 === i; }).length, q]; }).filter(function(x) { return x[0]; });
+      lines.push('Offered in ' + all.filter(function(y) { return y.on; }).length + ' of ' + count(all.length, all.length === 1 ? 'academic year' : 'academic years') + ': ' + listText(by.map(function(x) { return x[1] + ' ' + (x[0] === 1 ? 'once' : x[0] === 2 ? 'twice' : x[0] + ' times'); })) + '.');
+    }
+    if (unread) lines.push(count(unread, unread === 1 ? 'quarter has' : 'quarters have') + ' not been read from the Time Schedule.');
+    return {
+      head: 'Students in ' + c.fullName + ', ' + span, points: on.length ? points : [], lines: lines,
+      max: on.reduce(function(m, p) { return Math.max(m, p.enrolled, p.limit); }, 0)
     };
   }
 
@@ -1174,7 +1230,7 @@ function planView_(E) {
     offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
-    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details, courseHistory: courseHistory,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
     ghosts: ghosts, ghostCard: ghostCard, useAll: useAll
   };
