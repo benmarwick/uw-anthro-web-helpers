@@ -171,6 +171,7 @@
     ol.results p { margin: 4px 0; }
     /* Dismissed notes (step 6, sixth part): a list at the end of the panel, closed until opened. */
     details.dismissed { margin: 12px 0 0; }
+    .rotation details { margin: 4px 0 0; }
     .dismissed-note { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
     .dismissed-note p { margin: 4px 0; }
     .rule { font-size: 14px; font-weight: 700; }
@@ -275,7 +276,7 @@
       } catch (e) { loadError = (e && e.message) || String(e); E = null; V = null; }
 
       var S = { plan: null, access: null, sections: [], quarter: 'AU', held: null, chosen: null,
-        history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {},
+        rotationOpen: {}, history: { past: [], future: [] }, note: '', focusKey: null, newOpen: false, query: '', made: 0, version: 0, originals: {},
         saving: null, draft: null, typed: null, stale: '', saveText: '', busyTries: 0,
         // Dismissed notes (step 6, sixth part): the plan year's dismissals; the note whose reason box is open, with what
         // was typed in it; the dismissal being brought back; whether the Dismissed list is open.
@@ -1750,9 +1751,11 @@
           ol.appendChild(li);
         });
         body.appendChild(ol);
-        var core = coreNotes();
+        var core = coreNotes(), rotation = rotationNotes();
         drawOptions(body, here, core);
-        drawDismissed(body, here.dismissed.concat(core.dismissed), V.waitingDismissals(S.plan, S.sections, S.dismissals, (all || []).concat([core]), here.t));
+        drawRotation(body, rotation);
+        drawDismissed(body, here.dismissed.concat(core.dismissed, rotation.dismissed),
+          V.waitingDismissals(S.plan, S.sections, S.dismissals, (all || []).concat([core, rotation]), here.t));
       }
 
       // ---------- Dismissed notes (PLAN.md, step 6, "Sixth Part") ----------
@@ -1765,6 +1768,44 @@
         missing.forEach(function(m) { textOf[m.result.key] = m.text; });
         return { open: missing.filter(function(m) { return split.open.indexOf(m.result) !== -1; }), notes: split.notes,
           dismissed: split.dismissed.map(function(x) { return { result: x.result, note: x.note, record: x.record, text: textOf[x.result.key] }; }) };
+      }
+      // S4 and S5 for the year, for the focus sheet's courses, split the same way.
+      function rotationNotes() {
+        var year = V.yearSequence(S.plan, S.sections);
+        var split = V.splitNotes(year.S4.concat(year.S5), S.sections, S.dismissals);
+        var open = function(list) { return list.filter(function(r) { return split.open.indexOf(r) !== -1; }); };
+        return { S4: open(year.S4), S5: open(year.S5), unchecked: year.unchecked, notes: split.notes, dismissed: split.dismissed };
+      }
+      // Two closed lists under the major options, since they are long and about courses the plan does not have: they are
+      // not in the quarter's counts or on any card.
+      function drawRotation(panel, rot) {
+        var body = panel.appendChild(make('div', 'rotation'));
+        body.appendChild(make('h3', null, 'Courses not in the ' + S.plan.year + ' plan'));
+        rot.unchecked.forEach(function(t) { body.appendChild(courseText(make('p', 'muted'), t)); });
+        [['S4', 'Each had a regular cycle in the last eight years and was due by ' + S.plan.year + '.'],
+          ['S5', 'Catalog courses below the 500 level.']].forEach(function(x) {
+          var rule = x[0], list = rot[rule], info = E.ruleInfo(rule);
+          if (!list.length) {
+            if (!rot.unchecked.length) body.appendChild(make('p', 'muted', info.name + ': none.'));
+            return;
+          }
+          var box = make('details');
+          if (S.rotationOpen[rule]) box.setAttribute('open', '');
+          box.addEventListener('toggle', function() { S.rotationOpen[rule] = !!box.open; });
+          box.appendChild(remember('rotation:' + rule, make('summary', null, info.name + ' (' + list.length + ')')));
+          var about = make('p', 'muted', x[1] + ' ');
+          about.appendChild(linkOr('About this rule', info.url));
+          box.appendChild(about);
+          var ol = make('ol', 'results');
+          list.forEach(function(r) {
+            var li = make('li', r.level);
+            li.appendChild(courseText(make('p'), r.message));
+            noteControls(li, r, rot.notes[r.key]);
+            ol.appendChild(li);
+          });
+          box.appendChild(ol);
+          body.appendChild(box);
+        });
       }
       // Under an open think-about-it note: when it came back, who had dismissed it and why, with a button that ends that
       // older dismissal for a person who may bring it back; and, for a person who may dismiss the note, a Dismiss button,
@@ -1905,9 +1946,9 @@
           item.appendChild(head);
           if (d.courses) item.appendChild(courseText(make('p'), dismissalCourses(d)));
           item.appendChild(make('p', 'muted', 'Dismissed by ' + d.who + ' on ' + d.when + ': ' + d.reason));
-          // A note about the whole department applies by its name alone; any other by its courses as they were.
+          // A note that lasts the year applies by its name alone; any other by its courses as they were.
           var department = E.departmentNotes.indexOf(d.rule) !== -1;
-          item.appendChild(make('p', 'muted', department ? 'Its note is not showing now. If the note returns, this dismissal applies to it again.'
+          item.appendChild(make('p', 'muted', E.yearNotes.indexOf(d.rule) !== -1 ? 'Its note is not showing now. If the note returns, this dismissal applies to it again.'
             : 'It was made for the courses as they were then, and they have changed since. If they return to how they were, it applies again.'));
           if (V.mayDismiss(S.access, department, d.sheets)) {
             var end = button('secondary', S.bringing === d.id ? 'Ending\u2026' : 'End that dismissal', function() { sendBringBack(d.id, '', true); });
@@ -1953,9 +1994,12 @@
           S.dismissals = S.dismissals.filter(function(d) { return d.id !== id; });
           // Ended from the Dismissed list (no key), the item is gone: the list takes the focus, or the panel's heading.
           S.focusKey = key ? 'dismiss:' + key : 'dismissed';
+          // An S4 or S5 note is in a list that may be closed; its button can take the focus only when the list is open.
+          var folded = /^(S[45])\|/.exec(key || '');
+          if (folded) S.rotationOpen[folded[1]] = true;
         } else S.focusKey = (old ? 'end:' : 'back:') + id;
         if (old && x && x.ok) {
-          var whole = !!was && E.departmentNotes.indexOf(was.rule) !== -1;
+          var whole = !!was && E.yearNotes.indexOf(was.rule) !== -1;
           S.note = 'Ended the earlier dismissal' + (was && was.courses ? ' of the note for ' + dismissalCourses(was) : '') +
             (whole ? '. It does not apply again if the note returns.' : '. It does not apply again if the courses return to how they were.');
         } else {

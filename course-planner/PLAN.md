@@ -230,7 +230,21 @@ Choices made while building, which Ben has not reviewed:
 -   **First check, the counts.** Every quarter was compared, using the bookmarklet's parser on newly loaded pages. All 1,159 rows matched: 1,222 lecture sections and 33,208 enrollments.
 -   **Second check, the planning tabs.** For 2024-25 the tabs list 173 courses by quarter, and the Time Schedule has 171 of them. It lacks ANTH 459 (Autumn 2024) and ARCHY 573 (Spring 2025), and has nothing the tabs lack. For 2025-26 the tabs list 192 and the Time Schedule has 175 of them. Sixteen of the other 17 are ANTH courses absent from the Time Schedule pages; why was not checked. The last is BIO A 590, dated Winter 2025 on the tab and Winter 2026 in the Time Schedule. So no course that ran is missing from the tabs, and S4 should not call a course overdue for that reason in these two years.
 
-The planner does not read the two tabs yet; S1, S4 and S5 get them in a later pull request.
+The planner did not read the two tabs then. The next section adds that.
+
+**S1, S4 and S5 in the planner, built on branch `planner-history`** (24 December 2026, not live). The rules were already in `Rules.gs`. `buildPlan_` now sends the history with the plan, and the page shows the results.
+
+Choices made while building, which Ben has not reviewed:
+
+-   **Prerequisites (S1)** join the quarter's list, its count and the card's badge, like any think-about-it note.
+-   **Rotation overdue (S4) and not offered for three years (S5)** are about courses the plan does not have. They sit in two closed lists, under the heading "Courses not in the 2027-28 plan", at the end of the rules panel. Only the open sheet's courses are listed. They are in no quarter's count, because S5 is long: 63 ANTH courses for 2027-28.
+-   **What the page gets.** Which courses had students in which quarter, and which quarters were read. No enrollment, limit or section count is sent.
+-   **Dismissing.** S4 and S5 stay dismissed until the plan year ends, and that sheet's editors may dismiss them, as Ben chose on 17 December 2026. An S1 note comes back when its missing prerequisites change. A new time or room does not bring it back, since S1 reads neither. Ben's answer that day named days, times and rooms "for every note", so this is a departure for him to confirm.
+-   **Missing history.** The block says once what was not checked, in place of a note on each card.
+
+**On the real data.** The rules were run on the plan and history as they were on 24 December 2026, for 2027-28. S1 found nothing: 49 course offerings in the two planned years have a prerequisite it can check. S4 found 22 courses (14 ANTH, 6 ARCHY, 2 BIO A). S5 found 84 (63 ANTH, 10 ARCHY, 11 BIO A), of which 60 had no offering in the eight years. ARCHY 325 and one other course are in both lists.
+
+**Tests.** `tests/run.js` covers what is sent, the lists, the counts, dismissing on the server and the page, and a missing history. Each of 33 deliberate breaks made a test fail. The page was also run in a browser with the real plan (instructors removed) and a stand-in for the server. A redraw took about 13 ms. Not seen yet: the page on the live project, and how much the two extra tabs add to its loading time.
 
 ### Step 4: Clickable Prototype
 

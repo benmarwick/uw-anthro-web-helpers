@@ -1291,7 +1291,8 @@ function plannerReasonProblem_(v) {
 
 /* The plan year's sections on every planning sheet, from the year's tab only, and the settings the rules read, as
    buildPlan_ reads them: { sections, settings }. A note the page shows comes from one term, or from the whole year (C1),
-   so the tabs of the years before and after are not needed. */
+   so the tabs of the years before and after are not needed. S1, S4 and S5 do need them, so dismissPlannerNote reads the
+   whole plan (buildPlan_) for those. */
 function plannerYearContext_(ss, src, year) {
   const s = settings_();
   const sections = [];
@@ -1310,9 +1311,11 @@ function plannerYearContext_(ss, src, year) {
 }
 
 /* The rule results the page shows for quarter (a term, "AU 2027": the schedule checks and linked courses on the term's
-   sections, as PlannerView.gs's results) or for the year itself (C1), from plannerYearContext_. */
-function plannerNoteResults_(context, year, quarter) {
+   sections, as PlannerView.gs's results) or for the year itself (C1), from plannerYearContext_. sequence: S1, S4 and S5
+   instead, from buildPlan_'s whole plan. */
+function plannerNoteResults_(context, year, quarter, sequence) {
   const E = rules_();
+  if (sequence) return E.sequenceChecks(context.sections, context.settings).filter(function(r) { return r.quarter === quarter; });
   if (quarter === year) return E.coverageChecks(context.sections, context.settings).filter(function(r) { return r.rule === 'C1'; });
   const inTerm = context.sections.filter(function(c) { return c.quarter + ' ' + c.year === quarter; });
   return E.scheduleChecks(inTerm, context.settings).concat(E.linkedCourses(inTerm, context.settings.prefixes || []));
@@ -1327,7 +1330,7 @@ function plannerMayDismiss_(access, department, sheets) {
 
 /**
  * Called by the planner page to dismiss a think-about-it note (PLAN.md, step 6, "Sixth Part"). request: { year (the
- * plan year, such as 2027-28), quarter (the note's quarter, such as AU 2027, or the year for C1), name and fingerprint
+ * plan year, such as 2027-28), quarter (the note's quarter, such as AU 2027, or the year for C1, S4 and S5), name and fingerprint
  * (from noteOf in Rules.gs, as the page worked them out), reason (typed) }.
  * It checks the reason and the person's access, then reads the plan year's tabs and works the note's results out again,
  * before taking the script lock, since that read takes seconds and saves wait at most 10 s for the lock. It refuses a
@@ -1356,11 +1359,12 @@ function dismissPlannerNote(request) {
   const E = rules_();
   let found = null, byId = {};
   try {
-    const context = plannerYearContext_(ss, src, year);
+    const sequence = /^S[145] ?\|/.test(name);
+    const context = sequence ? buildPlan_(ss, { year: year }, access, src) : plannerYearContext_(ss, src, year);
     context.sections.forEach(function(c) { byId[c.id] = c; });
     // Two sections can share a name (the section letter A copied onto two rows), so two notes can too: the one with the
     // page's fingerprint first, then any think-about-it note, then a must-fix one, which gets noteOf's why.
-    const named = plannerNoteResults_(context, year, quarter).map(function(r) { return { r: r, note: E.noteOf(r, byId) }; })
+    const named = plannerNoteResults_(context, year, quarter, sequence).map(function(r) { return { r: r, note: E.noteOf(r, byId) }; })
       .filter(function(x) { return x.note.name === name; });
     const think = named.filter(function(x) { return x.r.level === 'think'; });
     found = think.filter(function(x) { return x.note.fingerprint === fingerprint; })[0] || think[0] || named[0] || null;
@@ -1389,7 +1393,7 @@ function dismissPlannerNote(request) {
       'Rule': out.rule, 'Note': out.note, 'Courses': out.courses, 'Reason': out.reason, 'Fingerprint': out.fingerprint, 'Ended': '', 'Ended by': '' }, when);
     const label = E.ruleInfo(found.r.rule);
     const what = '“' + (label ? label.name : found.r.rule) + '”' + (found.r.subject ? ' for ' + found.r.subject : '');
-    return { ok: true, record: out, message: 'Dismissed ' + what + '. ' + (found.note.department
+    return { ok: true, record: out, message: 'Dismissed ' + what + '. ' + (E.yearNotes.indexOf(found.r.rule) > -1
       ? 'It stays dismissed for the rest of ' + year + '.' : 'It comes back if something the rule checks for those courses changes.') };
   } catch (e) {
     Logger.log('Planner: a note was not dismissed: ' + (e && e.stack ? e.stack : e));

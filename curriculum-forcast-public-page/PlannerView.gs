@@ -495,7 +495,10 @@ function planView_(E) {
   function termChecks(plan, sections, term) {
     const inTerm = termSections(sections, term);
     const s = plan.settings || {};
-    return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []));
+    // S1 looks at the three quarters before, so it reads every row of the plan. The courses it could not check are listed
+    // once for the year (yearSequence).
+    const s1 = E.sequenceChecks(sections, s).filter(function(r) { return r.rule === 'S1' && r.quarter === term.term && !/\|not checked$/.test(r.key); });
+    return E.scheduleChecks(inTerm, s).concat(E.linkedCourses(inTerm, s.prefixes || []), s1);
   }
 
   /* The sections of every sheet in a term (one of terms(plan)), which the rules check. */
@@ -574,15 +577,15 @@ function planView_(E) {
 
   /**
    * The dismissals in force that no note uses (Ben, 19 December 2026): records that splits (splitNotes of every quarter,
-   * and of C1) neither applies to a note nor gives a note as its before. Such a dismissal was made for the courses as
+   * of C1, and of S4 and S5) neither applies to a note nor gives a note as its before. Such a dismissal was made for the courses as
    * they were then, and applies again if they return, so the page offers to end it. Only those of the focus sheet (or
-   * of no sheet, as C1) count, and only those of term (one of terms(plan)), or of no quarter the plan has (C1 names its
-   * year), which show in every quarter. The planner shows no C2 note, so it makes no C2 dismissal. A note the focus
+   * of no sheet, as C1) count, and only those of term (one of terms(plan)), or of no quarter the plan has (C1, S4 and S5
+   * name their year), which show in every quarter. The planner shows no C2 note, so it makes no C2 dismissal. A note the focus
    * sheet's list leaves out uses a dismissal too: a P3 note of an hour that had cards of two sheets names only the other
    * sheet's cards once the focus sheet's card leaves that hour, and its dismissal still applies on that sheet's page.
    * So when any record is left, the term's checks of every sheet (termChecks; sections: all the plan's) are split as
    * well. That split covers the quarters' splits in term, which only save the work when every dismissal is in use;
-   * C1's split is needed.
+   * C1's split and that of S4 and S5 are needed.
    */
   function waitingDismissals(plan, sections, records, splits, term) {
     const used = {};
@@ -870,6 +873,25 @@ function planView_(E) {
       });
   }
 
+  /**
+   * S4 and S5 for the plan year, for the focus sheet's prefix (PLAN.md, "S1, S4 and S5 in the planner"): { S4, S5 (the
+   * engine's results), unchecked (sentences: which of S1, S4 and S5 could not be checked, for the focus sheet) }.
+   */
+  function yearSequence(plan, sections) {
+    const s = plan.settings || {}, out = { S4: [], S5: [], unchecked: [] };
+    E.sequenceChecks(sections, Object.assign({}, s, { prefixes: [plan.focus] })).forEach(function(r) {
+      if (r.rule === 'S1') return;
+      if (/\|not checked$/.test(r.key)) out.unchecked.push(r.message); else out[r.rule].push(r);
+    });
+    const ids = {};
+    sections.forEach(function(c) { if (mine(plan, c)) ids[c.id] = true; });
+    const s1 = E.sequenceChecks(sections, s).filter(function(r) {
+      return r.rule === 'S1' && /\|not checked$/.test(r.key) && r.sections.some(function(id) { return ids[id]; });
+    }).map(function(r) { return r.subject + ' (' + r.quarter + ')'; });
+    if (s1.length) out.unchecked.push('Prerequisites could not be checked for ' + s1.join(', ') + ', because some of the quarters before are in no planning tab and have not been read from the Time Schedule.');
+    return out;
+  }
+
   // ---------- Card details on hover (Ben, 13 December 2026) ----------
 
   /**
@@ -1152,7 +1174,7 @@ function planView_(E) {
     offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
-    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, keyName: keyName, details: details,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
     ghosts: ghosts, ghostCard: ghostCard, useAll: useAll
   };

@@ -1547,6 +1547,17 @@ console.log('Rule names and links: all checks pass');
     [{ name: 'P3|AU 2027|10:00', fingerprint: '', sheets: ['ANTH', 'ARCHY'], department: true, why: '' }, { name: 'C1|2027-28|ASCI|BIOA 201', fingerprint: '', sheets: [], department: true, why: '' }],
     'P3 and C1: by key, with no fingerprint');
   assert.deepStrictEqual(plain(E.departmentNotes), ['P3', 'C1', 'C2'], 'the department notes');
+  // S4 and S5: about a course not in the plan, so named by key and lasting the year, for the editors of its sheet. S1: its
+  // course and the prerequisites not offered, since it reads no day, time or room.
+  const s4 = res('S4', 'think', [], { key: 'S4|2027-28|BIO A 206', subject: 'BIO A 206' });
+  assert.deepStrictEqual([plain(E.noteOf(s4, {})), plain(E.noteOf(Object.assign({}, s4, { rule: 'S5', key: 'S5|2027-28|BIO A 206' }), {})), why(res('S4', 'think', [], { key: 'S4|2027-28|not checked' }))],
+    [{ name: 'S4|2027-28|BIO A 206', fingerprint: '', sheets: ['BIO A'], department: false, why: '' }, { name: 'S5|2027-28|BIO A 206', fingerprint: '', sheets: ['BIO A'], department: false, why: '' },
+      'A note that says something was not checked cannot be dismissed.'], 'S4 and S5: by key, the course\'s sheet');
+  assert.deepStrictEqual(plain(E.yearNotes), ['P3', 'C1', 'C2', 'S4', 'S5'], 'the notes that last the year');
+  const s1 = more => plain(E.noteOf(res('S1', 'think', [a.id], { value: 'ANTH 215' }), ids([Object.assign({}, a, more)])));
+  assert.deepStrictEqual(s1(), { name: 'S1 | AU 2027 ARCHY 205 A', fingerprint: 'AU 2027 ARCHY 205 A | ANTH 215', sheets: ['ARCHY'], department: false, why: '' }, 'an S1 note');
+  assert.deepStrictEqual(s1({ days: ['', 'X', '', 'X', ''], start: 700, end: 780, rooms: ['DEN 201'] }), s1(), 'S1: another time or room does not bring it back');
+  assert.notStrictEqual(E.noteOf(res('S1', 'think', [a.id], { value: 'ANTH 215; ARCHY 105' }), ids([a])).fingerprint, s1().fingerprint, 'S1: another missing prerequisite does');
   // dismissalOf: a record applies while its name and fingerprint match; else the newest by name is "before".
   const rec = (id, at, more) => Object.assign({ id, at, note: n.name, fingerprint: n.fingerprint }, more);
   const d = (r, list, map) => { const x = E.dismissalOf(r, map || ids([a, b]), list); return [x.record && x.record.id, x.before && x.before.id]; };
@@ -2476,6 +2487,18 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual(p.settings.options, [['ARCHY 469', 'Archaeology', 'TRUE', 'FALSE', 'FALSE']]);
   assert.deepStrictEqual(p.settings.genEdRows[0], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']);
   assert.deepStrictEqual(p.settings.movable, ['ANTH', 'ARCHY', 'BIO A'], 'the owner may move every sheet\'s cards');
+  assert.deepStrictEqual(p.settings.history, { rows: [], reads: [] }, 'no Course history tab: nothing read');
+  {
+    const hist = { 'Course history': [['Quarter', 'Course ID', 'Lecture sections', 'Enrolled', 'Limit'], ['WIN2025', 'ARCHY 205', 2, 71, 80], ['WIN2025', 'ARCHY 208', 1, 0, 30]],
+      'History reads': [['Quarter', 'Prefix', 'Read on', 'Courses'], ['WIN2025', 'ARCHY', '2026-12-24', 2]] };
+    const hss = { getSheetByName: n => hist[n] ? tabOf(hist[n]) : null };
+    assert.deepStrictEqual(plain(S('planHistory_')(hss)), { rows: [['WIN2025', 'ARCHY 205', '', 1]], reads: [['WIN2025', 'ARCHY']] },
+      'the page gets which courses had students, and no count, enrollment, limit or date');
+    hist['Course history'][0] = ['My notes', '', '', '', ''];
+    logged.length = 0;
+    assert.deepStrictEqual([plain(S('planHistory_')(hss)), logged.some(m => /does not have the headings/.test(m))], [{ rows: [], reads: [] }, true], 'a tab with other headings: nothing, and the log says why');
+    logged.length = 0;
+  }
   assert.deepStrictEqual(p.links, { options: { Archaeology: 'https://example.edu/options/archaeology' }, catalog: { ANTH: 'https://example.edu/crscat/anthro.html#top' } },
     'the option pages and the catalog pages, https only (Ben, 14 December 2026)');
   const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
@@ -3904,6 +3927,43 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     nfiles[ids.ARCHY]['2027-28'] = keepArchy;
     nfiles[ids.ANTH]['2027-28'] = keepAnth;
 
+    // S1, S4 and S5: the server works them out from the years around the plan year and the course history. ARCHY 310 needs
+    // ANTH 215, which ANTH's 2026-27 tab lacks; ARCHY 388 ran every year to 2025-26, and ARCHY 320 never.
+    {
+      const refs = { 'Ref_GenEd': [['Course ID', 'Gen Ed', 'W', 'Description', 'Title'], ['ARCHY 310', '', '', 'Prerequisite: ANTH 215.', 'Methods'], ['ARCHY 320', '', '', '', 'Never'],
+        ['ARCHY 388', '', '', '', 'Yearly']], 'Course history': [['Quarter', 'Course ID', 'Lecture sections', 'Enrolled', 'Limit']], 'History reads': [['Quarter', 'Prefix', 'Read on', 'Courses']] };
+      for (let y = 2019; y <= 2026; y++) ['AUT' + y, 'WIN' + (y + 1), 'SPR' + (y + 1)].forEach(qid => ['ANTH', 'ARCHY', 'BIO A'].forEach(px => {
+        if (y < 2026 || px !== 'ANTH') refs['History reads'].push([qid, px, '2026-12-24', 1]);
+        if (y < 2026 && px === 'ARCHY' && /^AUT/.test(qid)) refs['Course history'].push([qid, 'ARCHY 388', 1, 20, 30]);
+      }));
+      const keepGet = nss.getSheetByName;
+      nss.getSheetByName = n => refs[n] ? tabOf(refs[n]) : keepGet(n);
+      nfiles[ids.ANTH]['2026-27'] = [planHeads, course('AU', 2026, 'ANTH', 101, MW1030)];
+      notes = notesTab();
+      as('owner@uw.edu');
+      const sq = plain(S('getPlannerData')({ prefix: 'ARCHY' })).plan, sById = Object.fromEntries(sq.sections.map(c => [c.id, c]));
+      const s1r = V.results(sq, sq.sections, V.terms(sq)[0]).find(r => r.rule === 'S1'), yr = V.yearSequence(sq, sq.sections);
+      assert.deepStrictEqual([s1r.subject, s1r.value, plain(yr.S4.map(r => r.subject)), plain(yr.S5.map(r => r.subject)), plain(yr.unchecked)], ['ARCHY 310', 'ANTH 215', ['ARCHY 388'], ['ARCHY 320'], []], 'what the page shows');
+      const askOf = r => { const n = E.noteOf(r, sById); return { year: '2027-28', quarter: r.quarter, name: n.name, fingerprint: n.fingerprint, reason: 'Known' }; };
+      assert.strictEqual(dm('ed.bioa@uw.edu', askOf(yr.S4[0])).message, 'You may not change any course this note names, so you cannot dismiss it.', 'S4: not by another sheet\'s editor');
+      assert(/^That note is no longer there/.test(dm('ed.archy@uw.edu', Object.assign(askOf(yr.S4[0]), { quarter: 'AU 2027' })).message), 'S4 is a note of the year');
+      assert(/^Something that note checks has changed/.test(dm('ed.archy@uw.edu', Object.assign(askOf(s1r), { fingerprint: 'AU 2027 ARCHY 310 A | ANTH 999' })).message), 'S1: another prerequisite');
+      const said = [yr.S4[0], yr.S5[0], s1r].map(r => { const y = dm('ed.archy@uw.edu', askOf(r)); return [y.ok, y.message, y.record && y.record.sheets, y.record && y.record.quarter]; });
+      assert.deepStrictEqual(said, [
+        [true, 'Dismissed \u201cRotation overdue\u201d for ARCHY 388. It stays dismissed for the rest of 2027-28.', 'ARCHY', '2027-28'],
+        [true, 'Dismissed \u201cNot offered for three years\u201d for ARCHY 320. It stays dismissed for the rest of 2027-28.', 'ARCHY', '2027-28'],
+        [true, 'Dismissed \u201cPrerequisite not offered before\u201d for ARCHY 310. It comes back if something the rule checks for those courses changes.', 'ARCHY', 'AU 2027']], 'dismissed by the sheet\'s editor');
+      const y26 = dm('ed.archy@uw.edu', { year: '2026-27', quarter: '2026-27', name: 'S4|2026-27|ARCHY 388', fingerprint: '', reason: 'Known' });
+      assert.deepStrictEqual([y26.ok, y26.record && y26.record.year], [true, '2026-27'], 'for the plan year asked about, not only the latest');
+      const now = plain(S('getPlannerData')({ prefix: 'ARCHY' })).dismissals;
+      const left = V.splitNotes(yr.S4.concat(yr.S5, [s1r]), sq.sections, now);
+      assert.deepStrictEqual([left.open.length, left.dismissed.length], [0, 3], 'the page leaves them out');
+      assert.strictEqual(bb('ed.bioa@uw.edu', { id: now[0].id }).ok, false, 'another sheet\'s editor may not bring S4 back');
+      assert.strictEqual(bb('ed.archy@uw.edu', { id: now[0].id }).message, 'Brought back the note for ARCHY 388.', 'its own may');
+      delete nfiles[ids.ANTH]['2026-27'];
+      nss.getSheetByName = keepGet;
+    }
+
     // Columns moved by hand are found by their headings.
     notes = notesTab();
     notes.rows.push(['Reason', 'Id', 'Kind', 'When', 'Who', 'Year', 'Note', 'Fingerprint', 'Sheets', 'Quarter', 'Rule', 'Courses', 'Ended by', 'Ended', 'Extra']);
@@ -4772,12 +4832,95 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([g.boxes(a9.id).length, g.boxes(a1.id).length, g.el('panelHead').textContent, g.doc.activeElement === g.el('quarters').children[1]], [3, 0, 'Rules for ARCHY, Winter 2028', true]);
   }
 
+  // S1, S4 and S5 in the planner (PLAN.md, step 3): ARCHY 361 needs ANTH 215, which no quarter before has; ARCHY 388 and
+  // ANTH 388 ran every year to 2025-26; ARCHY 320 never ran. S1 is in its quarter's list; S4 and S5 are year lists of the
+  // focus sheet's courses, in closed boxes, in no count.
+  {
+    const hist = { rows: [], reads: [] };
+    for (let y = 2020; y < 2026; y++) ['AUT' + y, 'WIN' + (y + 1), 'SPR' + (y + 1)].forEach(q => ['ANTH', 'ARCHY', 'BIO A'].forEach(px => {
+      hist.reads.push([q, px]);
+      if (/^AUT/.test(q) && px !== 'BIO A') hist.rows.push([q, px + ' 388', '', 1]);
+    }));
+    const catalogRows = [['ARCHY 361', '', '', 'Prerequisite: ANTH 215.', 'Lithic Analysis'], ['ARCHY 320', '', '', '', 'Never'], ['ARCHY 388', '', '', '', 'Yearly'], ['ANTH 388', '', '', '', 'Yearly'], ['ANTH 320', '', '', '', 'Never']];
+    const both = [2026, 2027];
+    const seqPlan = Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { genEdRows: catalogRows, planYears: { ANTH: both, ARCHY: both, 'BIO A': both }, history: hist }) });
+    const names = l => plain(l.map(r => r.subject));
+    const s1In = t => V.results(seqPlan, secs, t).filter(r => r.rule === 'S1');
+    assert.deepStrictEqual(plain(V.terms(seqPlan).map(t => names(s1In(t)))), [['ARCHY 361'], [], []], 'S1 in its own quarter');
+    assert.deepStrictEqual(plain(V.badges(s1In(AU))), { [a6.id]: { must: 0, think: 1 } }, 'and on its card');
+    assert.deepStrictEqual(V.results(Object.assign({}, seqPlan, { focus: 'ANTH' }), secs, AU).filter(r => r.rule === 'S1').length, 0, 'not on another sheet\'s page');
+    const ys = V.yearSequence(seqPlan, secs);
+    assert.deepStrictEqual([names(ys.S4), names(ys.S5), plain(ys.unchecked)], [['ARCHY 388'], ['ARCHY 320'], []], 'S4 and S5: the focus sheet\'s courses only');
+    const planned = secs.concat([Object.assign({}, a1, { id: 'n1', number: '388', fullName: 'ARCHY 388' }), Object.assign({}, a1, { id: 'n2', number: '320', fullName: 'ARCHY 320' })]);
+    assert.deepStrictEqual([V.yearSequence(seqPlan, planned).S4.length, V.yearSequence(seqPlan, planned).S5.length], [0, 0], 'a course added to the plan leaves the lists');
+    // Without the history: said once, and not in the quarters.
+    const bare = Object.assign({}, seqPlan, { settings: Object.assign({}, seqPlan.settings, { history: undefined, planYears: { ANTH: [2027], ARCHY: [2027], 'BIO A': [2027] } }) });
+    const un = V.yearSequence(bare, secs);
+    assert.deepStrictEqual([V.results(bare, secs, AU).filter(r => r.rule === 'S1').length, un.S4.length, un.S5.length, un.unchecked.length], [0, 0, 0, 3], 'no history: three sentences');
+    assert.deepStrictEqual(V.yearSequence(Object.assign({}, bare, { focus: 'ANTH' }), secs).unchecked.length, 2, 'another sheet\'s page does not name ARCHY 361');
+    assert(/^Rotation could not be checked for ARCHY,/.test(un.unchecked[0]) && un.unchecked[2] === 'Prerequisites could not be checked for ARCHY 361 (AU 2027), because some of the quarters before are in no planning tab and have not been read from the Time Schedule.', 'which, and why');
+
+    for (const strip of [false, true]) {
+      const tag = strip ? ' (after comment stripping)' : '';
+      const editor = { email: 'archy@uw.edu', isScriptUser: false, sheets: ['ARCHY'], editor: true };
+      const g = runGrid(strip, r => r.ok(Object.assign(replyFor(editor, seqPlan), { dismissals: [] })));
+      const block = () => g.el('panelBody').children.find(e => e.className === 'rotation');
+      const boxes = () => block().children.filter(e => e.tagName === 'details');
+      const sums = () => boxes().map(b => [b.children[0].textContent, b.getAttribute('open')]);
+      const btn = (root, re) => root.all().filter(e => e.tagName === 'button' && re.test(e.textContent));
+      assert.deepStrictEqual([block().children[0].textContent, sums()], ['Courses not in the 2027-28 plan', [['Rotation overdue (1)', null], ['Not offered for three years (1)', null]]], 'two closed lists' + tag);
+      assert(/^ARCHY 388 was offered in 2020-21, .* it is not in the 2027-28 plan\.Dismiss$/.test(boxes()[0].children[2].children[0].textContent), 'the note, with Dismiss' + tag);
+      assert.strictEqual(g.el('status').textContent, 'Autumn 2027: 1 to fix, 2 to look at, 1 waiting for a time.', 'the status counts S1 (and O2 not checked), and not S4 or S5' + tag);
+      assert(g.el('panelBody').all().some(e => e.tagName === 'li' && /^Think about it \u00b7 Prerequisite not offered beforeARCHY 361 in AU 2027: no course offered in AU 2026, WI 2027 or SP 2027 meets its prerequisite ANTH 215\./.test(e.textContent)), 'S1 in the quarter\'s list' + tag);
+      // An opened list stays open after a redraw; a dismissal moves the note to the Dismissed list, and Bring back opens its list.
+      const open = i => { const b = boxes()[i]; b.open = true; g.fire(b, 'toggle'); };
+      open(0);
+      btn(boxes()[0], /^Dismiss$/)[0].click();
+      assert.deepStrictEqual(sums().map(x => x[1]), ['', null], 'the opened list stays open' + tag);
+      const input = g.el('panelBody').all().find(e => e.id === 'dismissReason');
+      input.value = 'On leave';
+      g.press(input, 'Enter');
+      assert.deepStrictEqual(g.runner.noteReqs.map(x => x.request), [{ year: '2027-28', quarter: '2027-28', name: 'S4|2027-28|ARCHY 388', fingerprint: '', reason: 'On leave' }], 'what is sent' + tag);
+      g.runner.noteReqs[0].ok({ ok: true, message: 'Dismissed.', record: { id: 'q1', at: 1, when: '2026-12-24', who: 'archy@uw.edu', sheets: 'ARCHY', year: '2027-28', quarter: '2027-28', rule: 'S4',
+        note: 'S4|2027-28|ARCHY 388', courses: 'ARCHY 388', reason: 'On leave', fingerprint: '' } });
+      const dismissed = () => g.el('panelBody').children.find(e => e.className === 'dismissed');
+      assert.deepStrictEqual([sums().map(x => x[0]), dismissed().children[0].textContent, /Dismissed earlier/.test(dismissed().textContent)], [['Not offered for three years (1)'], 'Dismissed (1)', false], 'gone from its list, and in the Dismissed one, in use' + tag);
+      assert(block().all().some(e => e.tagName === 'p' && e.textContent === 'Rotation overdue: none.'), 'an empty list says none' + tag);
+      btn(dismissed(), /^Bring back$/)[0].click();
+      g.runner.backReqs[0].ok({ ok: true, message: 'Brought back the note for ARCHY 388.', id: 'q1' });
+      assert.deepStrictEqual([sums()[0], g.doc.activeElement && g.doc.activeElement.textContent], [['Rotation overdue (1)', ''], 'Dismiss'], 'back, with its list open and the focus on Dismiss' + tag);
+      // The same with the list never opened: Bring back opens it, so its button can take the focus.
+      const c = runGrid(strip, r => r.ok(Object.assign(replyFor(editor, seqPlan), { dismissals: [{ id: 'q3', at: 1, when: '2026-12-24', who: 'archy@uw.edu', sheets: 'ARCHY',
+        year: '2027-28', quarter: '2027-28', rule: 'S5', note: 'S5|2027-28|ARCHY 320', courses: 'ARCHY 320', reason: 'Old', fingerprint: '' }] })));
+      btn(c.el('panelBody').children.find(e => e.className === 'dismissed'), /^Bring back$/)[0].click();
+      c.runner.backReqs[0].ok({ ok: true, message: 'x', id: 'q3' });
+      assert.deepStrictEqual(c.el('panelBody').children.find(e => e.className === 'rotation').children.filter(e => e.tagName === 'details').map(b => b.getAttribute('open')), [null, ''], 'Bring back opens the note\'s list only' + tag);
+      // A dismissal of a course since planned waits in the Dismissed list, which says it lasts the year.
+      const wait = runGrid(strip, r => r.ok(Object.assign(replyFor(editor, seqPlan), { dismissals: [{ id: 'q2', at: 1, when: '2026-12-24', who: 'archy@uw.edu', sheets: 'ARCHY', year: '2027-28', quarter: '2027-28', rule: 'S5',
+        note: 'S5|2027-28|ARCHY 205', courses: 'ARCHY 205', reason: 'Old', fingerprint: '' }] })));
+      const w = wait.el('panelBody').children.find(e => e.className === 'dismissed');
+      assert(/Dismissed earlier/.test(w.textContent) && /Its note is not showing now\. If the note returns, this dismissal applies to it again\./.test(w.textContent), 'a waiting S5 dismissal' + tag);
+      btn(w, /^End that dismissal$/)[0].click();
+      wait.runner.backReqs[0].ok({ ok: true, message: 'x', id: 'q2' });
+      assert.strictEqual(wait.el('note').textContent, 'Ended the earlier dismissal of the note for ARCHY 205. It does not apply again if the note returns.', 'ended' + tag);
+      // A viewer reads the lists and has no buttons; with no history the block says what was not checked.
+      const v = runGrid(strip, r => r.ok(Object.assign(replyFor({ email: 's@uw.edu', isScriptUser: false, sheets: [], editor: false }, seqPlan), { dismissals: [] })));
+      assert.strictEqual(btn(v.el('panelBody').children.find(e => e.className === 'rotation'), /./).length, 0, 'a viewer' + tag);
+      const b = runGrid(strip, r => r.ok(Object.assign(replyFor(editor, bare), { dismissals: [] })));
+      const bb = b.el('panelBody').children.find(e => e.className === 'rotation');
+      assert.deepStrictEqual([bb.children.length, bb.all().filter(e => e.tagName === 'details').length, /none\./.test(bb.textContent)], [4, 0, false], 'not checked, and no "none"' + tag);
+    }
+  }
+  console.log('S1, S4 and S5 in the planner: history sent without counts, quarter and year lists, dismissals, the page: all checks pass');
+
   // Trial feedback (Ben, 13 December 2026): option tags and the options block, card details on hover or keyboard
   // focus, and Remove, Put back and Back to the tray.
   for (const strip of [false, true]) {
     const tag = strip ? ' (after comment stripping)' : '';
     const g = runGrid(strip, r => r.ok(replyFor(owner, optPlan)));
-    const texts = id => g.el(id).all().filter(e => e.tagName === 'p').map(e => e.textContent);
+    // The panel's paragraphs, but not those of the "Courses not in the plan" block, which has its own tests.
+    const texts = id => { const rot = g.el(id).children.find(e => e.className === 'rotation'), skip = rot ? rot.all() : [];
+      return g.el(id).all().filter(e => e.tagName === 'p' && !skip.includes(e)).map(e => e.textContent); };
     const box = id => g.boxes(id)[0];
     // Tags, the O2 result they explain, and the options block.
     assert.strictEqual(box(a3.id).textContent, 'ARCHY 300 A1Reqd ASCICourse 300Instructor C40 seats', 'a card shows its option roles' + tag);
@@ -6667,7 +6810,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const gn = runGrid(strip, r => r.ok(withNotes(owner, [], Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { options: [['ARCHY 300', 'HEB', false, true, false]] }) }))));
     const nc = gn.el('panelBody').all().find(e => e.tagName === 'p' && e.className === 'think-text');
     const outside = btnIn(gn.el('panelBody'), /^Dismiss$/).filter(b => !gn.el('panelBody').all().filter(e => e.tagName === 'li').some(li => li.contains(b)));
-    assert.deepStrictEqual([/has no Core courses/.test(nc.textContent), gn.el('panelBody').children.slice(-1)[0] === nc, outside.length], [true, true, 0], 'a not-checked C1 note has no controls' + tag);
+    assert.deepStrictEqual([/has no Core courses/.test(nc.textContent), gn.el('panelBody').children.filter(e => e.className !== 'rotation').slice(-1)[0] === nc, outside.length], [true, true, 0], 'a not-checked C1 note has no controls' + tag);
     // "Ready to submit" (PLAN.md, step 6, "Sixth Part"; Ben, 17 and 19 December 2026): the band under the header.
     const withReady = (access, ready, p) => Object.assign(replyFor(access, p), { dismissals: [] }, ready === undefined ? {} : { ready: dropNulls(ready) });
     const rBar = gg => gg.el('readyBar');
