@@ -232,7 +232,7 @@ Choices made while building, which Ben has not reviewed:
 
 The planner did not read the two tabs then. The next section adds that.
 
-**S1, S4 and S5 in the planner, built on branch `planner-history`** (24 December 2026, not live). The rules were already in `Rules.gs`. `buildPlan_` now sends the history with the plan, and the page shows the results.
+**S1, S4 and S5 in the planner, built on branch `planner-history`** (24 December 2026, PR #85). The rules were already in `Rules.gs`. `buildPlan_` now sends the history with the plan, and the page shows the results.
 
 Choices made while building, which Ben has not reviewed:
 
@@ -244,7 +244,14 @@ Choices made while building, which Ben has not reviewed:
 
 **On the real data.** The rules were run on the plan and history as they were on 24 December 2026, for 2027-28. S1 found nothing: 49 course offerings in the two planned years have a prerequisite it can check. S4 found 22 courses (14 ANTH, 6 ARCHY, 2 BIO A). S5 found 84 (63 ANTH, 10 ARCHY, 11 BIO A), of which 60 had no offering in the eight years. ARCHY 325 and one other course are in both lists.
 
-**Tests.** `tests/run.js` covers what is sent, the lists, the counts, dismissing on the server and the page, and a missing history. Each of 33 deliberate breaks made a test fail. The page was also run in a browser with the real plan (instructors removed) and a stand-in for the server. A redraw took about 13 ms. Not seen yet: the page on the live project, and how much the two extra tabs add to its loading time.
+**Tests.** `tests/run.js` covers what is sent, the lists, the counts, dismissing on the server and the page, and a missing history. Each of 33 deliberate breaks made a test fail. The page was also run in a browser with the real plan (instructors removed) and a stand-in for the server. A redraw took about 13 ms.
+
+**Results of the push of S1, S4 and S5, 23 December 2026 (Pacific time).** `main` at 8eb2673 (PR #85) was pushed to the live project at 21:03 PST. Before the push the live project matched the push of PR #83, and after it 8eb2673: 19 script and page files, none different. Claude then opened the three pages in background tabs of Ben's Chrome and pressed only the quarter buttons. Nothing was dismissed or saved.
+
+-   **The lists.** Rotation overdue has 14 ANTH, 6 ARCHY and 2 BIO A courses, and Not offered for three years has 63, 10 and 11, as worked out before the push. Both lists start closed and stay the same in every quarter. No page shows an S1 note.
+-   **A second check.** All 106 notes were compared with the Course history tab and new exports of the 2026-27 and 2027-28 tabs, without the rule engine. Every course is absent from the 2027-28 tabs, and every S4 note names the right years. No course in the S5 lists was offered after 2024-25.
+-   **Timing.** Reading the reference tabs took 0.8 and 1.1 s in two calls before the push, and 1.2, 1.6 and 1.9 s in three after it. Whole calls took 5.3 and 7.6 s before, and 6.4 to 7.6 s after.
+-   **Not seen.** An S1 note, since the plan has none; a dismissal of S1, S4 or S5 on the live sheets; and the lists opened with a real pointer.
 
 ### Step 4: Clickable Prototype
 
