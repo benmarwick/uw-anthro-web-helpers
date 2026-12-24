@@ -166,7 +166,7 @@ Done when the tests pass, the live output matches at the switch-over, and the di
 
 ### Step 3: Course Facts Store
 
-The first pull request below is merged (PR #22, 13 December 2026). Ben chose on 13 December 2026 to build step 4 before the other two. The second (Time Schedule history) was built on 23 December 2026 and is not live; it is described at the end of this step. The third (DawgPath co-enrollment) is not started.
+The first pull request below is merged (PR #22, 13 December 2026). Ben chose on 13 December 2026 to build step 4 before the other two. The second (Time Schedule history) was built on 23 December 2026 (PR #83) and is live since 24 December 2026; it is described at the end of this step. The third (DawgPath co-enrollment) is not started.
 
 The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The recent Time Schedule quarters and DawgPath need a NetID session and refresh whenever Ben runs the bookmarklets, so the rules that use them are only as current as his last run; the planner shows the date of that run.
 
@@ -210,7 +210,7 @@ The Time Schedule department pages were fetched on the same day from Ben's compu
 
 Done when the tests pass, Ben's first history read matches the Time Schedule for one quarter, and no page-safe function returns the store.
 
-**The Time Schedule history, built on branch `course-history`** (23 December 2026, not live). `History.gs` has the readers and the store, and `HistoryDialog.html` is the dialog under **Admin Tools > Course history**. Its first button reads the public quarters. Its second opens a Time Schedule tab and asks the unchanged sections bookmarklet for each missing quarter in turn, so one click on the bookmark serves them all. The monthly update also reads any missing public quarter, after the catalog.
+**The Time Schedule history, built on branch `course-history`** (23 December 2026). `History.gs` has the readers and the store, and `HistoryDialog.html` is the dialog under **Admin Tools > Course history**. Its first button reads the public quarters. Its second opens a Time Schedule tab and asks the unchanged sections bookmarklet for each missing quarter in turn, so one click on the bookmark serves them all. The monthly update also reads any missing public quarter, after the catalog.
 
 Choices made while building, which Ben has not reviewed:
 
@@ -222,7 +222,15 @@ Choices made while building, which Ben has not reviewed:
 
 **Tests.** `tests/run.js` reads four real pages (Autumn 2019 ANTH; Winter 2025 ANTH, ARCHY and BIO A) with every name, title and note masked, and checks that the script and the bookmarklet find the same sections. It also covers the quarters, the store, the failures and the monthly update, and passes the two tabs to S4 and S5. Of 33 deliberate breaks, the tests caught 31; the other two removed checks that repeat another check. The dialog was run in a browser with the real bookmarklet, saved Winter 2025 pages and a stand-in for the server. It finished after the Time Schedule tab was closed, after it was reloaded partway, after two clicks on the bookmark and after a failed save.
 
-**Not seen yet.** Three things need the live spreadsheet: whether Google's servers get the public pages, whether a Sheets dialog may open the Time Schedule tab and hear from it, and how long the first read takes. The two checks under "Three pull requests" above also wait for the first read. The planner does not read the two tabs yet; S1, S4 and S5 get them in a later pull request.
+**Results of the push of the Time Schedule history, 24 December 2026.** `main` at b67948c (PR #83) was pushed to the live project at 7:24 and checked by cloning again: 19 script and page files, none different from `main`. The student page stays on version 43.
+
+-   **The dialog in Ben's usual Chrome.** It opened, but its first call failed with "PERMISSION_DENIED" in 0 s, before our code ran. That Chrome is signed in to more than one Google account, which others report as a cause. The dialog worked in an incognito window with only the UW account. It now says so when the error appears (branch `course-history-live`, not live).
+-   **Public quarters.** Google's servers get the public pages. `readPublicHistory`, run from the script editor, saved 15 of 18 quarters in 47 s. Spring 2022, Autumn 2022 and Winter 2024 were left out for a reason the run did not record; a second run saved them in 12 s.
+-   **Quarters behind the sign-in.** Ben used the dialog and the bookmark once. Autumn 2025, Winter 2026 and Spring 2026 were saved in 4 to 7 s each.
+-   **First check, the counts.** Every quarter was compared, using the bookmarklet's parser on newly loaded pages. All 1,159 rows matched: 1,222 lecture sections and 33,208 enrollments.
+-   **Second check, the planning tabs.** For 2024-25 the tabs list 173 courses by quarter, and the Time Schedule has 171 of them. It lacks ANTH 459 (Autumn 2024) and ARCHY 573 (Spring 2025), and has nothing the tabs lack. For 2025-26 the tabs list 192 and the Time Schedule has 175 of them. Sixteen of the other 17 are ANTH courses absent from the Time Schedule pages; why was not checked. The last is BIO A 590, dated Winter 2025 on the tab and Winter 2026 in the Time Schedule. So no course that ran is missing from the tabs, and S4 should not call a course overdue for that reason in these two years.
+
+The planner does not read the two tabs yet; S1, S4 and S5 get them in a later pull request.
 
 ### Step 4: Clickable Prototype
 

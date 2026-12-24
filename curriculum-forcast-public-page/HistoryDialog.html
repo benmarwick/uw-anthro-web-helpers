@@ -35,7 +35,11 @@
 
   function say(text) { $('say').textContent = text; }
   function problems(list) { (list || []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $('problems').appendChild(li); }); }
-  function why(e) { return String((e && e.message) || e); }
+  // Google refuses a box's calls this way, before our code runs, when the browser is signed in to several accounts.
+  function why(e) {
+    var text = String((e && e.message) || e);
+    return text + (/PERMISSION_DENIED/.test(text) ? ' This can happen when the browser is signed in to more than one Google account. Open this spreadsheet in an incognito window, signed in with only your UW account.' : '');
+  }
   function list(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
   function quarters(n) { return n + (n === 1 ? ' quarter' : ' quarters'); }
   // While the bookmarklet reads, the second button still works: it starts again if that tab was closed.
