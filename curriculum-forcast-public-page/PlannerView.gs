@@ -897,7 +897,7 @@ function planView_(E) {
   /**
    * What the details box shows for card c: { name, title, now (where the planner has it), sheet (where the planning
    * sheet has it, when the planner has moved it; else ''), options (cardOptions), source, rows (the sheet row's filled
-   * cells, [[heading, text]]), catalog (catalogLines), history (courseHistory) }. sections: the page's cards. original:
+   * cells, [[heading, text]]), catalog (catalogLines), history (courseHistory), changes (changeLines) }. sections: the page's cards. original:
    * the row as the planning sheet has it (the page's S.originals: present false once the planner has cleared it), or
    * null for a card added in the planner whose row is not written yet. The row number is the original's, since Put back
    * can write a row elsewhere and a new card has none.
@@ -918,8 +918,32 @@ function planView_(E) {
         : original ? 'Removed from the planning sheet; the planner is writing its row again' : 'Added in the planner; not on the planning sheet',
       rows: ((onSheet && original.sheetRow) || []).map(function(r) { return [String(r[0]), String(r[1])]; }),
       catalog: catalogLines(plan, sections || plan.sections || [], c),
-      history: courseHistory(plan, c)
+      history: courseHistory(plan, c),
+      changes: changeLines(plan, c)
     };
+  }
+
+  /**
+   * The changes requested for card c's course, any section and year, from the planning sheets' change tabs (planChanges_
+   * in PlanModel.gs), as lines of text under a heading line: the newest quarter first and, in a quarter, the row lowest on
+   * its tab. At most four are shown, a long request is cut, and a last line counts the rest. "324/524" is both courses.
+   * [] when there are none.
+   */
+  function changeLines(plan, c) {
+    const key = E.courseKey(c.prefix + ' ' + String(c.number == null ? '' : c.number).trim());
+    const quarters = { WIN: 'WI', WI: 'WI', SPR: 'SP', SP: 'SP', SUM: 'SU', SU: 'SU', AUT: 'AU', AU: 'AU' }, order = ['WI', 'SP', 'SU', 'AU'];
+    const found = ((plan && plan.changes) || []).map(function(r, i) {
+      const q = quarters[r[0].toUpperCase()] || r[0];
+      return { r: r, q: q, i: i, at: (Number(r[1]) || 0) * 4 + order.indexOf(q) };
+    }).filter(function(x) {
+      return (x.r[3].match(/\d+/g) || []).some(function(n) { return E.courseKey(x.r[2] + ' ' + n) === key; });
+    }).sort(function(a, b) { return b.at - a.at || b.i - a.i; });
+    if (!found.length) return [];
+    const shown = found.slice(0, 4), more = found.length - shown.length;
+    return ['Changes requested for ' + c.prefix + ' ' + key.split(' ')[1] + ':'].concat(shown.map(function(x) {
+      const text = x.r[5].length > 160 ? x.r[5].slice(0, 160).replace(/\s+\S*$/, '') + '\u2026' : x.r[5];
+      return [x.q, x.r[1], x.r[4].toUpperCase()].filter(String).join(' ') + ': ' + text + (x.r[6] ? ' (done ' + x.r[6] + ')' : ' (no date done)');
+    }), more ? [count(more, 'earlier ' + (more === 1 ? 'request' : 'requests')) + ' not shown.'] : []);
   }
 
   /**
@@ -1267,7 +1291,7 @@ function planView_(E) {
     offSheet: offSheet, hourMeter: hourMeter, hourText: hourText, tenths: tenths, results: results, splitNotes: splitNotes, waitingDismissals: waitingDismissals, mayDismiss: mayDismiss, badges: badges, counts: counts, status: status,
     readyBlockers: readyBlockers, readyDigests: readyDigests, readyChanges: readyChanges, readyLogKey: readyLogKey, readySnapshot: readySnapshot,
     readyMerge: readyMerge, readyItemText: readyItemText,
-    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details, catalogLines: catalogLines, courseHistory: courseHistory,
+    cardOptions: cardOptions, optionTag: optionTag, optionSummary: optionSummary, coreCoverage: coreCoverage, yearSequence: yearSequence, keyName: keyName, details: details, catalogLines: catalogLines, courseHistory: courseHistory, changeLines: changeLines,
     catalog: catalog, newCard: newCard, coursePattern: coursePattern, catalogUrl: catalogUrl, courseParts: courseParts,
     ghosts: ghosts, ghostCard: ghostCard, useAll: useAll
   };
