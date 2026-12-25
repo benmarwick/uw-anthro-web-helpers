@@ -1208,7 +1208,7 @@ Choices made while building, which Ben has not reviewed:
 -   **Timing.** Four server calls took 6.3 to 9.5 s, of which 1.3 to 2.5 s went to the reference tabs. The calls after the push of S1, S4 and S5 took 6.4 to 7.6 s and 1.2 to 1.9 s. The history sent is now 34 KB of about 316 KB. The first ANTH page took 26 s to appear and the second 9 s; the reason was not looked into.
 -   **Not seen.** The box as a picture on the live page, since a screen capture closes it; and the box opened with a real pointer or key.
 
-**Gen Ed and prerequisites, built on branch `planner-card-prerequisites`** (24 December 2026, not live). The details of a card, and of an outline, now have up to four more lines between the options and the enrollment history. `catalogLines` (`PlannerView.gs`) takes them from the `Ref_GenEd` rows the page already has, so the server sends nothing new.
+**Gen Ed and prerequisites** (PR #90, live since 24 December 2026, 16:25 Pacific time). The details of a card, and of an outline, now have up to four more lines between the options and the enrollment history. `catalogLines` (`PlannerView.gs`) takes them from the `Ref_GenEd` rows the page already has, so the server sends nothing new.
 
 -   **Gen Ed**: the course's areas, or "none".
 -   **Prerequisite**: the catalog's own words, or "none in the catalog".
@@ -1222,7 +1222,14 @@ Choices made while building, which Ben has not reviewed:
 -   **A course not in the catalog**, or with no three-digit number, has none of these lines.
 -   **The box is taller.** The new lines take about 180 px for BIO A 201, which the most courses name. The tallest box seen live before was 707 px. In a window too short for it, the box scrolls.
 
-**Tests.** `tests/run.js` runs the lines on the 310 catalog rows of 13 December 2026, and on the page. Each of 24 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and the real catalog. Not seen yet: the live project.
+**Tests.** `tests/run.js` runs the lines on the 310 catalog rows of 13 December 2026, and on the page. Each of 24 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and the real catalog.
+
+**Live check** (24 December 2026, after the push). A script opened the details of every card and outline on the three pages by keyboard focus and changed nothing.
+
+-   126 boxes opened: ARCHY 42, ANTH 39, BIO A 45. The 119 boxes for catalog courses (86 courses) have the new lines. All of them match lines worked out separately from the same catalog rows and the 2027-28 plan.
+-   The other 7 are placeholders or courses not in the catalog (ARCHY 2xx, ARCHY 569, ARCHY 569/5xx, and four BIO A rows without a number). They have none of these lines, as intended.
+-   The tallest box is ARCHY 205 at 877 px in an 893 px window, and it is the only one that scrolls. The median is about 560 px. No box is too narrow for its text.
+-   Not seen: a box opened with a real pointer or key, and its look on the live page.
 
 Still to come in this step: the change-tracker notes.
 
