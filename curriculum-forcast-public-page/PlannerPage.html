@@ -456,6 +456,7 @@
         // Course names here are plain text: as links, each would be one more stop for Tab on its way past the card.
         d.catalog.forEach(function(line) { box.appendChild(make('p', null, line)); });
         if (d.history) historyPart(box, d.history);
+        d.changes.forEach(function(line) { box.appendChild(make('p', null, line)); });
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
         if (d.rows.length) {
           var dl = make('dl');

@@ -2499,6 +2499,27 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([plain(S('planHistory_')(hss)), logged.some(m => /does not have the headings/.test(m))], [{ rows: [], reads: [] }, true], 'a tab with other headings: nothing, and the log says why');
     logged.length = 0;
   }
+  // The change tabs (step 8, third part). The rows and names are made up.
+  {
+    assert.deepStrictEqual(p.changes, [], 'no change tabs: nothing');
+    const changeFiles = { 'course change tracker': [['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Specific change requested', 'Name of Requester', 'Response', 'Date done', 'Notes'],
+      ['AUT', 2026, 'ARCHY', 205, 'A', ' move to\nDEN 403 ', 'Pat Secret', 'secret answer', '10/9/2026', 'secret note'], ['', 2026, 'ARCHY', '', '', 'no course', '', '', '', ''], ['', 2026, '', 205, '', 'no prefix', '', '', '', ''], ['', 2026, 'ARCHY', 300, '', '', '', '', '', '']] };
+    const changeLog = [['Date requested', 'Year ', 'Prefix', 'Course # ', 'Section', 'Change requested', 'Name of Handler', 'Date done'], ['1/2/2026', 2027, 'ANTH', '324/524', 'a', 'add a note', 'Pat Secret', '']];
+    files[ids.ARCHY]['course change tracker'] = changeFiles['course change tracker'];
+    files[ids.ANTH]['Change Log'] = changeLog;
+    files[ids.ANTH]['course change tracker'] = [changeLog[0]];
+    files[ids['BIO A']]['course change tracker'] = [['My notes', 'Year'], ['x', 'y']];
+    files[ids['BIO A']]['Change Log'] = [];
+    logged.length = 0;
+    const cd = ask('student@uw.edu', { prefix: 'ARCHY' });
+    walk(cd, 'changes');
+    assert.deepStrictEqual(plain(cd.plan.changes), [['', '2027', 'ANTH', '324/524', 'a', 'add a note', ''], ['AUT', '2026', 'ARCHY', '205', 'A', 'move to DEN 403', '10/9/2026']],
+      'every sheet and both tabs, columns by heading; rows with no course, prefix or change left out');
+    assert(!/secret/i.test(JSON.stringify(cd)), 'no names, response or notes in the reply');
+    assert.deepStrictEqual([logged.length, /course change tracker tab of BIO A was not read.*heading/.test(logged[0]), plain(cd.plan.notes)], [1, true, d.plan.notes], 'a tab with other headings: only the log says so, and an empty tab is no failure');
+    [ids.ARCHY, ids.ANTH, ids['BIO A']].forEach(i => { delete files[i]['course change tracker']; delete files[i]['Change Log']; });
+    logged.length = 0;
+  }
   assert.deepStrictEqual(p.links, { options: { Archaeology: 'https://example.edu/options/archaeology' }, catalog: { ANTH: 'https://example.edu/crscat/anthro.html#top' } },
     'the option pages and the catalog pages, https only (Ben, 14 December 2026)');
   const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
@@ -4532,7 +4553,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // Card details: where the planner and the sheet have the card, its options, and the sheet row.
   const optA3 = optSecs.find(c => c.id === a3.id);
   assert.deepStrictEqual(plain(V.details(optPlan, optA3, optA3)), { name: 'ARCHY 300 A', title: 'Course 300', now: 'M/W 10:00 AM to 11:20 AM', sheet: '',
-    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, catalog: [], history: null });
+    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, catalog: [], history: null, changes: [] });
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { start: 630, end: 710 }), optA3)).sheet, 'M/W 10:00 AM to 11:20 AM', 'moved in the planner: what the sheet still has');
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { days: NONE, start: null, end: null }), optA3)).now, 'no days or times yet', 'sent to the tray');
   const newDetails = plain(V.details(optPlan, c317, null));
@@ -4952,6 +4973,34 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       assert.strictEqual(show().children[4].textContent, 'Counts toward the prerequisite of ARCHY 482, which is not in the 2027-28 plan.', 'after ARCHY 482 is removed');
     }
     console.log('Gen Ed and prerequisites in the card details: by name, by level, planned and not, the page: all checks pass');
+  }
+
+  // The requested changes in the card details (step 8, third part). The rows are made up.
+  {
+    const of = (changes, prefix, number) => plain(V.changeLines({ changes }, { prefix, number }));
+    const row = (q, y, p, n, s, text, done) => [q, y, p, n, s, text, done || ''];
+    const rows = [row('AUT', '2026', 'ANTH', '324/524', 'a', 'first', '5/1/2026'), row('AUT', '2026', 'anth', '324', '', 'second'), row('WI', '2027', 'ANTH', '324', 'B', 'third'), row('SPR', '2026', 'ANTH', '324', 'A', 'fourth'),
+      row('', '2026', 'ANTH', '324', 'A', 'fifth'), row('AUT', '2025', 'ANTH', '324', 'A', 'sixth'), row('AUT', '2026', 'ARCHY', '324', 'A', 'other'), row('AUT', '2026', 'BIO A', '201', 'A', 'x'.repeat(150) + ' ' + 'y'.repeat(20))];
+    assert.deepStrictEqual(of(rows, 'ANTH', '324'), ['Changes requested for ANTH 324:', 'WI 2027 B: third (no date done)', 'AU 2026: second (no date done)', 'AU 2026 A: first (done 5/1/2026)', 'SP 2026 A: fourth (no date done)', '2 earlier requests not shown.'],
+      'newest first, the lower row first in a quarter, four at most');
+    assert.deepStrictEqual(of(rows.slice(0, 5), 'ANTH', 324).slice(-1), ['1 earlier request not shown.']);
+    assert.deepStrictEqual(of(rows.slice(0, 4), 'ANTH', '324').length, 5, 'four: no last line');
+    assert.deepStrictEqual(of(rows, 'ANTH', '524'), ['Changes requested for ANTH 524:', 'AU 2026 A: first (done 5/1/2026)'], 'the second number of a joint row');
+    assert.deepStrictEqual(of([row('SUM', '2026', 'ANTH', '324', '', 'b'), row('AUT', '2026', 'ANTH', '324', '', 'c'), row('SPR', '2026', 'ANTH', '324', '', 'a'), row('WIN', '2026', 'ANTH', '324', '', 'w')], 'ANTH', '324').slice(1).map(t => t.split(' ')[0]), ['AU', 'SU', 'SP', 'WI'], 'quarters in calendar order');
+    assert.deepStrictEqual(of(rows, 'BIO A', '201')[1], 'AU 2026 A: ' + 'x'.repeat(150) + '\u2026 (no date done)', 'a long request is cut between words');
+    assert.deepStrictEqual([of(rows, 'ANTH', '3xx'), of(rows, 'ANTH', ''), of(rows, 'ANTH', '325'), of(undefined, 'ANTH', '324'), of([row('AUT', '2026', 'ANTH', '3245', '', 'n')], 'ANTH', '324')], [[], [], [], [], []], 'none');
+    const cp = Object.assign({}, optPlan, { changes: [row('AUT', '2026', 'ARCHY', '300', 'A', '<b>room</b> to DEN 403', '10/9/2026')] });
+    for (const strip of [false, true]) {
+      const g = runGrid(strip, r => r.ok(replyFor(owner, cp)));
+      g.fire(g.boxes(a3.id)[0], 'mouseenter'); g.flush();
+      const kids = g.el('tip').children, at = kids.findIndex(k => k.textContent === 'Changes requested for ARCHY 300:');
+      assert(at > 0 && kids[at + 1].textContent === 'AU 2026 A: <b>room</b> to DEN 403 (done 10/9/2026)' && !kids[at + 1].all().some(e => e.tagName === 'b' || e.tagName === 'a'), 'on the page, as plain text');
+      assert(kids[at + 2].className === 'muted', 'just before the sheet row');
+      g.key('Escape');
+      g.fire(g.boxes(a4.id)[0], 'mouseenter'); g.flush();
+      assert(!g.el('tip').children.some(k => /^Changes requested/.test(k.textContent)), 'another course: nothing');
+    }
+    console.log('Requested changes in the card details: the courses, the order, the page: all checks pass');
   }
 
   // The enrollment history in the card details (step 8, first part). The counts are made up.

@@ -1231,7 +1231,26 @@ Choices made while building, which Ben has not reviewed:
 -   The tallest box is ARCHY 205 at 877 px in an 893 px window, and it is the only one that scrolls. The median is about 560 px. No box is too narrow for its text.
 -   Not seen: a box opened with a real pointer or key, and its look on the live page.
 
-Still to come in this step: the change-tracker notes.
+**Requested changes, built on branch `planner-change-tracker`** (24 December 2026, not live). The details of a card, and of an outline, now list the changes requested for the course, just before the sheet row. For example: "AU 2026 A: change time to 2:30-4:20 (done 5/12/2026)".
+
+What the sheets had on 24 December 2026:
+
+-   **ARCHY**, "course change tracker": 6 requests, for ARCHY 105, 372, 373 and 572. None of these courses is in the 2027-28 plan, so no ARCHY card shows any yet.
+-   **ANTH**, "Change Log": 26 requests. Its "course change tracker" tab has one row with only a year and a prefix. 10 courses in the 2027-28 plan have requests.
+-   **BIO A**, "course change tracker": headings only.
+
+`planChanges_` (`PlanModel.gs`) reads both tabs on each planning sheet and finds the columns by heading. `changeLines` (`PlannerView.gs`) picks a course's rows.
+
+Choices made while building, which Ben has not reviewed:
+
+-   **Change Log is read too**, because ANTH keeps its requests there.
+-   **What the page gets**: quarter, year, course, section, the change and the date done. The names, Response and Notes columns stay on the server, since the notes have remarks about people. The text of a request is shown as typed, and one names an instructor.
+-   **The whole course.** Requests for any section and year are shown, the newest quarter first, four at most, with a count of the rest. A request over 160 characters is cut.
+-   **By course number only.** "Change course # to 308" shows on ANTH 479, whose row it is, and not on ANTH 308.
+-   **A row with no date done** says "no date done".
+-   **A tab that is missing, or has other headings**, shows nothing on the page. Other headings are noted in the executions log.
+
+**Tests.** `tests/run.js` covers the reading, the order and the page, with made-up rows. Each of 35 deliberate breaks made a test fail. The code was also run on the real rows, and the page was drawn in a browser with made-up ones. Not seen yet: the live project, and how much longer the page takes to load with up to six more tabs to read.
 
 ### Steps 5 to 10
 

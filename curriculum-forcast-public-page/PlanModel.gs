@@ -228,6 +228,40 @@ function planHistory_(ss) {
   }
 }
 
+/* The tabs of a planning sheet that list requested changes, all read when the sheet has them: ANTH keeps its list in
+   Change Log (its other tab has no complete row), ARCHY in the tracker (both seen on 24 December 2026). */
+const CHANGE_TABS_ = ['course change tracker', 'Change Log'];
+
+/*
+ * The changes requested on a planning sheet (file, labelled label), for the card details (changeLines in PlannerView.gs):
+ * [[Quarter, Year, Prefix, Course #, Section, change requested, Date done]] as the sheet shows them, in the tab's order.
+ * Columns are found by heading, because the tabs differ; a tab with no Quarter column gives ''. Only rows with a prefix,
+ * a course and a change. The requester's and handler's names, the response and the notes stay on the server: the notes
+ * have remarks about people. A tab that cannot be read gives nothing, and the reason goes to the executions log.
+ */
+function planChanges_(file, label) {
+  const out = [];
+  CHANGE_TABS_.forEach(function(name) {
+    try {
+      const tab = file.getSheetByName(name);
+      if (!tab || tab.getLastRow() < 2) return;
+      const shown = tab.getRange(1, 1, tab.getLastRow(), tab.getLastColumn()).getDisplayValues();
+      const heads = shown[0].map(function(h) { return h.replace(/\s+/g, ' ').trim().toLowerCase(); });
+      const at = [/^quarter$/, /^year$/, /^prefix$/, /^course ?#$/, /^section$/, /change requested$/, /^date done$/].map(function(re) {
+        return heads.findIndex(function(h) { return re.test(h); });
+      });
+      if (at.slice(1).indexOf(-1) > -1) throw new Error('a column was not found by its heading');
+      shown.slice(1).forEach(function(r) {
+        const row = at.map(function(i) { return i < 0 ? '' : r[i].replace(/\s+/g, ' ').trim(); });
+        if (row[2] && row[3] && row[5]) out.push(row);
+      });
+    } catch (e) {
+      Logger.log('Planner: the ' + name + ' tab of ' + label + ' was not read: ' + (e && e.stack ? e.stack : e));
+    }
+  });
+  return out;
+}
+
 /**
  * The plan for the planner page. request: { prefix, year } from the page, both optional and checked here. The year
  * must be one of the Dashboard's years (the latest by default); the prefix must name a planning sheet (by default
@@ -245,7 +279,7 @@ function buildPlan_(ss, request, access, src) {
   if (!year) notes.push('No academic years found in Dashboard B4, B5 or B8.');
   const y0 = year ? Number(year.slice(0, 4)) : NaN;
   const tabs = year ? [yearTabName_(y0, -1), year, yearTabName_(y0, 1)] : [];
-  const sections = [], planYears = {};
+  const sections = [], planYears = {}, changes = [];
   const started = Date.now();
   src.sheets.forEach(function(sh) {
     let file;
@@ -262,6 +296,7 @@ function buildPlan_(ss, request, access, src) {
         .forEach(function(c) { sections.push(c); });
       (planYears[sh.label] = planYears[sh.label] || []).push(Number(name.slice(0, 4)));
     });
+    planChanges_(file, sh.label).forEach(function(r) { changes.push(r); });
   });
   const sheetsRead = Date.now();
   const engineSettings = {
@@ -279,7 +314,7 @@ function buildPlan_(ss, request, access, src) {
   return {
     year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
     tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
-    sections: sections, settings: engineSettings, notes: notes, summary: summary,
+    sections: sections, changes: changes, settings: engineSettings, notes: notes, summary: summary,
     // The pages the planner links to (Ben, 14 December 2026): each major option's page, by code, and each prefix's
     // UW catalog page, by prefix.
     links: { options: optionLinks_(s), catalog: catalogLinks_(s) },
