@@ -1202,7 +1202,7 @@ Choices made while building, which Ben has not reviewed:
 
 **Results of the push of the enrollment history, 23 December 2026 (Pacific time).** `main` at 5e29790 (PR #88) was pushed to the live project at 21:48 PST. Before the push the live project matched 8eb2673, and after it 5e29790: 20 script and page files, none different. The push also put the Open DawgPath button of PR #87 in the Course history box; it was not pressed. Claude opened the three pages in background tabs of Ben's Chrome, and a script opened the details of every card and outline in each quarter. Nothing was changed or saved.
 
--   **The numbers.** 126 boxes opened: 42 on ARCHY's page, 39 on ANTH's and 45 on BIO A's. Of these, 120 show a history, for 87 courses. Their words, columns and bar heights all match a new export of the Course history tab, worked out again without the planner's code. In 108 there is a chart, and in 12 the sentence for a course with no students since Autumn 2019.
+-   **The numbers.** 126 boxes opened: 42 on ARCHY's page, 39 on ANTH's and 45 on BIO A's. Of these, 120 show a history, for 87 courses. Their words, columns and bar heights all match a new export of the Course history tab, worked out again without the planner's code. In 108 there is a chart, and in 12 the sentence for a course with no students since Autumn 2019. (Correction, 24 December 2026: this check left out the cards waiting for a time. They were checked later that day; see the live check of the requested changes, below.)
 -   **No history.** Six boxes show none, as intended: ARCHY 2xx, ARCHY 569/5xx and four BIO A rows with no course number.
 -   **Size.** No box was wider than its frame. The tallest was 707 px, in a window 893 px high.
 -   **Timing.** Four server calls took 6.3 to 9.5 s, of which 1.3 to 2.5 s went to the reference tabs. The calls after the push of S1, S4 and S5 took 6.4 to 7.6 s and 1.2 to 1.9 s. The history sent is now 34 KB of about 316 KB. The first ANTH page took 26 s to appear and the second 9 s; the reason was not looked into.
@@ -1224,14 +1224,14 @@ Choices made while building, which Ben has not reviewed:
 
 **Tests.** `tests/run.js` runs the lines on the 310 catalog rows of 13 December 2026, and on the page. Each of 24 deliberate breaks made a test fail. The page was also drawn in a browser with a made-up plan and the real catalog.
 
-**Live check** (24 December 2026, after the push). A script opened the details of every card and outline on the three pages by keyboard focus and changed nothing.
+**Live check** (24 December 2026, after the push). A script opened the details of the cards on the grid and the outlines on the three pages by keyboard focus and changed nothing. (Correction, 24 December 2026: this check left out the cards waiting for a time. They were checked later that day; see the live check of the requested changes, below.)
 
 -   126 boxes opened: ARCHY 42, ANTH 39, BIO A 45. The 119 boxes for catalog courses (86 courses) have the new lines. All of them match lines worked out separately from the same catalog rows and the 2027-28 plan.
 -   The other 7 are placeholders or courses not in the catalog (ARCHY 2xx, ARCHY 569, ARCHY 569/5xx, and four BIO A rows without a number). They have none of these lines, as intended.
 -   The tallest box is ARCHY 205 at 877 px in an 893 px window, and it is the only one that scrolls. The median is about 560 px. No box is too narrow for its text.
 -   Not seen: a box opened with a real pointer or key, and its look on the live page.
 
-**Requested changes, built on branch `planner-change-tracker`** (24 December 2026, not live). The details of a card, and of an outline, now list the changes requested for the course, just before the sheet row. For example: "AU 2026 A: change time to 2:30-4:20 (done 5/12/2026)".
+**Requested changes** (PR #92, live since 24 December 2026, 17:04 Pacific time). The details of a card, and of an outline, now list the changes requested for the course, just before the sheet row. For example: "AU 2026 A: change time to 2:30-4:20 (done 5/12/2026)".
 
 What the sheets had on 24 December 2026:
 
@@ -1250,7 +1250,16 @@ Choices made while building, which Ben has not reviewed:
 -   **A row with no date done** says "no date done".
 -   **A tab that is missing, or has other headings**, shows nothing on the page. Other headings are noted in the executions log.
 
-**Tests.** `tests/run.js` covers the reading, the order and the page, with made-up rows. Each of 35 deliberate breaks made a test fail. The code was also run on the real rows, and the page was drawn in a browser with made-up ones. Not seen yet: the live project, and how much longer the page takes to load with up to six more tabs to read.
+**Tests.** `tests/run.js` covers the reading, the order and the page, with made-up rows. Each of 35 deliberate breaks made a test fail. The code was also run on the real rows, and the page was drawn in a browser with made-up ones.
+
+**Live check** (24 December 2026, after the push). A script opened the details boxes on the three pages by keyboard focus and changed nothing.
+
+-   **The rows.** The server sends 32 requests, the same as the sheets' tabs read separately. None of the 58 longer cells of the name, Response and Notes columns is among them.
+-   **The boxes.** 126 on the grid (cards and outlines) and 51 cards waiting for a time. 18 of the 177 list requests, for the 10 ANTH courses expected, and all match lines worked out separately.
+-   **A gap in the earlier checks.** The checks after PRs #88 and #90 left out the 51 waiting cards. In them, all 50 cards with a course number now have the right enrollment history and the right Gen Ed and prerequisite lines. The other has no number and shows neither, as intended.
+-   **Slower loading.** Five server calls before the push took 5.6 to 9.4 s (median 7.7), and the same five after it 7.9 to 12.1 s (median 10.4). Paired by page and order, each was 1.5 to 4.8 s slower. Reading the planning sheets went from a median of 5.0 to 6.9 s. The reference tabs, which did not change, also varied, so part of the difference is chance.
+-   **Height.** The tallest box is still ARCHY 205, 877 px in an 893 px window, and the only one that scrolls.
+-   **Not seen**: a box opened with a real pointer or key on the live page.
 
 ### Steps 5 to 10
 
