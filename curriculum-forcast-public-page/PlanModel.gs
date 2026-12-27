@@ -279,7 +279,7 @@ function buildPlan_(ss, request, access, src) {
   if (!year) notes.push('No academic years found in Dashboard B4, B5 or B8.');
   const y0 = year ? Number(year.slice(0, 4)) : NaN;
   const tabs = year ? [yearTabName_(y0, -1), year, yearTabName_(y0, 1)] : [];
-  const sections = [], planYears = {}, changes = [];
+  const sections = [], planYears = {};
   const started = Date.now();
   src.sheets.forEach(function(sh) {
     let file;
@@ -296,7 +296,6 @@ function buildPlan_(ss, request, access, src) {
         .forEach(function(c) { sections.push(c); });
       (planYears[sh.label] = planYears[sh.label] || []).push(Number(name.slice(0, 4)));
     });
-    planChanges_(file, sh.label).forEach(function(r) { changes.push(r); });
   });
   const sheetsRead = Date.now();
   const engineSettings = {
@@ -314,7 +313,7 @@ function buildPlan_(ss, request, access, src) {
   return {
     year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
     tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
-    sections: sections, changes: changes, settings: engineSettings, notes: notes, summary: summary,
+    sections: sections, settings: engineSettings, notes: notes, summary: summary,
     // The pages the planner links to (Ben, 14 December 2026): each major option's page, by code, and each prefix's
     // UW catalog page, by prefix.
     links: { options: optionLinks_(s), catalog: catalogLinks_(s) },

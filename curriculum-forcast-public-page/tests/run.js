@@ -396,7 +396,8 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
 // getPlannerData, savePlannerFields, savePlannerMoves, savePlannerRow, savePlannerRows, dismissPlannerNote, bringBackPlannerNote,
 // markPlannerReady and endPlannerReady check access themselves (plannerAccess_): the planner block at the end tests them.
 // getPlannerGhosts reads, for every visitor as getPlannerData does, one older tab of the focus sheet, and only a few cells of each row.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'getPlannerGhosts', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow', 'savePlannerRows',
+// getPlannerChanges, for every visitor too, reads the planning sheets' change tabs, and leaves out the names and notes.
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm', 'getPlannerData', 'getPlannerGhosts', 'getPlannerChanges', 'savePlannerFields', 'savePlannerMoves', 'savePlannerRow', 'savePlannerRows',
   'dismissPlannerNote', 'bringBackPlannerNote', 'markPlannerReady', 'endPlannerReady'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
@@ -2501,7 +2502,9 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   }
   // The change tabs (step 8, third part). The rows and names are made up.
   {
-    assert.deepStrictEqual(p.changes, [], 'no change tabs: nothing');
+    const changesFor = who => { asUser(who, 'owner@uw.edu'); return S('getPlannerChanges')(); };
+    assert(!('changes' in p), 'the plan does not wait for the change tabs');
+    assert.deepStrictEqual(plain(changesFor('student@uw.edu')).changes, [], 'no change tabs: nothing');
     const changeFiles = { 'course change tracker': [['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Specific change requested', 'Name of Requester', 'Response', 'Date done', 'Notes'],
       ['AUT', 2026, 'ARCHY', 205, 'A', ' move to\nDEN 403 ', 'Pat Secret', 'secret answer', '10/9/2026', 'secret note'], ['', 2026, 'ARCHY', '', '', 'no course', '', '', '', ''], ['', 2026, '', 205, '', 'no prefix', '', '', '', ''], ['', 2026, 'ARCHY', 300, '', '', '', '', '', '']] };
     const changeLog = [['Date requested', 'Year ', 'Prefix', 'Course # ', 'Section', 'Change requested', 'Name of Handler', 'Date done'], ['1/2/2026', 2027, 'ANTH', '324/524', 'a', 'add a note', 'Pat Secret', '']];
@@ -2511,12 +2514,23 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     files[ids['BIO A']]['course change tracker'] = [['My notes', 'Year'], ['x', 'y']];
     files[ids['BIO A']]['Change Log'] = [];
     logged.length = 0;
-    const cd = ask('student@uw.edu', { prefix: 'ARCHY' });
+    const cd = changesFor('student@uw.edu');
     walk(cd, 'changes');
-    assert.deepStrictEqual(plain(cd.plan.changes), [['', '2027', 'ANTH', '324/524', 'a', 'add a note', ''], ['AUT', '2026', 'ARCHY', '205', 'A', 'move to DEN 403', '10/9/2026']],
+    assert.deepStrictEqual(plain(cd.changes), [['', '2027', 'ANTH', '324/524', 'a', 'add a note', ''], ['AUT', '2026', 'ARCHY', '205', 'A', 'move to DEN 403', '10/9/2026']],
       'every sheet and both tabs, columns by heading; rows with no course, prefix or change left out');
     assert(!/secret/i.test(JSON.stringify(cd)), 'no names, response or notes in the reply');
-    assert.deepStrictEqual([logged.length, /course change tracker tab of BIO A was not read.*heading/.test(logged[0]), plain(cd.plan.notes)], [1, true, d.plan.notes], 'a tab with other headings: only the log says so, and an empty tab is no failure');
+    assert.deepStrictEqual([logged.length, /course change tracker tab of BIO A was not read.*heading/.test(logged[0]), cd.error, typeof cd.ms], [1, true, '', 'number'], 'a tab with other headings: only the log says so, and an empty tab is no failure');
+    const keepC = ctx.SpreadsheetApp;
+    logged.length = 0;
+    const askedTabs = [];
+    ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ss, openById: id => { if (id === ids.ANTH) throw new Error('Exception: secret-detail ' + id); return { getSheetByName: n => { askedTabs.push(n); return keepC.openById(id).getSheetByName(n); } }; } };
+    let part = plain(changesFor('student@uw.edu'));
+    assert.deepStrictEqual([part.changes.length, part.error, logged.some(m => /changes of ANTH were not read.*secret-detail/.test(m))], [1, '', true], 'a sheet that cannot be opened: the others are read');
+    assert.deepStrictEqual([...new Set(askedTabs)], ['course change tracker', 'Change Log'], 'no other tab is read');
+    ctx.SpreadsheetApp = { getActiveSpreadsheet: () => { throw new Error('Exception: secret-detail'); } };
+    part = plain(S('getPlannerChanges')());
+    assert.deepStrictEqual([part.changes, part.error, logged.some(m => /requested changes were not read.*secret-detail/.test(m))], [[], 'The requested changes could not be read.', true], 'a failure: a plain sentence, and the reason only in the log');
+    ctx.SpreadsheetApp = keepC;
     [ids.ARCHY, ids.ANTH, ids['BIO A']].forEach(i => { delete files[i]['course change tracker']; delete files[i]['Change Log']; });
     logged.length = 0;
   }
@@ -4553,7 +4567,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   // Card details: where the planner and the sheet have the card, its options, and the sheet row.
   const optA3 = optSecs.find(c => c.id === a3.id);
   assert.deepStrictEqual(plain(V.details(optPlan, optA3, optA3)), { name: 'ARCHY 300 A', title: 'Course 300', now: 'M/W 10:00 AM to 11:20 AM', sheet: '',
-    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, catalog: [], history: null, changes: [] });
+    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, catalog: [], history: null, changes: ["Reading the requested changes\u2026"] });
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { start: 630, end: 710 }), optA3)).sheet, 'M/W 10:00 AM to 11:20 AM', 'moved in the planner: what the sheet still has');
   assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { days: NONE, start: null, end: null }), optA3)).now, 'no days or times yet', 'sent to the tray');
   const newDetails = plain(V.details(optPlan, c317, null));
@@ -4664,6 +4678,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       getPlannerData(request) { this.request = plain(request); reply(this); },
       // The ghost list (step 7) waits for the test to answer it, as a save does.
       getPlannerGhosts(request) { (this.ghostReqs = this.ghostReqs || []).push({ request: plain(request), ok: this.ok, fail: this.fail }); },
+      // The requested changes (step 8): none, at once, unless the test holds the call to answer it itself.
+      getPlannerChanges() { if (this.holdChanges) (this.changeReqs = this.changeReqs || []).push({ ok: this.ok, fail: this.fail }); else this.ok({ changes: [], error: '', ms: 1 }); },
       // A save waits for the test to answer it with runner.ok or runner.fail.
       savePlannerFields(request) { (this.saves = this.saves || []).push(plain(request)); },
       // So does a save of moves; each keeps its own handlers, so a test can answer an older one.
@@ -4977,7 +4993,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
 
   // The requested changes in the card details (step 8, third part). The rows are made up.
   {
-    const of = (changes, prefix, number) => plain(V.changeLines({ changes }, { prefix, number }));
+    const of = (changes, prefix, number) => plain(V.changeLines({ changes: changes && { changes, error: '' } }, { prefix, number }));
     const row = (q, y, p, n, s, text, done) => [q, y, p, n, s, text, done || ''];
     const rows = [row('AUT', '2026', 'ANTH', '324/524', 'a', 'first', '5/1/2026'), row('AUT', '2026', 'anth', '324', '', 'second'), row('WI', '2027', 'ANTH', '324', 'B', 'third'), row('SPR', '2026', 'ANTH', '324', 'A', 'fourth'),
       row('', '2026', 'ANTH', '324', 'A', 'fifth'), row('AUT', '2025', 'ANTH', '324', 'A', 'sixth'), row('AUT', '2026', 'ARCHY', '324', 'A', 'other'), row('AUT', '2026', 'BIO A', '201', 'A', 'x'.repeat(150) + ' ' + 'y'.repeat(20))];
@@ -4988,12 +5004,33 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual(of(rows, 'ANTH', '524'), ['Changes requested for ANTH 524:', 'AU 2026 A: first (done 5/1/2026)'], 'the second number of a joint row');
     assert.deepStrictEqual(of([row('SUM', '2026', 'ANTH', '324', '', 'b'), row('AUT', '2026', 'ANTH', '324', '', 'c'), row('SPR', '2026', 'ANTH', '324', '', 'a'), row('WIN', '2026', 'ANTH', '324', '', 'w')], 'ANTH', '324').slice(1).map(t => t.split(' ')[0]), ['AU', 'SU', 'SP', 'WI'], 'quarters in calendar order');
     assert.deepStrictEqual(of(rows, 'BIO A', '201')[1], 'AU 2026 A: ' + 'x'.repeat(150) + '\u2026 (no date done)', 'a long request is cut between words');
-    assert.deepStrictEqual([of(rows, 'ANTH', '3xx'), of(rows, 'ANTH', ''), of(rows, 'ANTH', '325'), of(undefined, 'ANTH', '324'), of([row('AUT', '2026', 'ANTH', '3245', '', 'n')], 'ANTH', '324')], [[], [], [], [], []], 'none');
-    const cp = Object.assign({}, optPlan, { changes: [row('AUT', '2026', 'ARCHY', '300', 'A', '<b>room</b> to DEN 403', '10/9/2026')] });
+    assert.deepStrictEqual([of(rows, 'ANTH', '3xx'), of(rows, 'ANTH', ''), of(rows, 'ANTH', '325'), of(undefined, 'ANTH', '3xx'), of([row('AUT', '2026', 'ANTH', '3245', '', 'n')], 'ANTH', '324')], [[], [], [], [], []], 'none');
+    assert.deepStrictEqual([of(undefined, 'ANTH', '324'), plain(V.changeLines({ changes: { changes: [], error: 'Not read.' } }, { prefix: 'ANTH', number: '324' }))], [['Reading the requested changes\u2026'], ['Not read.']], 'on their way, and a failure');
+    const got = { changes: [row('AUT', '2026', 'ARCHY', '300', 'A', '<b>room</b> to DEN 403', '10/9/2026')], error: '' };
     for (const strip of [false, true]) {
-      const g = runGrid(strip, r => r.ok(replyFor(owner, cp)));
-      g.fire(g.boxes(a3.id)[0], 'mouseenter'); g.flush();
-      const kids = g.el('tip').children, at = kids.findIndex(k => k.textContent === 'Changes requested for ARCHY 300:');
+      const start = () => { const x = runGrid(strip, r => { r.holdChanges = true; r.ok(replyFor(owner, optPlan)); }); x.open = c => { x.fire(x.boxes(c.id)[0], 'mouseenter'); x.flush(); }; x.said = () => x.el('tip').all().filter(k => k.tagName === 'p').map(k => k.textContent).filter(t => /requested/i.test(t)); return x; };
+      const g = start();
+      assert.strictEqual(g.runner.changeReqs.length, 1, 'asked for once, after the plan');
+      g.open(a3);
+      assert.deepStrictEqual(g.said(), ['Reading the requested changes\u2026'], 'a box opened before the answer');
+      const height = g.el('tip').style.top;
+      g.el('tip').style.top = 'moved';
+      g.runner.changeReqs[0].ok(got);
+      assert.deepStrictEqual([g.said(), g.el('tip').hidden, g.el('tip').style.top], [['Changes requested for ARCHY 300:'], false, height], 'the open box gets them, stays open and is placed again');
+      const none = start();
+      none.open(a4);
+      none.runner.changeReqs[0].ok(got);
+      assert.deepStrictEqual(none.said(), [], 'a course with none: the line goes');
+      const closed = start();
+      closed.runner.changeReqs[0].ok(got);
+      assert(closed.el('tip').hidden !== false || !closed.el('tip').children.length, 'no box is opened by the answer');
+      for (const answer of [r => r.fail(new Error('x')), r => r.ok({ changes: [], error: 'The requested changes could not be read.' })]) {
+        const bad = start();
+        answer(bad.runner.changeReqs[0]);
+        bad.open(a3);
+        assert.deepStrictEqual(bad.said(), ['The requested changes could not be read.'], 'a failure');
+      }
+      const kids = g.el('tip').children.flatMap(k => k.tagName === 'div' && !k.className ? k.children : [k]), at = kids.findIndex(k => k.textContent === 'Changes requested for ARCHY 300:');
       assert(at > 0 && kids[at + 1].textContent === 'AU 2026 A: <b>room</b> to DEN 403 (done 10/9/2026)' && !kids[at + 1].all().some(e => e.tagName === 'b' || e.tagName === 'a'), 'on the page, as plain text');
       assert(kids[at + 2].className === 'muted', 'just before the sheet row');
       g.key('Escape');
@@ -5034,7 +5071,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       const show = id => { g.fire(g.boxes(id)[0], 'mouseenter'); g.flush(); return g.el('tip'); };
       const kids = show(a3.id).children;
       assert.deepStrictEqual(kids.slice(2, 6).map(k => k.className || k.textContent), ['Students in ARCHY 300, AU 2022 to WI 2024:', 'hist', 'hist-ends', 'Last offered in WI 2023: 10 students. Highest: 30 in AU 2022. Offered in 1 of 1 academic year: AU once and WI once. 1 quarter has not been read from the Time Schedule.'], 'its place in the box');
-      assert(/^Row /.test(kids[6].textContent), 'then the sheet row');
+      assert(kids[6].textContent === '' && /^Row /.test(kids[7].textContent), 'then the requested changes (none here) and the sheet row');
       assert.deepStrictEqual(kids[3].children.map(q => [q.className, q.title, q.children.map(b => [b.className, b.style.height || b.style.bottom])]), [
         ['hist-q autumn', 'AU 2022: 30 students (limit 40)', [['hist-bar', '75%'], ['hist-limit', 'calc(100% - 2px)']]], ['hist-q', 'WI 2023: 10 students', [['hist-bar', '25%']]],
         ['hist-q', 'SP 2023: not offered', []], ['hist-q autumn unread', 'AU 2023: not read', []], ['hist-q', 'WI 2024: not offered', []]], 'a column for each quarter, and a line at a limit');
@@ -5069,7 +5106,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     g.flush();
     assert.strictEqual(g.el('tip').hidden, false, 'after a rest on a card, its details' + tag);
     assert.deepStrictEqual(g.el('tip').children.map(c => c.textContent), ['ARCHY 300 A · Course 300',
-      'Major options: Reqd in ASCI, Aprvd in IA.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
+      'Major options: Reqd in ASCI, Aprvd in IA.', '', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
       'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray, change its instructor, enrollment, TAs, readers and room request, or remove it from the plan.'], 'the details' + tag);
     assert.deepStrictEqual(g.el('tip').all().filter(e => e.tagName === 'dt').map(e => e.textContent), ['Quarter', 'Course #', 'Instructor', 'Course Notes'], 'one heading for each filled cell');
     // Option links (Ben, 14 December 2026): ASCI links to its page in a new tab; IA, with no https address, is text.
@@ -5292,7 +5329,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       'the note under the grid' + tag);
     // A tap, even by the owner, who may change ANTH: the details, and nothing picked up; a second tap closes them.
     o.click();
-    const oTip = ['ANTH 215 A \u00b7 Course 215', 'Major options: none.', 'Row ' + o215.row + ' of the 2027-28 tab, ANTH planning sheet.',
+    const oTip = ['ANTH 215 A \u00b7 Course 215', 'Major options: none.', '', 'Row ' + o215.row + ' of the 2027-28 tab, ANTH planning sheet.',
       'Shown because 200-level courses in different sub-disciplines should not meet at the same time. An editor of the ANTH sheet moves it on that sheet\u2019s planner page.'];
     assert.deepStrictEqual([g.el('grid').className, g.cells().length, g.el('tip').hidden, g.el('tip').children.map(c => c.textContent), o.getAttribute('aria-describedby')],
       ['grid', 0, false, oTip, 'tip'], 'a tap by the owner opens the details and picks nothing up' + tag);

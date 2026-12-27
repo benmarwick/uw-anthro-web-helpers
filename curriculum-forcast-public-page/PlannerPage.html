@@ -456,7 +456,8 @@
         // Course names here are plain text: as links, each would be one more stop for Tab on its way past the card.
         d.catalog.forEach(function(line) { box.appendChild(make('p', null, line)); });
         if (d.history) historyPart(box, d.history);
-        d.changes.forEach(function(line) { box.appendChild(make('p', null, line)); });
+        tip.changes = box.appendChild(make('div'));
+        changesPart(d.changes);
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
         if (d.rows.length) {
           var dl = make('dl');
@@ -482,6 +483,23 @@
         tip.el = el;
         el.setAttribute('aria-describedby', 'tip');
         placeTip(box, el);
+      }
+      function changesPart(lines) {
+        tip.changes.textContent = '';
+        lines.forEach(function(line) { tip.changes.appendChild(make('p', null, line)); });
+      }
+      // The requested changes come in a call of their own after the plan, so the plan's load does not wait for them. A
+      // card's box that is open when they arrive gets them in place; nothing else on the page changes.
+      function loadChanges() {
+        var plan = S.plan;
+        var got = function(d) {
+          plan.changes = { changes: (d && d.changes) || [], error: d ? d.error || '' : 'The requested changes could not be read.' };
+          var c = find(tip.id);
+          if (!c) return;
+          changesPart(V.changeLines(plan, c));
+          placeTip(byId('tip'), tip.el);
+        };
+        google.script.run.withSuccessHandler(got).withFailureHandler(function() { got(null); }).getPlannerChanges();
       }
       // The course's enrollment history (V.courseHistory) in the box: the chart, then the same in words. Resting the
       // pointer on a quarter names its numbers.
@@ -2455,6 +2473,7 @@
         S.note = notes;
         render();
         if (p.year) loadGhosts(2);
+        loadChanges();
       }
       if (!E || !V) {
         stopSpinner();

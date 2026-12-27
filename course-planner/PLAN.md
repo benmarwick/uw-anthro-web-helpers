@@ -1261,6 +1261,14 @@ Choices made while building, which Ben has not reviewed:
 -   **Height.** The tallest box is still ARCHY 205, 877 px in an 893 px window, and the only one that scrolls.
 -   **Not seen**: a box opened with a real pointer or key on the live page.
 
+**Requested changes after the plan, built on branch `planner-changes-after-load`** (not live). The page now asks for the requested changes in a call of its own, `getPlannerChanges` (`Planner.gs`), once the plan is drawn, as it does for the ghost cards. `getPlannerData` no longer reads the change tabs, so the plan should appear about as fast as before PR #92.
+
+-   A box opened before the answer says "Reading the requested changes…". When the answer comes, an open box is filled in place and moved, if needed, to stay in the window. Nothing else on the page changes.
+-   When the changes cannot be read, the box says so. A planning sheet that cannot be opened is only logged, since the plan's own notes name it.
+-   What the page gets is unchanged: no names, Response or Notes.
+
+**Tests.** `tests/run.js` covers the new call, a late answer, a failure and an open box. Each of 48 deliberate breaks made a test fail. In a browser, with made-up rows and an answer four seconds late, the open box filled and stayed inside the window. Not seen yet: the live project, and the loading time there.
+
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.
