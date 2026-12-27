@@ -924,15 +924,18 @@ function planView_(E) {
   }
 
   /**
-   * The changes requested for card c's course, any section and year, from the planning sheets' change tabs (planChanges_
-   * in PlanModel.gs), as lines of text under a heading line: the newest quarter first and, in a quarter, the row lowest on
+   * The changes requested for card c's course, any section and year, from the planning sheets' change tabs (plan.changes,
+   * which the page adds from getPlannerChanges after the plan: { changes, error }, or nothing until it answers), as lines of text under a heading line: the newest quarter first and, in a quarter, the row lowest on
    * its tab. At most four are shown, a long request is cut, and a last line counts the rest. "324/524" is both courses.
-   * [] when there are none.
+   * [] when there are none. Until they are read, or when they could not be, one line says so.
    */
   function changeLines(plan, c) {
     const key = E.courseKey(c.prefix + ' ' + String(c.number == null ? '' : c.number).trim());
     const quarters = { WIN: 'WI', WI: 'WI', SPR: 'SP', SP: 'SP', SUM: 'SU', SU: 'SU', AUT: 'AU', AU: 'AU' }, order = ['WI', 'SP', 'SU', 'AU'];
-    const found = ((plan && plan.changes) || []).map(function(r, i) {
+    if (!/ \d{3}$/.test(key)) return [];
+    if (!plan.changes) return ['Reading the requested changes\u2026'];
+    if (plan.changes.error) return [plan.changes.error];
+    const found = plan.changes.changes.map(function(r, i) {
       const q = quarters[r[0].toUpperCase()] || r[0];
       return { r: r, q: q, i: i, at: (Number(r[1]) || 0) * 4 + order.indexOf(q) };
     }).filter(function(x) {

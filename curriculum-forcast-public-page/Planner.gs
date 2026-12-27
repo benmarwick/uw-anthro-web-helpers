@@ -177,6 +177,31 @@ function getPlannerGhosts(request) {
   return out;
 }
 
+/*
+ * Called by the planner page after the plan has loaded, so the plan does not wait for it: the changes requested on every
+ * planning sheet (planChanges_ in PlanModel.gs), for the card details. It takes no request, is open to every visitor as
+ * getPlannerData is, and changes nothing. The reply: { changes, error, ms }; error says in plain words that they could not
+ * be read, and the reason goes to the script's executions log, for the owner. One sheet that cannot be opened is only
+ * logged: the plan's own notes name it. It never returns sheet IDs.
+ */
+function getPlannerChanges() {
+  const started = Date.now();
+  const out = { changes: [], error: '', ms: 0 };
+  try {
+    planningSources_(SpreadsheetApp.getActiveSpreadsheet()).sheets.forEach(function(sh) {
+      let file;
+      try { file = SpreadsheetApp.openById(sh.id); } catch (e) { Logger.log('Planner: the requested changes of ' + sh.label + ' were not read: ' + e); return; }
+      planChanges_(file, sh.label).forEach(function(r) { out.changes.push(r); });
+    });
+  } catch (e) {
+    Logger.log('Planner: the requested changes were not read: ' + (e && e.stack ? e.stack : e));
+    out.changes = [];
+    out.error = 'The requested changes could not be read.';
+  }
+  out.ms = Date.now() - started;
+  return out;
+}
+
 // ---------- Writing to the planning sheets (step 6, first and fifth parts) ----------
 
 /* The planning-sheet fields the planner may change, with their headings, in column order. Ben chose # TAs and # Readers
