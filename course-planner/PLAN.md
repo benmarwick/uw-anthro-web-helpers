@@ -1261,13 +1261,20 @@ Choices made while building, which Ben has not reviewed:
 -   **Height.** The tallest box is still ARCHY 205, 877 px in an 893 px window, and the only one that scrolls.
 -   **Not seen**: a box opened with a real pointer or key on the live page.
 
-**Requested changes after the plan, built on branch `planner-changes-after-load`** (not live). The page now asks for the requested changes in a call of its own, `getPlannerChanges` (`Planner.gs`), once the plan is drawn, as it does for the ghost cards. `getPlannerData` no longer reads the change tabs, so the plan should appear about as fast as before PR #92.
+**Requested changes after the plan** (PR #94, live since 27 December 2026, 16:00 Pacific time). The page now asks for the requested changes in a call of its own, `getPlannerChanges` (`Planner.gs`), once the plan is drawn, as it does for the ghost cards. `getPlannerData` no longer reads the change tabs, so the plan should appear about as fast as before PR #92.
 
 -   A box opened before the answer says "Reading the requested changes…". When the answer comes, an open box is filled in place and moved, if needed, to stay in the window. Nothing else on the page changes.
 -   When the changes cannot be read, the box says so. A planning sheet that cannot be opened is only logged, since the plan's own notes name it.
 -   What the page gets is unchanged: no names, Response or Notes.
 
-**Tests.** `tests/run.js` covers the new call, a late answer, a failure and an open box. Each of 48 deliberate breaks made a test fail. In a browser, with made-up rows and an answer four seconds late, the open box filled and stayed inside the window. Not seen yet: the live project, and the loading time there.
+**Tests.** `tests/run.js` covers the new call, a late answer, a failure and an open box. Each of 48 deliberate breaks made a test fail. In a browser, with made-up rows and an answer four seconds late, the open box filled and stayed inside the window.
+
+**Live check** (27 December 2026, after the push). A script opened the details boxes on the three pages by keyboard focus and changed nothing.
+
+-   **Loading.** Five server calls just before the push took 6.5 to 11.6 s (median 7.5), and the same five after it 5.8 to 9.2 s (median 6.6). Reading the planning sheets went from a median of 5.0 to 4.0 s. The calls vary by several seconds from one to the next, and four of the five were faster. Before PR #92 the median was 7.7 s, on 24 December.
+-   **The requests** came 4.6 to 5.6 s after the plan appeared. On each page a box opened at once said that they were being read, and then filled. Three calls of `getPlannerChanges` took 4.7 to 7.3 s, of which 2.8 to 4.6 s on the server.
+-   **The boxes.** All 177 opened: 126 cards and outlines on the grid, and 51 cards waiting for a time. 18 list requests, for 10 ANTH courses, and all match the sheets' tabs read separately. The 32 requests sent have none of the 58 longer cells of the name, Response and Notes columns.
+-   **Not seen**: a box opened with a real pointer or key on the live page.
 
 ### Steps 5 to 10
 
